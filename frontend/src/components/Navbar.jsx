@@ -3,7 +3,6 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import api from '../services/api';
 import iconImg from '../assets/icon.png';
-import logoImg from '../assets/logo.png';
 import '../styles/newNavbar.css';
 
 export default function Navbar({ onToggleSidebar, sidebarOpen }) {
@@ -51,14 +50,10 @@ export default function Navbar({ onToggleSidebar, sidebarOpen }) {
         <Link to="/dashboard" className="aiveexa-brand-link">
           <img
             src={iconImg}
-            alt="Aiveexa"
+            alt="DRT Life Sciences"
             className="aiveexa-brand-icon"
           />
-          <img
-            src={logoImg}
-            alt="Aiveexa — Automate • Engage • Grow"
-            className="aiveexa-brand-logo-text"
-          />
+          <span className="aiveexa-brand-title">DRT Life Sciences</span>
         </Link>
 
         <button

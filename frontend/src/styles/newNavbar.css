@@ -31,9 +31,19 @@
 }
 
 .aiveexa-brand-icon {
-  height: 34px;
+  height: 36px;
   width: auto;
   object-fit: contain;
+}
+
+.aiveexa-brand-title {
+  font-family: 'Outfit', 'Inter', sans-serif;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #0f172a;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  white-space: nowrap;
 }
 
 .aiveexa-brand-logo-text {
@@ -110,7 +120,7 @@
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: #3b0764;
+  background: #0f705f;
   color: #ffffff;
   border: none;
   display: flex;
