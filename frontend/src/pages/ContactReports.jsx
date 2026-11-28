@@ -270,7 +270,7 @@ export default function ContactReports() {
                 </h3>
                 <div className="cg-chart-legend">
                   <span className="cg-chart-legend-item">
-                    <span className="cg-chart-legend-dot" style={{ background: '#7c3aed' }}></span>
+                    <span className="cg-chart-legend-dot" style={{ background: '#059669' }}></span>
                     <span>Total Contacts: <strong>{stats.total.toLocaleString()}</strong></span>
                   </span>
                 </div>
@@ -283,8 +283,8 @@ export default function ContactReports() {
                   >
                     <defs>
                       <linearGradient id="contactGrowthGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#7c3aed" stopOpacity={0.4} />
-                        <stop offset="95%" stopColor="#7c3aed" stopOpacity={0.0} />
+                        <stop offset="5%" stopColor="#059669" stopOpacity={0.4} />
+                        <stop offset="95%" stopColor="#059669" stopOpacity={0.0} />
                       </linearGradient>
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
@@ -294,7 +294,7 @@ export default function ContactReports() {
                     <Area
                       type="monotone"
                       dataKey="contacts"
-                      stroke="#7c3aed"
+                      stroke="#059669"
                       strokeWidth={2.5}
                       fillOpacity={1}
                       fill="url(#contactGrowthGrad)"
@@ -437,8 +437,8 @@ export default function ContactReports() {
                                     width: 38,
                                     height: 38,
                                     borderRadius: '50%',
-                                    background: '#f5f0ff',
-                                    color: '#7c3aed',
+                                    background: '#ecfdf5',
+                                    color: '#059669',
                                     fontWeight: 700,
                                     fontSize: '0.82rem',
                                     display: 'flex',

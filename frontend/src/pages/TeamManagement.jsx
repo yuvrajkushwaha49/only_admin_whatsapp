@@ -770,7 +770,7 @@ export default function TeamManagement() {
                       >
                         Cancel
                       </button>
-                      <button type="submit" className="btn px-4 fw-bold text-white" style={{ backgroundColor: '#7c3aed', borderColor: '#7c3aed' }}>
+                      <button type="submit" className="btn px-4 fw-bold text-white" style={{ backgroundColor: '#059669', borderColor: '#059669' }}>
                         Send Invitation
                       </button>
                     </div>

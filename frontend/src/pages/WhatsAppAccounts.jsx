@@ -432,7 +432,7 @@ export default function WhatsAppAccounts() {
 
           {/* 2. Active Numbers */}
           <div className="wa-kpi-card">
-            <div className="wa-kpi-icon-circle" style={{ background: '#f5f3ff', color: '#8b5cf6' }}>
+            <div className="wa-kpi-icon-circle" style={{ background: '#ecfdf5', color: '#10b981' }}>
               <i className="bi bi-people-fill"></i>
             </div>
             <div className="wa-kpi-info">
@@ -782,12 +782,12 @@ export default function WhatsAppAccounts() {
                   minWidth: '68px',
                   minHeight: '68px',
                   borderRadius: '50%',
-                  background: 'linear-gradient(135deg, rgba(124, 58, 237, 0.1) 0%, rgba(99, 102, 241, 0.15) 100%)',
-                  border: '1px solid rgba(124, 58, 237, 0.2)',
-                  color: '#7c3aed'
+                  background: 'linear-gradient(135deg, rgba(5, 150, 105, 0.1) 0%, rgba(13, 121, 108, 0.15) 100%)',
+                  border: '1px solid rgba(5, 150, 105, 0.2)',
+                  color: '#059669'
                 }}
               >
-                <i className="bi bi-shield-lock-fill" style={{ fontSize: '1.9rem', color: '#7c3aed' }}></i>
+                <i className="bi bi-shield-lock-fill" style={{ fontSize: '1.9rem', color: '#059669' }}></i>
               </div>
               <h4 className="fw-bold mb-2 text-dark" style={{ fontSize: '1.25rem' }}>WhatsApp Channel Managed by Administrator</h4>
               <p className="text-secondary mx-auto mb-0" style={{ maxWidth: '540px', fontSize: '0.92rem', lineHeight: '1.55' }}>

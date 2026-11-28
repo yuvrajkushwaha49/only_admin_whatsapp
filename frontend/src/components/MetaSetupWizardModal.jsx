@@ -422,7 +422,7 @@ export default function MetaSetupWizardModal({ isOpen, onClose, onSuccess }) {
                   </div>
                   <div className="col-12 col-md-4">
                     <div className="p-3 bg-white rounded-3 border h-100 shadow-xs">
-                      <div className="text-purple fs-4 mb-2" style={{ color: '#8b5cf6' }}>
+                      <div className="text-purple fs-4 mb-2" style={{ color: '#10b981' }}>
                         <i className="bi bi-chat-dots-fill"></i>
                       </div>
                       <h6 className="fw-bold mb-1">Team Inbox & Analytics</h6>

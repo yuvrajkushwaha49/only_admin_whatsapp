@@ -14,7 +14,7 @@ import {
   CartesianGrid
 } from 'recharts';
 
-const STATUS_COLORS = ['#6366f1', '#10b981', '#06b6d4', '#ef4444'];
+const STATUS_COLORS = ['#0d796c', '#10b981', '#06b6d4', '#ef4444'];
 
 export default function OverviewTab({ stats, loading }) {
   if (loading) {
@@ -56,7 +56,7 @@ export default function OverviewTab({ stats, loading }) {
               </h3>
               <div className="d-flex align-items-center gap-3 small text-secondary">
                 <span className="d-flex align-items-center gap-1">
-                  <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#6366f1', display: 'inline-block' }}></span>
+                  <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#0d796c', display: 'inline-block' }}></span>
                   <span>Sent</span>
                 </span>
                 <span className="d-flex align-items-center gap-1">
@@ -75,7 +75,7 @@ export default function OverviewTab({ stats, loading }) {
                   <Tooltip
                     contentStyle={{ borderRadius: 10, border: '1px solid #e2e8f0', boxShadow: '0 4px 12px rgba(0,0,0,0.05)' }}
                   />
-                  <Line type="monotone" dataKey="sent" stroke="#6366f1" strokeWidth={3} dot={{ r: 3 }} activeDot={{ r: 5 }} />
+                  <Line type="monotone" dataKey="sent" stroke="#0d796c" strokeWidth={3} dot={{ r: 3 }} activeDot={{ r: 5 }} />
                   <Line type="monotone" dataKey="delivered" stroke="#10b981" strokeWidth={3} dot={{ r: 3 }} activeDot={{ r: 5 }} />
                 </LineChart>
               </ResponsiveContainer>
@@ -100,7 +100,7 @@ export default function OverviewTab({ stats, loading }) {
                   <span>{summary.sent.toLocaleString()} (100%)</span>
                 </div>
                 <div className="analytics-rate-bar-bg">
-                  <div className="analytics-rate-bar-fill" style={{ width: '100%', background: '#6366f1' }}></div>
+                  <div className="analytics-rate-bar-fill" style={{ width: '100%', background: '#0d796c' }}></div>
                 </div>
               </div>
 
@@ -206,15 +206,15 @@ export default function OverviewTab({ stats, loading }) {
                 <AreaChart data={contactGrowth} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                   <defs>
                     <linearGradient id="contactGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#7c3aed" stopOpacity={0.4} />
-                      <stop offset="95%" stopColor="#7c3aed" stopOpacity={0.0} />
+                      <stop offset="5%" stopColor="#059669" stopOpacity={0.4} />
+                      <stop offset="95%" stopColor="#059669" stopOpacity={0.0} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                   <XAxis dataKey="date" tick={{ fill: '#94a3b8', fontSize: 12 }} axisLine={{ stroke: '#e2e8f0' }} />
                   <YAxis tick={{ fill: '#94a3b8', fontSize: 12 }} axisLine={false} tickLine={false} />
                   <Tooltip contentStyle={{ borderRadius: 10, border: '1px solid #e2e8f0' }} />
-                  <Area type="monotone" dataKey="contacts" stroke="#7c3aed" strokeWidth={3} fillOpacity={1} fill="url(#contactGrad)" />
+                  <Area type="monotone" dataKey="contacts" stroke="#059669" strokeWidth={3} fillOpacity={1} fill="url(#contactGrad)" />
                 </AreaChart>
               </ResponsiveContainer>
             </div>

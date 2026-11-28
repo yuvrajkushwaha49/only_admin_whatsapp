@@ -29,15 +29,15 @@
 }
 
 .analytics-tab-btn:hover {
-  color: #7c3aed;
-  background: #f5f0ff;
+  color: #059669;
+  background: #ecfdf5;
 }
 
 .analytics-tab-btn.active {
   color: #ffffff;
-  background: #7c3aed;
-  border-color: #7c3aed;
-  box-shadow: 0 2px 8px rgba(124, 58, 237, 0.25);
+  background: #0d796c;
+  border-color: #0d796c;
+  box-shadow: 0 2px 8px rgba(13, 121, 108, 0.25);
 }
 
 /* Analytics Sub-Cards & Chart Boxes */

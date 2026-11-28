@@ -74,7 +74,7 @@
   border-radius: 9999px;
   background: #eff6ff;
   color: #2563eb;
-  border: 1px solid #bfdbfe;
+  border: 1px solid #a7f3d0;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -177,8 +177,8 @@
 }
 
 .prod-kpi-icon-circle.purple {
-  background: #f5f0ff;
-  color: #7c3aed;
+  background: #ecfdf5;
+  color: #059669;
 }
 
 .prod-kpi-icon-circle.amber {
@@ -280,7 +280,7 @@
 
 .prod-tab-btn.active {
   background: #eff6ff;
-  border-color: #bfdbfe;
+  border-color: #a7f3d0;
   color: #2563eb;
   font-weight: 600;
 }

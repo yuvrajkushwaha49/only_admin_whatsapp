@@ -356,7 +356,7 @@
 }
 
 .flow-wire-path.btn-wire {
-  stroke: #6366f1;
+  stroke: #0d796c;
 }
 
 /* 4. Canvas Node Cards */
@@ -679,13 +679,13 @@
   height: 13px;
   border-radius: 50%;
   background: #ffffff;
-  border: 2.5px solid #6366f1;
+  border: 2.5px solid #0d796c;
   cursor: crosshair;
   transition: all 0.15s ease;
 }
 
 .flow-port-btn-output:hover {
-  background: #6366f1;
+  background: #0d796c;
   transform: translateY(-50%) scale(1.25);
 }
 

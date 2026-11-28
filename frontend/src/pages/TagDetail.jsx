@@ -7,6 +7,7 @@ import { encodeHashId } from '../utils/hashId';
 import '../styles/dashboard.css';
 
 const PRESET_COLORS = [
+  '#059669', // Emerald Teal
   '#7c3aed', // Purple
   '#0d6efd', // Blue
   '#198754', // Green
@@ -34,7 +35,7 @@ export default function TagDetail() {
   // Edit Tag Modal
   const [showEditModal, setShowEditModal] = useState(false);
   const [editName, setEditName] = useState('');
-  const [editColor, setEditColor] = useState('#7c3aed');
+  const [editColor, setEditColor] = useState('#059669');
   const [savingEdit, setSavingEdit] = useState(false);
 
   // Add Contacts Modal
@@ -89,7 +90,7 @@ export default function TagDetail() {
   const handleOpenEdit = () => {
     if (!tag) return;
     setEditName(tag.name);
-    setEditColor(tag.color || '#7c3aed');
+    setEditColor(tag.color || '#059669');
     setShowEditModal(true);
   };
 
@@ -209,7 +210,7 @@ export default function TagDetail() {
     );
   }
 
-  const tagColor = tag.color || '#7c3aed';
+  const tagColor = tag.color || '#059669';
 
   return (
     <div className="contact-groups-page pb-5">
@@ -445,7 +446,7 @@ export default function TagDetail() {
                     disabled={addingContacts || selectedContactIds.length === 0}
                     onClick={handleAddSelectedContacts}
                     className="btn btn-cf-primary text-white"
-                    style={{ backgroundColor: '#7c3aed', borderColor: '#7c3aed' }}
+                    style={{ backgroundColor: '#059669', borderColor: '#059669' }}
                   >
                     {addingContacts ? 'Adding...' : `Add Selected (${selectedContactIds.length})`}
                   </button>
@@ -519,7 +520,7 @@ export default function TagDetail() {
                     type="submit"
                     disabled={savingEdit}
                     className="btn btn-cf-primary text-white"
-                    style={{ backgroundColor: '#7c3aed', borderColor: '#7c3aed' }}
+                    style={{ backgroundColor: '#059669', borderColor: '#059669' }}
                   >
                     {savingEdit ? 'Saving...' : 'Save Changes'}
                   </button>

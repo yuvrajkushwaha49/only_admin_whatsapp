@@ -9,7 +9,7 @@
   padding-bottom: 3rem;
   background-color: #F7F9FC;
   background-image:
-    radial-gradient(circle at 10% 20%, rgba(8, 102, 255, 0.05) 0%, transparent 40%),
+    radial-gradient(circle at 10% 20%, rgba(13, 121, 108, 0.05) 0%, transparent 40%),
     radial-gradient(circle at 90% 80%, rgba(0, 200, 240, 0.06) 0%, transparent 45%);
 }
 
@@ -19,10 +19,10 @@
   justify-content: center;
   border-radius: 12px;
   margin-bottom: 1rem;
-  box-shadow: 0 4px 12px rgba(8, 102, 255, 0.2);
+  box-shadow: 0 4px 12px rgba(13, 121, 108, 0.2);
   width: 56px;
   height: 56px;
-  background: #7c3aed;
+  background: #059669;
 }
 
 .auth-card {
@@ -48,7 +48,7 @@
   background: none;
   border: none;
   padding: 0;
-  color: #7c3aed;
+  color: #059669;
   font-size: 0.8125rem;
   font-weight: 600;
   text-decoration: none;
@@ -57,7 +57,7 @@
 }
 
 .forgot-password-link:hover {
-  color: #0756D6;
+  color: #0f705f;
   text-decoration: underline;
 }
 

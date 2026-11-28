@@ -128,7 +128,7 @@ export default function Dashboard() {
         color: s.color
       }))
     : [
-        { name: 'Sent', value: delivery.sent || 0, color: '#6366f1' },
+        { name: 'Sent', value: delivery.sent || 0, color: '#0d796c' },
         { name: 'Delivered', value: delivery.delivered || 0, color: '#10b981' },
         { name: 'Read', value: delivery.read || 0, color: '#06b6d4' },
         { name: 'Failed', value: delivery.failed || 0, color: '#ef4444' }
@@ -260,7 +260,7 @@ export default function Dashboard() {
 
             {/* Connected Numbers */}
             <div className="kpi-card">
-              <div className="kpi-icon-wrap kpi-icon-purple">
+              <div className="kpi-icon-wrap kpi-icon-green">
                 <i className="bi bi-whatsapp"></i>
               </div>
               <div className="kpi-details">
@@ -271,7 +271,7 @@ export default function Dashboard() {
 
             {/* Delivered */}
             <div className="kpi-card">
-              <div className="kpi-icon-wrap kpi-icon-purple">
+              <div className="kpi-icon-wrap kpi-icon-green">
                 <i className="bi bi-check-circle"></i>
               </div>
               <div className="kpi-details">
@@ -400,7 +400,7 @@ export default function Dashboard() {
                     contentStyle={{ backgroundColor: '#ffffff', borderRadius: 8, border: '1px solid #e2e8f0', boxShadow: '0 4px 12px rgba(0,0,0,0.08)' }}
                     formatter={(val) => [`${val} Messages`, 'Count']}
                   />
-                  <Bar dataKey="count" fill="#5c5cf2" radius={[4, 4, 0, 0]} maxBarSize={32} />
+                  <Bar dataKey="count" fill="#0d796c" radius={[4, 4, 0, 0]} maxBarSize={32} />
                 </BarChart>
               </ResponsiveContainer>
             ) : (
@@ -418,7 +418,7 @@ export default function Dashboard() {
           <div className="chart-card-header">
             <h3 className="chart-card-title">Message Delivery Trend</h3>
             <div className="chart-legend-row">
-              <span><span className="legend-indicator" style={{ backgroundColor: '#6366f1' }}></span>Sent</span>
+              <span><span className="legend-indicator" style={{ backgroundColor: '#0d796c' }}></span>Sent</span>
               <span><span className="legend-indicator" style={{ backgroundColor: '#10b981' }}></span>Delivered</span>
               <span><span className="legend-indicator" style={{ backgroundColor: '#06b6d4' }}></span>Read</span>
             </div>
@@ -444,7 +444,7 @@ export default function Dashboard() {
                   <Tooltip
                     contentStyle={{ backgroundColor: '#ffffff', borderRadius: 8, border: '1px solid #e2e8f0', boxShadow: '0 4px 12px rgba(0,0,0,0.08)' }}
                   />
-                  <Line type="monotone" dataKey="sent" stroke="#6366f1" strokeWidth={2} dot={{ r: 3, fill: '#6366f1' }} activeDot={{ r: 5 }} />
+                  <Line type="monotone" dataKey="sent" stroke="#0d796c" strokeWidth={2} dot={{ r: 3, fill: '#0d796c' }} activeDot={{ r: 5 }} />
                   <Line type="monotone" dataKey="delivered" stroke="#10b981" strokeWidth={2} dot={{ r: 3, fill: '#10b981' }} activeDot={{ r: 5 }} />
                   <Line type="monotone" dataKey="read" stroke="#06b6d4" strokeWidth={2} dot={{ r: 3, fill: '#06b6d4' }} activeDot={{ r: 5 }} />
                 </LineChart>

@@ -90,7 +90,7 @@ export default function NumbersTab({ data, loading, onExport }) {
                 <YAxis stroke="#94a3b8" fontSize={11} />
                 <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '8px', color: '#fff', fontSize: '12px' }} />
                 <Legend verticalAlign="top" height={36} iconType="circle" />
-                <Bar dataKey="sent" name="Sent" fill="#7c3aed" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="sent" name="Sent" fill="#059669" radius={[4, 4, 0, 0]} />
                 <Bar dataKey="delivered" name="Delivered" fill="#10b981" radius={[4, 4, 0, 0]} />
                 <Bar dataKey="read" name="Read" fill="#0284c7" radius={[4, 4, 0, 0]} />
               </BarChart>

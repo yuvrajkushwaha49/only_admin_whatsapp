@@ -59,8 +59,8 @@
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  background: #ede9fe;
-  color: #6d28d9;
+  background: #d1fae5;
+  color: #047857;
   font-size: 0.68rem;
   font-weight: 700;
   padding: 0.2rem 0.55rem;
@@ -140,8 +140,8 @@
 
 .switch-client-search-input:focus {
   background: #ffffff;
-  border-color: #6366f1;
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+  border-color: #0d796c;
+  box-shadow: 0 0 0 3px rgba(13, 121, 108, 0.12);
 }
 
 .switch-client-clear-btn {
@@ -213,7 +213,7 @@
   width: 42px;
   height: 42px;
   border-radius: 10px;
-  background: linear-gradient(135deg, #6366f1 0%, #4338ca 100%);
+  background: linear-gradient(135deg, #0d796c 0%, #0f705f 100%);
   color: #ffffff;
   display: flex;
   align-items: center;
@@ -267,8 +267,8 @@
 }
 
 .switch-client-plan-badge.plan-pro {
-  background: #ede9fe;
-  color: #7c3aed;
+  background: #d1fae5;
+  color: #059669;
 }
 
 .switch-client-plan-badge.plan-enterprise {
@@ -295,7 +295,7 @@
 }
 
 .switch-client-card:hover .switch-client-action-btn {
-  background: #6366f1;
+  background: #0d796c;
 }
 
 .switch-client-action-btn:disabled {
@@ -317,14 +317,14 @@
 
 /* Impersonation Banner at top of client workspace */
 .admin-impersonation-bar {
-  background: linear-gradient(90deg, #1e1b4b 0%, #312e81 100%);
+  background: linear-gradient(90deg, #064e3b 0%, #0d796c 100%);
   color: #ffffff;
   padding: 0.65rem 1.25rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
   font-size: 0.82rem;
-  border-bottom: 2px solid #818cf8;
+  border-bottom: 2px solid #20bf6f;
   position: sticky;
   top: 0;
   z-index: 1040;
@@ -339,7 +339,7 @@
 }
 
 .admin-impersonation-content strong {
-  color: #a5b4fc;
+  color: #a7f3d0;
 }
 
 .admin-impersonation-exit-btn {

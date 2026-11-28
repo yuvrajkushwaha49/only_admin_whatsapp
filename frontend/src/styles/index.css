@@ -4,11 +4,11 @@
    ========================================================================== */
 
 :root {
-  --cf-primary: #7c3aed;
-  --cf-primary-dark: #0756D6;
-  --cf-primary-light: #EDF4FF;
-  --cf-accent: #00C8F0;
-  --cf-purple: #8B00FF;
+  --cf-primary: #0d796c;
+  --cf-primary-dark: #0f705f;
+  --cf-primary-light: #ecfdf5;
+  --cf-accent: #20bf6f;
+  --cf-purple: #159d79;
   --cf-dark: #172033;
   --cf-dark-sidebar: #FFFFFF;
   --cf-light-bg: #F7F9FC;
@@ -26,6 +26,31 @@
   --cf-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.02);
   --cf-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.05), 0 2px 4px rgba(0, 0, 0, 0.03);
   --cf-shadow-lg: 0 10px 25px -5px rgba(0, 0, 0, 0.06), 0 8px 10px -6px rgba(0, 0, 0, 0.03);
+  --bs-primary: #0d796c;
+  --bs-primary-rgb: 13, 121, 108;
+  --bs-primary-text-emphasis: #065f46;
+  --bs-primary-bg-subtle: #d1fae5;
+  --bs-primary-border-subtle: #a7f3d0;
+}
+
+.btn-primary {
+  --bs-btn-bg: #0d796c;
+  --bs-btn-border-color: #0d796c;
+  --bs-btn-hover-bg: #0f705f;
+  --bs-btn-hover-border-color: #0f705f;
+  --bs-btn-active-bg: #065f46;
+  --bs-btn-active-border-color: #065f46;
+  --bs-btn-disabled-bg: #0d796c;
+  --bs-btn-disabled-border-color: #0d796c;
+}
+
+.btn-outline-primary {
+  --bs-btn-color: #0d796c;
+  --bs-btn-border-color: #0d796c;
+  --bs-btn-hover-bg: #0d796c;
+  --bs-btn-hover-border-color: #0d796c;
+  --bs-btn-active-bg: #0f705f;
+  --bs-btn-active-border-color: #0f705f;
 }
 
 html {
@@ -220,9 +245,9 @@ h6,
 
 .sidebar-close-btn:hover {
   transform: translateY(-50%) scale(1.1);
-  color: #7c3aed;
-  border-color: #7c3aed;
-  box-shadow: 0 2px 8px rgba(8, 102, 255, 0.2);
+  color: #059669;
+  border-color: #059669;
+  box-shadow: 0 2px 8px rgba(13, 121, 108, 0.2);
 }
 
 .sidebar-close-btn i {
@@ -284,17 +309,17 @@ h6,
 }
 
 .sidebar-link:hover {
-  color: #7c3aed;
+  color: #059669;
   background-color: #F8FAFC;
 }
 
 .sidebar-link:hover i {
-  color: #7c3aed;
+  color: #059669;
 }
 
 .sidebar-link.active {
-  color: #7c3aed !important;
-  background-color: #EDF4FF !important;
+  color: #059669 !important;
+  background-color: #ecfdf5 !important;
   border-radius: 12px;
   font-weight: 600;
   border-left: none;
@@ -302,7 +327,7 @@ h6,
 }
 
 .sidebar-link.active i {
-  color: #7c3aed !important;
+  color: #059669 !important;
 }
 
 .sidebar-chevron {
@@ -312,12 +337,12 @@ h6,
 }
 
 .sidebar-link:hover .sidebar-chevron {
-  color: #7c3aed;
+  color: #059669;
 }
 
 .aiwavo-queue-badge {
   font-size: 0.7rem;
-  background-color: #7c3aed;
+  background-color: #059669;
   color: #ffffff;
   border-radius: 9999px;
   padding: 0.22rem 0.55rem;
@@ -647,8 +672,8 @@ h6,
 }
 
 .badge-completed {
-  background-color: #e0e7ff;
-  color: #3730a3;
+  background-color: #d1fae5;
+  color: #065f46;
 }
 
 .badge-running {

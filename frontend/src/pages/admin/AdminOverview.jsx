@@ -122,7 +122,7 @@ export default function AdminOverview() {
   // Real database Revenue Analytics series
   const revenueAnalyticsData = (stats?.revenueAnalytics && stats.revenueAnalytics.length > 0)
     ? stats.revenueAnalytics
-    : [{ month: 'Nov', revenue: totalRevenue, fill: '#7c3aed', isCurrent: true }];
+    : [{ month: 'Nov', revenue: totalRevenue, fill: '#059669', isCurrent: true }];
 
   // Real database Latest Businesses
   const latestBusinesses = (stats?.latestBusinesses && stats.latestBusinesses.length > 0)
@@ -334,8 +334,8 @@ export default function AdminOverview() {
                 <AreaChart data={businessGrowthData} margin={{ top: 25, right: 15, left: -20, bottom: 0 }}>
                   <defs>
                     <linearGradient id="growthGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#8b5cf6" stopOpacity={0.35} />
-                      <stop offset="95%" stopColor="#8b5cf6" stopOpacity={0.02} />
+                      <stop offset="5%" stopColor="#10b981" stopOpacity={0.35} />
+                      <stop offset="95%" stopColor="#10b981" stopOpacity={0.02} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
@@ -352,10 +352,10 @@ export default function AdminOverview() {
                   <Area
                     type="monotone"
                     dataKey="businesses"
-                    stroke="#7c3aed"
+                    stroke="#059669"
                     strokeWidth={2.5}
-                    dot={{ stroke: '#7c3aed', strokeWidth: 2, fill: '#ffffff', r: 4 }}
-                    activeDot={{ r: 6, fill: '#7c3aed' }}
+                    dot={{ stroke: '#059669', strokeWidth: 2, fill: '#ffffff', r: 4 }}
+                    activeDot={{ r: 6, fill: '#059669' }}
                     fill="url(#growthGrad)"
                     isAnimationActive={false}
                   />

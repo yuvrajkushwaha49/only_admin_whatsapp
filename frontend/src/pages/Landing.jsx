@@ -214,8 +214,8 @@ export default function Landing() {
                 <div className="col-12 col-md-3">
                   <div className="bg-white p-3 rounded-3 border">
                     <div className="text-muted small fw-semibold">AI Automated Chats</div>
-                    <div className="h3 fw-bold text-purple mb-1">87.5%</div>
-                    <div className="small text-muted"><i className="bi bi-robot text-purple"></i> 24/7 lead qualification</div>
+                    <div className="h3 fw-bold text-success mb-1">87.5%</div>
+                    <div className="small text-muted"><i className="bi bi-robot text-success"></i> 24/7 lead qualification</div>
                   </div>
                 </div>
               </div>
@@ -246,7 +246,7 @@ export default function Landing() {
                   </div>
                   <div className="col-3">
                     <div className="text-muted small">Replies Generated</div>
-                    <div className="fw-bold text-purple">2,150 (14.3%)</div>
+                    <div className="fw-bold text-success">2,150 (14.3%)</div>
                   </div>
                 </div>
               </div>
@@ -351,7 +351,7 @@ export default function Landing() {
 
             {/* Feature 5 */}
             <div className="col-12 col-md-6 col-lg-4">
-              <div className="feature-card" style={{ borderTop: '3px solid #7c3aed' }}>
+              <div className="feature-card" style={{ borderTop: '3px solid #059669' }}>
                 <div className="feature-icon-wrapper bg-primary-subtle text-primary">
                   <i className="bi bi-file-code-fill"></i>
                 </div>

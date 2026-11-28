@@ -35,13 +35,13 @@
   width: 48px;
   height: 48px;
   border-radius: 12px;
-  background: linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%);
+  background: linear-gradient(135deg, #059669 0%, #047857 100%);
   display: flex;
   align-items: center;
   justify-content: center;
   color: #ffffff;
   font-size: 1.45rem;
-  box-shadow: 0 4px 12px rgba(124, 58, 237, 0.25);
+  box-shadow: 0 4px 12px rgba(5, 150, 105, 0.25);
   flex-shrink: 0;
 }
 
@@ -62,8 +62,8 @@
 }
 
 .tag-primary-btn {
-  background: #7c3aed;
-  border: 1px solid #7c3aed;
+  background: #059669;
+  border: 1px solid #059669;
   color: #ffffff;
   font-size: 0.9rem;
   font-weight: 600;
@@ -74,16 +74,16 @@
   gap: 0.5rem;
   cursor: pointer;
   transition: all 0.2s ease;
-  box-shadow: 0 2px 8px rgba(124, 58, 237, 0.25);
+  box-shadow: 0 2px 8px rgba(5, 150, 105, 0.25);
   text-decoration: none;
 }
 
 .tag-primary-btn:hover {
-  background: #6d28d9;
-  border-color: #6d28d9;
+  background: #047857;
+  border-color: #047857;
   color: #ffffff;
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(124, 58, 237, 0.35);
+  box-shadow: 0 4px 12px rgba(5, 150, 105, 0.35);
 }
 
 /* 2. KPI Metric Cards Grid */
@@ -135,8 +135,8 @@
 }
 
 .tag-kpi-icon-circle.purple {
-  background: #f5f0ff;
-  color: #7c3aed;
+  background: #ecfdf5;
+  color: #059669;
 }
 
 .tag-kpi-icon-circle.green {
@@ -213,8 +213,8 @@
 }
 
 .tag-search-input:focus {
-  border-color: #7c3aed;
-  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.12);
+  border-color: #059669;
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.12);
 }
 
 /* 4. Tags Cards Grid */

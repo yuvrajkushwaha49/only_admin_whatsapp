@@ -17,7 +17,7 @@ export default function ContactsTab({ data, loading }) {
   const sources = data?.sources || [];
   const growthTimeline = data?.growthTimeline || [];
 
-  const COLORS = ['#7c3aed', '#0284c7', '#10b981', '#f59e0b', '#ec4899'];
+  const COLORS = ['#059669', '#0284c7', '#10b981', '#f59e0b', '#ec4899'];
 
   return (
     <div>
@@ -87,15 +87,15 @@ export default function ContactsTab({ data, loading }) {
                 <AreaChart data={growthTimeline} margin={{ top: 10, right: 20, left: -10, bottom: 0 }}>
                   <defs>
                     <linearGradient id="colorContacts" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#7c3aed" stopOpacity={0.25} />
-                      <stop offset="95%" stopColor="#7c3aed" stopOpacity={0} />
+                      <stop offset="5%" stopColor="#059669" stopOpacity={0.25} />
+                      <stop offset="95%" stopColor="#059669" stopOpacity={0} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
                   <XAxis dataKey="date" stroke="#94a3b8" fontSize={11} tickFormatter={(val) => val.slice(5)} />
                   <YAxis stroke="#94a3b8" fontSize={11} />
                   <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '8px', color: '#fff', fontSize: '12px' }} />
-                  <Area type="monotone" dataKey="newContacts" name="New Contacts" stroke="#7c3aed" fillOpacity={1} fill="url(#colorContacts)" strokeWidth={2.5} />
+                  <Area type="monotone" dataKey="newContacts" name="New Contacts" stroke="#059669" fillOpacity={1} fill="url(#colorContacts)" strokeWidth={2.5} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>

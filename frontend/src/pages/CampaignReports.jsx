@@ -267,7 +267,7 @@ export default function CampaignReports() {
                 </h3>
                 <div className="cg-chart-legend">
                   <span className="cg-chart-legend-item">
-                    <span className="cg-chart-legend-dot" style={{ background: '#7c3aed' }}></span>
+                    <span className="cg-chart-legend-dot" style={{ background: '#059669' }}></span>
                     <span>Sent</span>
                   </span>
                   <span className="cg-chart-legend-item">
@@ -289,7 +289,7 @@ export default function CampaignReports() {
                       <XAxis dataKey="name" tick={{ fill: '#64748b', fontSize: 11 }} interval={0} angle={-15} textAnchor="end" />
                       <YAxis tick={{ fill: '#94a3b8', fontSize: 12 }} axisLine={false} tickLine={false} />
                       <Tooltip contentStyle={{ borderRadius: 10, border: '1px solid #e2e8f0', boxShadow: '0 4px 12px rgba(0,0,0,0.08)' }} />
-                      <Bar dataKey="sent" fill="#7c3aed" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="sent" fill="#059669" radius={[4, 4, 0, 0]} />
                       <Bar dataKey="delivered" fill="#10b981" radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>

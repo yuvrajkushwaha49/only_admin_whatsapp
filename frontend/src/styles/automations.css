@@ -237,8 +237,8 @@
 
 .auto-kpi-icon-circle.purple,
 .auto-kpi-icon-box.purple {
-  background: #f5f0ff !important;
-  color: #7c3aed !important;
+  background: #ecfdf5 !important;
+  color: #059669 !important;
 }
 
 .auto-kpi-icon-circle.blue,
@@ -668,7 +668,7 @@
 .template-badge.badge-sales {
   background: #eff6ff;
   color: #2563eb;
-  border: 1px solid #bfdbfe;
+  border: 1px solid #a7f3d0;
 }
 
 .template-badge.badge-conversion {
@@ -684,8 +684,8 @@
 }
 
 .template-badge.badge-assistance {
-  background: #f5f3ff;
-  color: #7c3aed;
+  background: #ecfdf5;
+  color: #059669;
   border: 1px solid #ddd6fe;
 }
 

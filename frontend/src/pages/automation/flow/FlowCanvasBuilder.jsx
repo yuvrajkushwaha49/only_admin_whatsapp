@@ -38,7 +38,7 @@ const PALETTE_TEMPLATES = [
     title: 'Product Catalogue',
     desc: 'Show products from your product library',
     icon: 'bi-grid-3x3-gap-fill',
-    bg: '#7c3aed',
+    bg: '#059669',
     defaultData: {
       messageType: 'product_library',
       content: 'Here is our latest collection. Tap below to view details.'
@@ -1022,7 +1022,7 @@ export default function FlowCanvasBuilder() {
                   <polygon points="0 0, 6 3, 0 6" fill="#10b981" />
                 </marker>
                 <marker id="arrowhead-blue" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
-                  <polygon points="0 0, 6 3, 0 6" fill="#6366f1" />
+                  <polygon points="0 0, 6 3, 0 6" fill="#0d796c" />
                 </marker>
                 <marker id="arrowhead-slate" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
                   <polygon points="0 0, 6 3, 0 6" fill="#94a3b8" />

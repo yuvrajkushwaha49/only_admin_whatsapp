@@ -4,9 +4,9 @@
   width: 32px;
   height: 32px;
   border-radius: 8px;
-  background: #EDF4FF;
-  border: 1px solid #BFDBFE;
-  color: #7c3aed;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #059669;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -17,11 +17,11 @@
 }
 
 .mc-action-btn-green:hover {
-  background: #7c3aed;
+  background: #059669;
   color: #ffffff;
-  border-color: #7c3aed;
+  border-color: #059669;
   transform: translateY(-1px);
-  box-shadow: 0 4px 10px rgba(8, 102, 255, 0.25);
+  box-shadow: 0 4px 10px rgba(13, 121, 108, 0.25);
 }
 
 /* Modal Overlay */
@@ -78,9 +78,9 @@
   width: 40px;
   height: 40px;
   border-radius: 12px;
-  background: #EDF4FF;
-  color: #7c3aed;
-  border: 1px solid #BFDBFE;
+  background: #ecfdf5;
+  color: #059669;
+  border: 1px solid #a7f3d0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -158,14 +158,14 @@
 }
 
 .resend-option-card.selected {
-  border-color: #7c3aed;
-  background: #EDF4FF;
-  box-shadow: 0 0 0 1px #7c3aed;
+  border-color: #059669;
+  background: #ecfdf5;
+  box-shadow: 0 0 0 1px #059669;
 }
 
 .resend-option-radio {
   margin-top: 3px;
-  accent-color: #7c3aed;
+  accent-color: #059669;
   width: 17px;
   height: 17px;
   cursor: pointer;
@@ -241,7 +241,7 @@
 }
 
 .resend-mode-tab.active i {
-  color: #7c3aed;
+  color: #059669;
 }
 
 /* Campaign Name Input */
@@ -261,8 +261,8 @@
 
 .resend-name-input:focus {
   outline: none;
-  border-color: #7c3aed;
-  box-shadow: 0 0 0 3px rgba(8, 102, 255, 0.12);
+  border-color: #059669;
+  box-shadow: 0 0 0 3px rgba(13, 121, 108, 0.12);
 }
 
 /* Summary Banner */
@@ -317,8 +317,8 @@
   border-radius: 10px;
   font-size: 0.84rem;
   font-weight: 700;
-  border: 1px solid #7c3aed;
-  background: #7c3aed;
+  border: 1px solid #059669;
+  background: #059669;
   color: #ffffff;
   cursor: pointer;
   display: inline-flex;
@@ -328,9 +328,9 @@
 }
 
 .resend-btn-submit:hover:not(:disabled) {
-  background: #0756D6;
-  border-color: #0756D6;
-  box-shadow: 0 4px 12px rgba(8, 102, 255, 0.3);
+  background: #0f705f;
+  border-color: #0f705f;
+  box-shadow: 0 4px 12px rgba(13, 121, 108, 0.3);
   transform: translateY(-1px);
 }
 

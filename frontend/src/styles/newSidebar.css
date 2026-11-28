@@ -148,16 +148,16 @@
   color: #1e293b;
 }
 
-/* Active State - Aiveexa Brand Purple Theme */
+/* Active State - Teal-Emerald Brand Theme */
 .aiveexa-nav-item.active {
-  color: #7c3aed !important;
+  color: #16a34a !important;
   font-weight: 700 !important;
-  background-color: #f5f0ff !important;
-  border-left: 3.5px solid #8b5cf6 !important;
+  background-color: #f5fff8 !important;
+  border-left: 3.5px solid #20bf6f !important;
   border-radius: 4px 8px 8px 4px !important;
-  box-shadow: 0 1px 4px rgba(139, 92, 246, 0.14);
+  box-shadow: 0 1px 4px rgba(16, 185, 129, 0.12);
 }
 
 .aiveexa-nav-item.active .aiveexa-nav-icon {
-  color: #8b5cf6 !important;
+  color: #16a34a !important;
 }

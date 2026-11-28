@@ -83,7 +83,7 @@ export default function CampaignsTab({ campaignsData, loading }) {
             </h3>
             <div className="d-flex align-items-center gap-3 small text-secondary">
               <span className="d-flex align-items-center gap-1">
-                <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#7c3aed', display: 'inline-block' }}></span>
+                <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#059669', display: 'inline-block' }}></span>
                 <span>Sent</span>
               </span>
               <span className="d-flex align-items-center gap-1">
@@ -100,7 +100,7 @@ export default function CampaignsTab({ campaignsData, loading }) {
                 <XAxis dataKey="name" tick={{ fill: '#64748b', fontSize: 11 }} interval={0} angle={-15} textAnchor="end" />
                 <YAxis tick={{ fill: '#94a3b8', fontSize: 12 }} axisLine={false} tickLine={false} />
                 <Tooltip contentStyle={{ borderRadius: 10, border: '1px solid #e2e8f0' }} />
-                <Bar dataKey="sent" fill="#7c3aed" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="sent" fill="#059669" radius={[4, 4, 0, 0]} />
                 <Bar dataKey="delivered" fill="#10b981" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>

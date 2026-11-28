@@ -20,8 +20,8 @@
 .ib-hero-banner {
   background: #ffffff;
   background-image:
-    radial-gradient(circle at 95% 30%, rgba(124, 58, 237, 0.06) 0%, transparent 45%),
-    radial-gradient(circle at 85% 80%, rgba(139, 92, 246, 0.05) 0%, transparent 50%);
+    radial-gradient(circle at 95% 30%, rgba(5, 150, 105, 0.06) 0%, transparent 45%),
+    radial-gradient(circle at 85% 80%, rgba(16, 185, 129, 0.05) 0%, transparent 50%);
   border: 1px solid #e5eaf2;
   border-radius: 14px;
   padding: 1.25rem 1.75rem;
@@ -43,14 +43,14 @@
 .ib-brand-square {
   width: 50px;
   height: 50px;
-  background: linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%);
+  background: linear-gradient(135deg, #059669 0%, #047857 100%);
   border-radius: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
   color: #ffffff;
   font-size: 1.5rem;
-  box-shadow: 0 4px 12px rgba(124, 58, 237, 0.25);
+  box-shadow: 0 4px 12px rgba(5, 150, 105, 0.25);
   flex-shrink: 0;
 }
 
@@ -72,9 +72,9 @@
   font-weight: 600;
   padding: 0.2rem 0.65rem;
   border-radius: 9999px;
-  background: #f5f0ff;
-  color: #7c3aed;
-  border: 1px solid #e9d5ff;
+  background: #ecfdf5;
+  color: #059669;
+  border: 1px solid #d1fae5;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -94,8 +94,8 @@
 }
 
 .ib-primary-btn {
-  background: linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%);
-  border: 1px solid #7c3aed;
+  background: linear-gradient(135deg, #059669 0%, #047857 100%);
+  border: 1px solid #059669;
   color: #ffffff;
   font-weight: 600;
   font-size: 0.88rem;
@@ -105,17 +105,17 @@
   align-items: center;
   gap: 0.5rem;
   transition: all 0.2s ease;
-  box-shadow: 0 2px 8px rgba(124, 58, 237, 0.25);
+  box-shadow: 0 2px 8px rgba(5, 150, 105, 0.25);
   cursor: pointer;
   text-decoration: none;
 }
 
 .ib-primary-btn:hover {
-  background: #6d28d9;
-  border-color: #6d28d9;
+  background: #047857;
+  border-color: #047857;
   color: #ffffff;
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(124, 58, 237, 0.35);
+  box-shadow: 0 4px 12px rgba(5, 150, 105, 0.35);
 }
 
 /* 2. Four KPI Metric Cards (Matching wa-kpi-grid & cnt-kpi-grid) */
@@ -167,8 +167,8 @@
 }
 
 .ib-kpi-icon-circle.purple {
-  background: #f5f0ff;
-  color: #7c3aed;
+  background: #ecfdf5;
+  color: #059669;
 }
 
 .ib-kpi-icon-circle.green {
@@ -248,8 +248,8 @@
 }
 
 .ib-search-input:focus {
-  border-color: #7c3aed;
-  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.12);
+  border-color: #059669;
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.12);
 }
 
 .ib-filter-controls-right {
@@ -286,9 +286,9 @@
 }
 
 .ib-tab-btn.active {
-  background: #f5f0ff;
+  background: #ecfdf5;
   border-color: #c4b5fd;
-  color: #7c3aed;
+  color: #059669;
   font-weight: 600;
 }
 
@@ -420,9 +420,9 @@
   font-weight: 600;
   padding: 0.2rem 0.6rem;
   border-radius: 9999px;
-  background: #f5f0ff;
-  color: #7c3aed;
-  border: 1px solid #e9d5ff;
+  background: #ecfdf5;
+  color: #059669;
+  border: 1px solid #d1fae5;
 }
 
 .ib-device-bar {
@@ -554,7 +554,7 @@
 
 .ib-table-row-selected {
   background: #fbf9ff !important;
-  border-left: 3.5px solid #8b5cf6;
+  border-left: 3.5px solid #10b981;
 }
 
 .ib-view-btn {
@@ -578,7 +578,7 @@
 
 .ib-view-btn.active {
   background: #ffffff;
-  color: #7c3aed;
+  color: #059669;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
 
@@ -604,14 +604,14 @@
 
 .ib-card:hover {
   border-color: #c4b5fd;
-  box-shadow: 0 6px 16px rgba(124, 58, 237, 0.08);
+  box-shadow: 0 6px 16px rgba(5, 150, 105, 0.08);
   transform: translateY(-2px);
 }
 
 .ib-card.selected {
-  border-color: #8b5cf6;
+  border-color: #10b981;
   background: #faf7ff;
-  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.15);
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.15);
 }
 
 .ib-card-head {
@@ -642,9 +642,9 @@
 }
 
 .ib-badge-type.Feedback {
-  background: #f5f0ff;
-  color: #7c3aed;
-  border: 1px solid #e9d5ff;
+  background: #ecfdf5;
+  color: #059669;
+  border: 1px solid #d1fae5;
 }
 
 .ib-badge-type.Call_to_action {
@@ -671,7 +671,7 @@
   background: #f8fafc;
   padding: 0.65rem 0.85rem;
   border-radius: 8px;
-  border-left: 3.5px solid #8b5cf6;
+  border-left: 3.5px solid #10b981;
   margin-bottom: 0.85rem;
   line-height: 1.45;
 }
@@ -690,7 +690,7 @@
   padding: 0.5rem 0.8rem;
   font-size: 0.86rem;
   font-weight: 600;
-  color: #7c3aed;
+  color: #059669;
   text-align: center;
   display: flex;
   align-items: center;
@@ -734,8 +734,8 @@
 }
 
 .ib-card-action-btn.edit:hover {
-  background: #f5f0ff;
-  color: #7c3aed;
+  background: #ecfdf5;
+  color: #059669;
 }
 
 /* 5. Table View Container & Styling */
@@ -805,9 +805,9 @@
 }
 
 .ib-table-badge.Feedback {
-  background: #f5f0ff;
-  color: #7c3aed;
-  border: 1px solid #e9d5ff;
+  background: #ecfdf5;
+  color: #059669;
+  border: 1px solid #d1fae5;
 }
 
 .ib-table-badge.Call_to_action {
@@ -850,7 +850,7 @@
   border-radius: 6px;
   font-size: 0.78rem;
   font-weight: 600;
-  color: #7c3aed;
+  color: #059669;
   padding: 0.2rem 0.55rem;
   display: inline-flex;
   align-items: center;
@@ -999,8 +999,8 @@
 }
 
 .ib-input:focus {
-  border-color: #7c3aed;
-  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.12);
+  border-color: #059669;
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.12);
 }
 
 .ib-field-help {
@@ -1042,7 +1042,7 @@
 }
 
 .ib-delivery-btn.active {
-  background: #7c3aed;
+  background: #059669;
   color: #ffffff;
 }
 
@@ -1063,8 +1063,8 @@
 
 .ib-add-btn-pill {
   background: #ffffff;
-  border: 1.5px solid #7c3aed;
-  color: #7c3aed;
+  border: 1.5px solid #059669;
+  color: #059669;
   font-size: 0.82rem;
   font-weight: 600;
   padding: 0.35rem 0.85rem;
@@ -1077,7 +1077,7 @@
 }
 
 .ib-add-btn-pill:hover {
-  background: #f5f0ff;
+  background: #ecfdf5;
 }
 
 .ib-add-btn-pill:disabled {
@@ -1119,7 +1119,7 @@
 .ib-icon-btn {
   background: transparent;
   border: none;
-  color: #7c3aed;
+  color: #059669;
   font-size: 1rem;
   cursor: pointer;
   padding: 0;
@@ -1223,7 +1223,7 @@
 }
 
 input:checked+.ib-slider {
-  background-color: #7c3aed;
+  background-color: #059669;
 }
 
 input:checked+.ib-slider:before {
@@ -1321,7 +1321,7 @@ input:checked+.ib-slider:before {
 }
 
 .ib-btn-save-green {
-  background: linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%);
+  background: linear-gradient(135deg, #059669 0%, #047857 100%);
   color: #ffffff;
   font-weight: 600;
   font-size: 0.9rem;
@@ -1332,13 +1332,13 @@ input:checked+.ib-slider:before {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  box-shadow: 0 2px 6px rgba(124, 58, 237, 0.25);
+  box-shadow: 0 2px 6px rgba(5, 150, 105, 0.25);
   transition: all 0.15s ease;
 }
 
 .ib-btn-save-green:hover {
-  background: #6d28d9;
-  box-shadow: 0 4px 12px rgba(124, 58, 237, 0.35);
+  background: #047857;
+  box-shadow: 0 4px 12px rgba(5, 150, 105, 0.35);
 }
 
 .ib-btn-save-green:disabled {

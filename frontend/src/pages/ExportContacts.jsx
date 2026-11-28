@@ -258,7 +258,7 @@ export default function ExportContacts() {
 
             {/* Live Filter Matching Count */}
             <div className="mb-4">
-              <span className="badge px-3 py-2 fw-semibold" style={{ background: '#f5f0ff', color: '#7c3aed', fontSize: '0.86rem', border: '1px solid #e9d5ff', borderRadius: '8px' }}>
+              <span className="badge px-3 py-2 fw-semibold" style={{ background: '#ecfdf5', color: '#059669', fontSize: '0.86rem', border: '1px solid #d1fae5', borderRadius: '8px' }}>
                 <i className="bi bi-funnel-fill me-1"></i>
                 {loadingCount ? 'Calculating...' : `${matchingCount} contact${matchingCount === 1 ? '' : 's'} match selected filters`}
               </span>

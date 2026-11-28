@@ -116,7 +116,7 @@
   width: 32px;
   height: 32px;
   border-radius: 8px;
-  background: #7c3aed;
+  background: #059669;
   color: #ffffff;
   font-weight: 600;
   display: flex;
@@ -187,7 +187,7 @@
 }
 
 .admin-kpi-card-purple:hover {
-  border-color: #d8b4fe;
+  border-color: #a7f3d0;
   box-shadow: 0 4px 14px rgba(147, 51, 234, 0.08);
 }
 
@@ -227,7 +227,7 @@
 }
 
 .admin-kpi-card-violet:hover {
-  border-color: #d8b4fe;
+  border-color: #a7f3d0;
   box-shadow: 0 4px 14px rgba(147, 51, 234, 0.08);
 }
 
@@ -344,7 +344,7 @@
 .admin-card-link {
   font-size: 0.78rem;
   font-weight: 500;
-  color: #6366f1;
+  color: #0d796c;
   text-decoration: none;
   cursor: pointer;
   display: flex;
@@ -386,8 +386,8 @@
 }
 
 .admin-action-purple {
-  background: #f5f3ff;
-  color: #6d28d9;
+  background: #ecfdf5;
+  color: #047857;
 }
 
 .admin-action-green {
@@ -493,7 +493,7 @@
 
 .admin-plan-premium {
   background: #f3e8ff;
-  color: #7c3aed;
+  color: #059669;
 }
 
 .admin-plan-standard {
@@ -574,8 +574,8 @@
 
 /* KPI Card Icon Colors */
 .admin-kpi-icon-purple {
-  background: #ede9fe;
-  color: #7c3aed;
+  background: #d1fae5;
+  color: #059669;
 }
 
 .admin-kpi-icon-green {
@@ -595,7 +595,7 @@
 
 .admin-kpi-icon-violet {
   background: #f3e8ff;
-  color: #9333ea;
+  color: #059669;
 }
 
 .admin-kpi-icon-amber {
@@ -605,7 +605,7 @@
 
 /* Icon Color Utilities */
 .admin-icon-purple {
-  color: #7c3aed;
+  color: #059669;
 }
 
 .admin-icon-green {
@@ -641,20 +641,20 @@
   position: absolute;
   top: 12px;
   right: 20px;
-  background: #7c3aed;
+  background: #059669;
   color: #ffffff;
   font-size: 0.72rem;
   font-weight: 500;
   padding: 0.2rem 0.6rem;
   border-radius: 6px;
-  box-shadow: 0 2px 6px rgba(124, 58, 237, 0.3);
+  box-shadow: 0 2px 6px rgba(5, 150, 105, 0.3);
 }
 
 .admin-revenue-floating-badge {
   position: absolute;
   top: 0px;
   right: 20px;
-  background: #6d28d9;
+  background: #047857;
   color: #ffffff;
   font-size: 0.72rem;
   font-weight: 500;
@@ -736,7 +736,7 @@
 
 .admin-activity-purple {
   background-color: #f3e8ff;
-  color: #7c3aed;
+  color: #059669;
 }
 
 .admin-activity-cyan {
@@ -811,30 +811,30 @@
 
 .admin-sidebar-workspace-card,
 .admin-sidebar-workspace-card * {
-  color: #7c3aed;
+  color: #059669;
 }
 
 .admin-sidebar-workspace-icon {
-  color: #7c3aed !important;
+  color: #059669 !important;
 }
 
 .admin-sidebar-workspace-title {
-  color: #7c3aed !important;
+  color: #059669 !important;
   font-weight: 700;
   font-size: 0.85rem;
 }
 
 .admin-sidebar-workspace-sub {
   font-size: 0.72rem;
-  color: #7c3aed !important;
+  color: #059669 !important;
   opacity: 0.8;
 }
 
 .admin-sidebar-workspace-btn {
   font-size: 0.75rem;
   font-weight: 600;
-  color: #7c3aed !important;
-  border: 1px solid #7c3aed !important;
+  color: #059669 !important;
+  border: 1px solid #059669 !important;
   background-color: #F0F6FF;
   border-radius: 8px;
   transition: all 0.2s ease;
@@ -842,13 +842,13 @@
 
 .admin-sidebar-workspace-btn i,
 .admin-sidebar-workspace-btn span {
-  color: #7c3aed !important;
+  color: #059669 !important;
 }
 
 .admin-sidebar-workspace-btn:hover {
-  background-color: #7c3aed !important;
+  background-color: #059669 !important;
   color: #FFFFFF !important;
-  border-color: #7c3aed !important;
+  border-color: #059669 !important;
 }
 
 .admin-sidebar-workspace-btn:hover i,

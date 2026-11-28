@@ -11,7 +11,7 @@
 .settings-hero-banner {
   background: #ffffff;
   background-image:
-    radial-gradient(circle at 95% 30%, rgba(8, 102, 255, 0.08) 0%, transparent 45%),
+    radial-gradient(circle at 95% 30%, rgba(13, 121, 108, 0.08) 0%, transparent 45%),
     radial-gradient(circle at 85% 80%, rgba(0, 200, 240, 0.06) 0%, transparent 50%);
   border: 1px solid #E5EAF2;
   border-radius: 14px;
@@ -34,7 +34,7 @@
   top: -40px;
   width: 380px;
   height: 220px;
-  background: radial-gradient(ellipse at center, rgba(8, 102, 255, 0.1) 0%, rgba(255, 255, 255, 0) 70%);
+  background: radial-gradient(ellipse at center, rgba(13, 121, 108, 0.1) 0%, rgba(255, 255, 255, 0) 70%);
   pointer-events: none;
 }
 
@@ -49,7 +49,7 @@
 .settings-hero-icon {
   width: 48px;
   height: 48px;
-  background: #7c3aed;
+  background: #059669;
   border-radius: 12px;
   display: flex;
   align-items: center;

@@ -31,7 +31,7 @@
 }
 
 .tenant-breadcrumb-link {
-  color: #6366f1;
+  color: #0d796c;
   text-decoration: none;
   font-weight: 500;
   display: inline-flex;
@@ -102,7 +102,7 @@
 
 .tenant-plan-pill {
   background-color: #f3e8ff;
-  color: #7c3aed;
+  color: #059669;
   font-size: 0.75rem;
   font-weight: 500;
   padding: 0.25rem 0.65rem;
@@ -141,7 +141,7 @@
 }
 
 .tenant-btn-primary {
-  background-color: #6366f1;
+  background-color: #0d796c;
   color: #ffffff;
 }
 
@@ -294,7 +294,7 @@
 }
 
 .tenant-tab-btn.active {
-  color: #4338ca;
+  color: #0f705f;
   background-color: #eef2ff;
   font-weight: 600;
 }
@@ -309,7 +309,7 @@
 
 .tenant-tab-btn.active .tenant-tab-count {
   background-color: #c7d2fe;
-  color: #3730a3;
+  color: #065f46;
 }
 
 /* Content Cards */
@@ -413,7 +413,7 @@
 }
 
 .tenant-fill-purple {
-  background-color: #8b5cf6;
+  background-color: #10b981;
 }
 
 .tenant-fill-blue {

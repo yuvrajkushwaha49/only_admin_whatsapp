@@ -105,7 +105,7 @@ export default function MessageReports() {
   const pieData = [
     { name: 'Delivered', value: messageData.deliveredCount || 0, color: '#10b981' },
     { name: 'Read Receipts', value: messageData.readCount || 0, color: '#06b6d4' },
-    { name: 'Inbound Inquiries', value: messageData.inboundCount || 0, color: '#6366f1' },
+    { name: 'Inbound Inquiries', value: messageData.inboundCount || 0, color: '#0d796c' },
     { name: 'Failed', value: messageData.failedCount || 0, color: '#ef4444' }
   ].filter(item => item.value > 0);
 
@@ -265,7 +265,7 @@ export default function MessageReports() {
                 </h3>
                 <div className="cg-chart-legend">
                   <span className="cg-chart-legend-item">
-                    <span className="cg-chart-legend-dot" style={{ background: '#7c3aed' }}></span>
+                    <span className="cg-chart-legend-dot" style={{ background: '#059669' }}></span>
                     <span>Outbound</span>
                   </span>
                   <span className="cg-chart-legend-item">
@@ -281,7 +281,7 @@ export default function MessageReports() {
                     <XAxis dataKey="hour" tick={{ fill: '#64748b', fontSize: 10 }} interval={2} />
                     <YAxis tick={{ fill: '#94a3b8', fontSize: 12 }} axisLine={false} tickLine={false} />
                     <Tooltip contentStyle={{ borderRadius: 10, border: '1px solid #e2e8f0', boxShadow: '0 4px 12px rgba(0,0,0,0.08)' }} />
-                    <Bar dataKey="Outbound" fill="#7c3aed" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="Outbound" fill="#059669" radius={[4, 4, 0, 0]} />
                     <Bar dataKey="Inbound" fill="#06b6d4" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>

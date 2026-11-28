@@ -1349,7 +1349,7 @@ export default function SuperAdminDashboard() {
                                               className="p-2 rounded-2 border d-inline-flex align-items-center gap-2 shadow-sm"
                                               style={{
                                                 backgroundColor: isAlreadyConnected ? '#eef2ff' : '#faf5ff',
-                                                borderColor: isAlreadyConnected ? '#818cf8' : '#d8b4fe',
+                                                borderColor: isAlreadyConnected ? '#818cf8' : '#a7f3d0',
                                                 color: '#1e1b4b',
                                                 fontSize: '0.82rem'
                                               }}
@@ -1357,7 +1357,7 @@ export default function SuperAdminDashboard() {
                                             >
                                               <i className={`bi ${isAlreadyConnected ? 'bi-shield-fill-check text-primary' : 'bi-lightning-charge-fill text-warning'}`}></i>
                                               <div>
-                                                <div className="fw-bold lh-1 font-monospace" style={{ color: '#3730a3' }}>
+                                                <div className="fw-bold lh-1 font-monospace" style={{ color: '#065f46' }}>
                                                   {item.phone}
                                                 </div>
                                                 <div className="small text-muted" style={{ fontSize: '0.68rem' }}>
@@ -1397,7 +1397,7 @@ export default function SuperAdminDashboard() {
                                         {allowsAll && (
                                           <div
                                             className="p-2 rounded-2 border border-dashed d-inline-flex align-items-center gap-2 shadow-sm"
-                                            style={{ backgroundColor: '#f5f3ff', borderColor: '#a78bfa', color: '#4c1d95', fontSize: '0.80rem' }}
+                                            style={{ backgroundColor: '#ecfdf5', borderColor: '#a78bfa', color: '#4c1d95', fontSize: '0.80rem' }}
                                             title="Wildcard (*) allows this client to discover and import any other phone number from their Meta account"
                                           >
                                             <i className="bi bi-asterisk text-primary fs-6"></i>

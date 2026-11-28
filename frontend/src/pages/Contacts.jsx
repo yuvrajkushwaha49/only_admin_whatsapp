@@ -416,7 +416,7 @@ export default function Contacts() {
 
           {/* Card 2: Opted-in Contacts */}
           <div className="cnt-kpi-card">
-            <div className="cnt-kpi-icon-circle" style={{ background: '#f5f3ff', color: '#8b5cf6' }}>
+            <div className="cnt-kpi-icon-circle" style={{ background: '#ecfdf5', color: '#10b981' }}>
               <i className="bi bi-people-fill"></i>
             </div>
             <div className="cnt-kpi-info">
@@ -1208,8 +1208,8 @@ export default function Contacts() {
                           minHeight: '40px',
                           cursor: 'pointer',
                           background: '#ffffff',
-                          borderColor: isTagDropdownOpen ? '#7c3aed' : '#dee2e6',
-                          boxShadow: isTagDropdownOpen ? '0 0 0 3px rgba(124, 58, 237, 0.15)' : 'none'
+                          borderColor: isTagDropdownOpen ? '#059669' : '#dee2e6',
+                          boxShadow: isTagDropdownOpen ? '0 0 0 3px rgba(5, 150, 105, 0.15)' : 'none'
                         }}
                         onClick={() => setIsTagDropdownOpen(prev => !prev)}
                       >
@@ -1219,7 +1219,7 @@ export default function Contacts() {
                               <span
                                 key={idx}
                                 className="badge d-inline-flex align-items-center gap-1 text-white shadow-xs"
-                                style={{ backgroundColor: '#7c3aed', fontSize: '0.76rem', borderRadius: '4px', padding: '0.24rem 0.5rem' }}
+                                style={{ backgroundColor: '#059669', fontSize: '0.76rem', borderRadius: '4px', padding: '0.24rem 0.5rem' }}
                                 onClick={(e) => e.stopPropagation()}
                               >
                                 <i className="bi bi-tag-fill" style={{ fontSize: '0.65rem' }}></i>
@@ -1285,7 +1285,7 @@ export default function Contacts() {
                                 <button
                                   type="button"
                                   className="btn btn-primary btn-sm px-2 fw-semibold text-white"
-                                  style={{ backgroundColor: '#7c3aed', borderColor: '#7c3aed' }}
+                                  style={{ backgroundColor: '#059669', borderColor: '#059669' }}
                                   onClick={() => {
                                     handleAddTagToNewContact(tagSearch.trim());
                                     setTagSearch('');
@@ -1340,7 +1340,7 @@ export default function Contacts() {
                               }) && (
                                 <div
                                   className="dropdown-item py-2 px-3 text-primary d-flex align-items-center gap-2 border-top"
-                                  style={{ cursor: 'pointer', fontSize: '0.82rem', backgroundColor: '#f5f3ff' }}
+                                  style={{ cursor: 'pointer', fontSize: '0.82rem', backgroundColor: '#ecfdf5' }}
                                   onClick={() => {
                                     handleAddTagToNewContact(tagSearch.trim());
                                     setTagSearch('');

@@ -24,7 +24,7 @@ export default function RevenueTab({ data, loading }) {
   return (
     <div>
       {/* Super Admin Notice */}
-      <div className="alert alert-primary d-flex align-items-center gap-2 mb-4 rounded-3 border-0 shadow-sm" style={{ background: '#ede9fe', color: '#5b21b6' }}>
+      <div className="alert alert-primary d-flex align-items-center gap-2 mb-4 rounded-3 border-0 shadow-sm" style={{ background: '#d1fae5', color: '#065f46' }}>
         <i className="bi bi-shield-lock-fill fs-5"></i>
         <div>
           <strong>Super Admin Intelligence Console:</strong> This section aggregates cross-tenant subscription revenue, Monthly Recurring Revenue (MRR), and platform-wide WhatsApp Cloud API usage.
@@ -69,12 +69,12 @@ export default function RevenueTab({ data, loading }) {
         </div>
 
         <div className="cg-stat-card">
-          <div className="cg-stat-icon-wrap" style={{ background: '#ede9fe', color: '#7c3aed' }}>
+          <div className="cg-stat-icon-wrap" style={{ background: '#d1fae5', color: '#059669' }}>
             <i className="bi bi-activity"></i>
           </div>
           <div>
             <div className="cg-stat-label">Total Messages Dispatched</div>
-            <div className="cg-stat-value" style={{ color: '#7c3aed' }}>{Number(kpis.totalMessageUsage || 0).toLocaleString()}</div>
+            <div className="cg-stat-value" style={{ color: '#059669' }}>{Number(kpis.totalMessageUsage || 0).toLocaleString()}</div>
             <div className="small text-muted mt-1">Platform ledger sum</div>
           </div>
         </div>
@@ -100,7 +100,7 @@ export default function RevenueTab({ data, loading }) {
                 <YAxis stroke="#94a3b8" fontSize={11} />
                 <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '8px', color: '#fff', fontSize: '12px' }} />
                 <Legend verticalAlign="top" height={36} iconType="circle" />
-                <Bar dataKey="clients" name="Active Clients" fill="#7c3aed" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="clients" name="Active Clients" fill="#059669" radius={[4, 4, 0, 0]} />
                 <Bar dataKey="mrr" name="MRR ($)" fill="#10b981" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>

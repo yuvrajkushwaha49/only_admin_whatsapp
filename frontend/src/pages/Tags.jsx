@@ -6,6 +6,7 @@ import { encodeHashId } from '../utils/hashId';
 import '../styles/dashboard.css';
 
 const PRESET_COLORS = [
+  '#059669', // Emerald Teal
   '#7c3aed', // Purple
   '#0d6efd', // Blue
   '#198754', // Green
@@ -30,7 +31,7 @@ export default function Tags() {
   const [editingTag, setEditingTag] = useState(null);
   const [formData, setFormData] = useState({
     name: '',
-    color: '#7c3aed'
+    color: '#059669'
   });
   const [saving, setSaving] = useState(false);
 
@@ -64,7 +65,7 @@ export default function Tags() {
 
   const openCreateModal = () => {
     setEditingTag(null);
-    setFormData({ name: '', color: '#7c3aed' });
+    setFormData({ name: '', color: '#059669' });
     setShowModal(true);
   };
 
@@ -72,7 +73,7 @@ export default function Tags() {
     setEditingTag(tag);
     setFormData({
       name: tag.name,
-      color: tag.color || '#7c3aed'
+      color: tag.color || '#059669'
     });
     setShowModal(true);
   };
@@ -248,7 +249,7 @@ export default function Tags() {
             ) : (
               <div className="cg-groups-grid">
                 {filteredTags.map(tag => {
-                  const tagColor = tag.color || '#7c3aed';
+                  const tagColor = tag.color || '#059669';
                   return (
                     <div key={tag.id} className="cg-group-item-card">
                       <div className="cg-group-top">
@@ -428,7 +429,7 @@ export default function Tags() {
                     type="submit"
                     disabled={saving}
                     className="btn btn-cf-primary d-flex align-items-center gap-1 text-white"
-                    style={{ backgroundColor: '#7c3aed', borderColor: '#7c3aed' }}
+                    style={{ backgroundColor: '#059669', borderColor: '#059669' }}
                   >
                     <i className="bi bi-save"></i>
                     <span>{saving ? 'Saving...' : (editingTag ? 'Update Tag' : 'Create Tag')}</span>

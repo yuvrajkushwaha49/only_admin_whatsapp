@@ -13,8 +13,8 @@
 }
 
 .exp-select-input:focus {
-  border-color: #7c3aed;
-  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.12);
+  border-color: #059669;
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.12);
 }
 
 .exp-btn-csv {
@@ -46,8 +46,8 @@
 }
 
 .exp-btn-excel {
-  background: #7c3aed;
-  border: 1px solid #7c3aed;
+  background: #059669;
+  border: 1px solid #059669;
   color: #ffffff;
   border-radius: 10px;
   padding: 0.65rem 1.65rem;
@@ -58,14 +58,14 @@
   gap: 0.5rem;
   cursor: pointer;
   transition: all 0.15s ease;
-  box-shadow: 0 2px 6px rgba(124, 58, 237, 0.2);
+  box-shadow: 0 2px 6px rgba(5, 150, 105, 0.2);
 }
 
 .exp-btn-excel:hover:not(:disabled) {
-  background: #6d28d9;
-  border-color: #6d28d9;
+  background: #047857;
+  border-color: #047857;
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(124, 58, 237, 0.3);
+  box-shadow: 0 4px 12px rgba(5, 150, 105, 0.3);
 }
 
 .exp-btn-excel:disabled {
