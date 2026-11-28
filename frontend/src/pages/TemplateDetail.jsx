@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, Link, useNavigate, useOutletContext } from 'react-router-dom';
 import api from '../services/api';
 import AiwavoHeader from '../components/AiwavoHeader';
+import CountryPhoneInput from '../components/CountryPhoneInput';
 import { useAuth } from '../hooks/useAuth';
 import { encodeHashId } from '../utils/hashId';
 import '../styles/templates.css';
@@ -985,21 +986,14 @@ export default function TemplateDetail() {
                 <form onSubmit={handleSendTestMessage}>
                   <div className="mb-3">
                     <label className="form-label small fw-bold text-dark">Recipient Phone Number *</label>
-                    <div className="input-group">
-                      <span className="input-group-text td-test-phone-prefix">
-                        <i className="bi bi-whatsapp text-success me-1"></i>+
-                      </span>
-                      <input
-                        type="tel"
-                        className="form-control"
-                        placeholder="e.g. 919565763089"
-                        value={testRecipient}
-                        onChange={(e) => setTestRecipient(e.target.value)}
-                        required
-                      />
-                    </div>
+                    <CountryPhoneInput
+                      value={testRecipient}
+                      onChange={setTestRecipient}
+                      placeholder="9565763089"
+                      required
+                    />
                     <div className="form-text small text-muted">
-                      Include country code without "+" or spaces (e.g. 919565763089 for India).
+                      Select country code (e.g., India +91) and enter recipient WhatsApp number.
                     </div>
                   </div>
 

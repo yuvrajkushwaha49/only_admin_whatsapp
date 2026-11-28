@@ -14,6 +14,7 @@ import {
   CartesianGrid
 } from 'recharts';
 import api from '../services/api';
+import CountryPhoneInput from '../components/CountryPhoneInput';
 import { useAuth } from '../hooks/useAuth';
 
 const PIE_COLORS = {
@@ -450,11 +451,11 @@ export default function ContactDetail() {
                     </div>
                     <div className="col-md-6">
                       <label className="form-label small fw-semibold">Phone Number (E.164 with Country Code)</label>
-                      <input
-                        type="text"
-                        className="form-control"
+                      <CountryPhoneInput
+                        includePlus
                         value={formData.phone}
-                        onChange={e => setFormData({ ...formData, phone: e.target.value })}
+                        onChange={(val) => setFormData({ ...formData, phone: val })}
+                        placeholder="9876543210"
                         required
                       />
                     </div>

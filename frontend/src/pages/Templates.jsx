@@ -3,6 +3,7 @@ import { Link, useOutletContext } from 'react-router-dom';
 import api from '../services/api';
 import interactiveButtonsService from '../services/interactiveButtons.service';
 import AiwavoHeader from '../components/AiwavoHeader';
+import CountryPhoneInput from '../components/CountryPhoneInput';
 import { useAuth } from '../hooks/useAuth';
 import { encodeHashId } from '../utils/hashId';
 import '../styles/templates.css';
@@ -1913,14 +1914,15 @@ export default function Templates() {
                                     />
                                   )}
                                   {btn.type === 'PHONE_NUMBER' && (
-                                    <input
-                                      type="text"
-                                      className="form-control form-control-sm"
-                                      placeholder="+919876543210"
+                                    <CountryPhoneInput
+                                      size="sm"
+                                      includePlus
+                                      showWhatsAppIcon={false}
+                                      placeholder="9876543210"
                                       value={btn.phone_number || ''}
-                                      onChange={(e) => {
+                                      onChange={(val) => {
                                         const next = [...buttons];
-                                        next[idx].phone_number = e.target.value;
+                                        next[idx].phone_number = val;
                                         setButtons(next);
                                       }}
                                     />
@@ -2182,22 +2184,15 @@ export default function Templates() {
                       <label className="form-label small fw-bold">
                         Recipient WhatsApp Phone Number <span className="text-danger">*</span>
                       </label>
-                      <div className="input-group">
-                        <span className="input-group-text bg-light text-muted">
-                          <i className="bi bi-whatsapp text-success me-1"></i> +
-                        </span>
-                        <input
-                          type="tel"
-                          className="form-control"
-                          placeholder="919876543210 (Country code + Phone number)"
-                          value={quickTestPhone}
-                          onChange={(e) => setQuickTestPhone(e.target.value)}
-                          required
-                          autoFocus
-                        />
-                      </div>
+                      <CountryPhoneInput
+                        value={quickTestPhone}
+                        onChange={setQuickTestPhone}
+                        placeholder="9876543210"
+                        required
+                        autoFocus
+                      />
                       <div className="form-text small text-muted">
-                        Include country code without "+" or spaces (e.g., 919876543210 for India).
+                        Select country code (e.g., India +91) and enter 10-digit WhatsApp number.
                       </div>
                     </div>
 

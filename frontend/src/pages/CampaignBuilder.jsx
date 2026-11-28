@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, Link, useOutletContext } from 'react-router-dom';
 import api from '../services/api';
 import AiwavoHeader from '../components/AiwavoHeader';
+import CountryPhoneInput from '../components/CountryPhoneInput';
 import MetaBillingCard from '../components/MetaBillingCard';
 import '../styles/dashboard.css';
 
@@ -2738,12 +2739,11 @@ export default function CampaignBuilder() {
 
                     <div className="mb-3">
                       <label className="form-label small fw-semibold">Sender Phone Number <span className="text-danger">*</span></label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        placeholder="+919811223344"
+                      <CountryPhoneInput
+                        includePlus
                         value={manualAccount.phoneNumber}
-                        onChange={(e) => setManualAccount({ ...manualAccount, phoneNumber: e.target.value })}
+                        onChange={(val) => setManualAccount({ ...manualAccount, phoneNumber: val })}
+                        placeholder="9811223344"
                         required
                       />
                     </div>

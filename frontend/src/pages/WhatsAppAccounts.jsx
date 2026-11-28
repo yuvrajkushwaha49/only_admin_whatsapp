@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import api from '../services/api';
 import AddPhoneNumberModal from '../components/AddPhoneNumberModal';
+import CountryPhoneInput from '../components/CountryPhoneInput';
 import MetaBillingCard from '../components/MetaBillingCard';
 import AiwavoHeader from '../components/AiwavoHeader';
 import { useAuth } from '../hooks/useAuth';
@@ -1398,21 +1399,14 @@ export default function WhatsAppAccounts() {
                       <label className="form-label small fw-bold">
                         Recipient Mobile Number <span className="text-danger">*</span>
                       </label>
-                      <div className="input-group">
-                        <span className="input-group-text bg-light text-muted">
-                          <i className="bi bi-telephone-fill"></i>
-                        </span>
-                        <input
-                          type="text"
-                          className="form-control"
-                          placeholder="e.g. 918601467210 (Country code + Mobile)"
-                          value={testModal.recipientPhone}
-                          onChange={(e) => setTestModal({ ...testModal, recipientPhone: e.target.value })}
-                          required
-                        />
-                      </div>
+                      <CountryPhoneInput
+                        value={testModal.recipientPhone}
+                        onChange={(val) => setTestModal({ ...testModal, recipientPhone: val })}
+                        placeholder="8601467210"
+                        required
+                      />
                       <div className="form-text small" style={{ fontSize: '0.74rem' }}>
-                        Enter with international country code without plus sign (e.g., 91XXXXXXXXXX for India).
+                        Select country code (e.g., India +91) and enter recipient WhatsApp number.
                       </div>
                     </div>
 

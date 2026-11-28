@@ -1,0 +1,179 @@
+import React, { useState, useEffect } from 'react';
+
+export const COUNTRY_CODES = [
+  { code: '91', label: 'India (+91)', iso: 'IN' },
+  { code: '1', label: 'USA / Canada (+1)', iso: 'US' },
+  { code: '971', label: 'UAE (+971)', iso: 'AE' },
+  { code: '44', label: 'United Kingdom (+44)', iso: 'GB' },
+  { code: '65', label: 'Singapore (+65)', iso: 'SG' },
+  { code: '61', label: 'Australia (+61)', iso: 'AU' },
+  { code: '966', label: 'Saudi Arabia (+966)', iso: 'SA' },
+  { code: '974', label: 'Qatar (+974)', iso: 'QA' },
+  { code: '965', label: 'Kuwait (+965)', iso: 'KW' },
+  { code: '968', label: 'Oman (+968)', iso: 'OM' },
+  { code: '973', label: 'Bahrain (+973)', iso: 'BH' },
+  { code: '49', label: 'Germany (+49)', iso: 'DE' },
+  { code: '33', label: 'France (+33)', iso: 'FR' },
+  { code: '39', label: 'Italy (+39)', iso: 'IT' },
+  { code: '34', label: 'Spain (+34)', iso: 'ES' },
+  { code: '31', label: 'Netherlands (+31)', iso: 'NL' },
+  { code: '60', label: 'Malaysia (+60)', iso: 'MY' },
+  { code: '62', label: 'Indonesia (+62)', iso: 'ID' },
+  { code: '63', label: 'Philippines (+63)', iso: 'PH' },
+  { code: '66', label: 'Thailand (+66)', iso: 'TH' },
+  { code: '84', label: 'Vietnam (+84)', iso: 'VN' },
+  { code: '880', label: 'Bangladesh (+880)', iso: 'BD' },
+  { code: '977', label: 'Nepal (+977)', iso: 'NP' },
+  { code: '94', label: 'Sri Lanka (+94)', iso: 'LK' },
+  { code: '92', label: 'Pakistan (+92)', iso: 'PK' },
+  { code: '81', label: 'Japan (+81)', iso: 'JP' },
+  { code: '82', label: 'South Korea (+82)', iso: 'KR' },
+  { code: '55', label: 'Brazil (+55)', iso: 'BR' },
+  { code: '52', label: 'Mexico (+52)', iso: 'MX' },
+  { code: '27', label: 'South Africa (+27)', iso: 'ZA' },
+  { code: '234', label: 'Nigeria (+234)', iso: 'NG' },
+  { code: '254', label: 'Kenya (+254)', iso: 'KE' },
+  { code: '20', label: 'Egypt (+20)', iso: 'EG' }
+];
+
+const SORTED_COUNTRY_CODES = [...COUNTRY_CODES].sort((a, b) => b.code.length - a.code.length);
+
+export function parsePhoneWithCountry(rawValue, fallbackCode = '91') {
+  const str = String(rawValue || '').trim();
+  if (!str) {
+    return { countryCode: fallbackCode, localNumber: '' };
+  }
+
+  const digits = str.replace(/\D/g, '');
+  if (!digits) {
+    return { countryCode: fallbackCode, localNumber: '' };
+  }
+
+  if (str.startsWith('+')) {
+    const matched = SORTED_COUNTRY_CODES.find((c) => digits.startsWith(c.code));
+    if (matched) {
+      return {
+        countryCode: matched.code,
+        localNumber: digits.slice(matched.code.length)
+      };
+    }
+  }
+
+  if (digits.length > 10) {
+    const matched = SORTED_COUNTRY_CODES.find((c) => {
+      if (!digits.startsWith(c.code)) return false;
+      const rest = digits.slice(c.code.length);
+      return rest.length >= 7 && rest.length <= 12;
+    });
+    if (matched) {
+      return {
+        countryCode: matched.code,
+        localNumber: digits.slice(matched.code.length)
+      };
+    }
+  }
+
+  return { countryCode: fallbackCode, localNumber: digits };
+}
+
+function formatCombined(countryCode, localDigits, includePlus) {
+  const cleanLocal = String(localDigits || '').replace(/\D/g, '');
+  if (!cleanLocal) return '';
+  return `${includePlus ? '+' : ''}${countryCode}${cleanLocal}`;
+}
+
+export default function CountryPhoneInput({
+  value = '',
+  onChange,
+  defaultCountryCode = '91',
+  includePlus = false,
+  placeholder = '9876543210',
+  required = false,
+  autoFocus = false,
+  disabled = false,
+  size = '',
+  showWhatsAppIcon = true
+}) {
+  const initial = parsePhoneWithCountry(value, defaultCountryCode);
+  const [selectedCode, setSelectedCode] = useState(initial.countryCode);
+  const [localNumber, setLocalNumber] = useState(initial.localNumber);
+
+  useEffect(() => {
+    if (!value) {
+      setLocalNumber('');
+      return;
+    }
+    const parsed = parsePhoneWithCountry(value, selectedCode || defaultCountryCode);
+    setSelectedCode(parsed.countryCode);
+    setLocalNumber(parsed.localNumber);
+  }, [value]);
+
+  const handleCountryChange = (newCode) => {
+    setSelectedCode(newCode);
+    if (localNumber) {
+      onChange?.(formatCombined(newCode, localNumber, includePlus));
+    }
+  };
+
+  const handlePhoneChange = (e) => {
+    const raw = e.target.value;
+
+    // Handle full pasted E.164 values such as "+91 98765 43210" or "+971 50 123 4567"
+    if (raw.trim().startsWith('+')) {
+      const parsed = parsePhoneWithCountry(raw, selectedCode);
+      setSelectedCode(parsed.countryCode);
+      setLocalNumber(parsed.localNumber);
+      onChange?.(formatCombined(parsed.countryCode, parsed.localNumber, includePlus));
+      return;
+    }
+
+    let digits = raw.replace(/\D/g, '');
+
+    // Strip leading trunk 0 on Indian/local pastes like 09876543210
+    if (selectedCode === '91' && digits.length === 11 && digits.startsWith('0')) {
+      digits = digits.slice(1);
+    }
+
+    // Strip duplicate country prefix if user pasted 919876543210 while India (+91) is selected
+    if (selectedCode === '91' && digits.length === 12 && digits.startsWith('91')) {
+      digits = digits.slice(2);
+    }
+
+    setLocalNumber(digits);
+    onChange?.(formatCombined(selectedCode, digits, includePlus));
+  };
+
+  return (
+    <div className={`input-group ${size === 'sm' ? 'input-group-sm' : ''}`}>
+      {showWhatsAppIcon && (
+        <span className="input-group-text bg-light border-end-0">
+          <i className="bi bi-whatsapp text-success"></i>
+        </span>
+      )}
+      <select
+        className="form-select bg-light fw-medium text-dark"
+        style={{ maxWidth: size === 'sm' ? '155px' : '180px', flex: '0 0 auto' }}
+        value={selectedCode}
+        onChange={(e) => handleCountryChange(e.target.value)}
+        disabled={disabled}
+        aria-label="Country code"
+      >
+        {COUNTRY_CODES.map((c) => (
+          <option key={c.code} value={c.code}>
+            {c.label}
+          </option>
+        ))}
+      </select>
+      <input
+        type="tel"
+        className="form-control"
+        placeholder={placeholder}
+        value={localNumber}
+        onChange={handlePhoneChange}
+        required={required}
+        autoFocus={autoFocus}
+        disabled={disabled}
+      />
+    </div>
+  );
+}

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Link, useOutletContext, useNavigate, useLocation } from 'react-router-dom';
 import api from '../services/api';
 import AiwavoHeader from '../components/AiwavoHeader';
+import CountryPhoneInput from '../components/CountryPhoneInput';
 import { useAuth } from '../hooks/useAuth';
 import { encodeHashId } from '../utils/hashId';
 
@@ -1160,16 +1161,15 @@ export default function Contacts() {
                 <form onSubmit={handleCreateContact}>
                   <div className="modal-body p-4">
                     <div className="mb-3">
-                      <label className="form-label small fw-semibold">Mobile Phone (e.g. 9876543210)</label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        placeholder="9876543210 or +919876543210"
+                      <label className="form-label small fw-semibold">Recipient WhatsApp Phone Number <span className="text-danger">*</span></label>
+                      <CountryPhoneInput
+                        includePlus
+                        placeholder="9876543210"
                         value={newContact.phone}
-                        onChange={(e) => setNewContact({ ...newContact, phone: e.target.value })}
+                        onChange={(val) => setNewContact({ ...newContact, phone: val })}
                         required
                       />
-                      <div className="form-text small">Automatically normalized to standard E.164 format.</div>
+                      <div className="form-text small">Select country code (e.g. India +91). Automatically normalized to standard E.164 format.</div>
                     </div>
 
                     <div className="mb-3">

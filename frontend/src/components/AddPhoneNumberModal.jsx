@@ -1,15 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import api from '../services/api';
-
-const COMMON_COUNTRY_CODES = [
-  { code: '91', label: 'India (+91)' },
-  { code: '1', label: 'USA / Canada (+1)' },
-  { code: '971', label: 'UAE (+971)' },
-  { code: '44', label: 'UK (+44)' },
-  { code: '65', label: 'Singapore (+65)' },
-  { code: '61', label: 'Australia (+61)' },
-  { code: '966', label: 'Saudi Arabia (+966)' }
-];
+import { COUNTRY_CODES } from './CountryPhoneInput';
 
 export default function AddPhoneNumberModal({ isOpen, onClose, onSuccess }) {
   const [step, setStep] = useState(1); // 1 = Add Number / Send OTP, 2 = Enter OTP & PIN
@@ -326,7 +317,7 @@ export default function AddPhoneNumberModal({ isOpen, onClose, onSuccess }) {
                         value={countryCode}
                         onChange={(e) => setCountryCode(e.target.value)}
                       >
-                        {COMMON_COUNTRY_CODES.map(c => (
+                        {COUNTRY_CODES.map(c => (
                           <option key={c.code} value={c.code}>{c.label}</option>
                         ))}
                       </select>

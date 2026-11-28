@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import interactiveButtonsService from '../services/interactiveButtons.service';
+import CountryPhoneInput from '../components/CountryPhoneInput';
 import '../styles/interactiveButtons.css';
 
 const QUICK_EMOJIS = ['👍', '👎', '✅', '❌', '📞', '🔗', '⭐', '😃'];
@@ -990,12 +991,12 @@ export default function InteractiveButtons() {
                       {btn.when_chosen === 'Call phone number' && (
                         <div className="ib-field-group">
                           <label className="ib-field-label">Phone Number (E.164)</label>
-                          <input
-                            type="text"
-                            className="ib-input"
+                          <CountryPhoneInput
+                            includePlus
+                            showWhatsAppIcon={false}
+                            placeholder="9876543210"
                             value={btn.target || ''}
-                            onChange={(e) => handleUpdateButtonField(idx, 'target', e.target.value)}
-                            placeholder="+919876543210"
+                            onChange={(val) => handleUpdateButtonField(idx, 'target', val)}
                             required
                           />
                         </div>
