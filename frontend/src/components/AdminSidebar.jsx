@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import iconImg from '../assets/icon.png';
-import logoImg from '../assets/logo.png';
 import SwitchClientModal from './SwitchClientModal';
 import '../styles/adminDashboard.css';
 
@@ -55,16 +54,16 @@ export default function AdminSidebar({ isOpen, onClose, onToggle }) {
             <div className="d-flex align-items-center gap-2">
               <img
                 src={iconImg}
-                alt="Aiveexa"
+                alt="DRT LIFESCIENCE"
                 className="sidebar-brand-icon-img"
                 style={{ width: '36px', height: '36px', objectFit: 'contain', flexShrink: 0 }}
               />
-              <img
-                src={logoImg}
-                alt="Aiveexa"
-                className="sidebar-brand-logo-full"
-                style={{ height: '34px', width: 'auto', maxWidth: '135px', objectFit: 'contain' }}
-              />
+              <span
+                className="fw-bold text-dark"
+                style={{ fontFamily: "'Outfit', 'Inter', sans-serif", fontSize: '0.95rem', whiteSpace: 'nowrap' }}
+              >
+                DRT LIFESCIENCE
+              </span>
               <span className="badge bg-primary text-white fw-bold px-2 py-1" style={{ fontSize: '0.65rem' }}>
                 ADMIN
               </span>
@@ -72,7 +71,7 @@ export default function AdminSidebar({ isOpen, onClose, onToggle }) {
           ) : (
             <img
               src={iconImg}
-              alt="Aiveexa"
+              alt="DRT LIFESCIENCE"
               className="sidebar-brand-icon-img"
             />
           )}

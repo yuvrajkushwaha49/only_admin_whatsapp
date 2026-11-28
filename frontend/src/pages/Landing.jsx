@@ -53,14 +53,15 @@ export default function Landing() {
           <Link to="/" className="d-flex align-items-center gap-2 text-decoration-none">
             <img
               src={iconImg}
-              alt="Aiveexa Icon"
+              alt="DRT LIFESCIENCE"
               style={{ width: '38px', height: '38px', objectFit: 'contain' }}
             />
-            <img
-              src={logoImg}
-              alt="Aiveexa"
-              style={{ height: '34px', width: 'auto', maxWidth: '145px', objectFit: 'contain' }}
-            />
+            <span
+              className="fw-bold text-dark"
+              style={{ fontFamily: "'Outfit', 'Inter', sans-serif", fontSize: '1.15rem', letterSpacing: '-0.02em' }}
+            >
+              DRT LIFESCIENCE
+            </span>
           </Link>
 
           {/* Desktop Nav Links */}
@@ -671,11 +672,13 @@ export default function Landing() {
             {/* Brand column */}
             <div className="col-12 col-lg-4">
               <div className="d-flex align-items-center gap-2 mb-3">
-                <img src={iconImg} alt="Aiveexa" style={{ width: '36px', height: '36px', objectFit: 'contain' }} />
-                <img src={logoImg} alt="Aiveexa" style={{ height: '32px', width: 'auto', maxWidth: '140px', objectFit: 'contain' }} />
+                <img src={iconImg} alt="DRT LIFESCIENCE" style={{ width: '36px', height: '36px', objectFit: 'contain' }} />
+                <span className="fw-bold text-dark" style={{ fontFamily: "'Outfit', 'Inter', sans-serif", fontSize: '1.1rem' }}>
+                  DRT LIFESCIENCE
+                </span>
               </div>
-              <p className="small text-muted mb-3" style={{ maxWidth: '320px' }}>
-                Aiveexa is an official enterprise WhatsApp Business automation & marketing SaaS platform built on the official Meta WhatsApp Business Cloud API.
+              <p className="small text-muted mb-3" style={{ maxWidth: '340px' }}>
+                DRT LIFESCIENCE is a global manufacturing &amp; marketing company firmly focused on its mission to discover, develop and deliver innovative medicines that help customers to feel contented in regards to quality, price and approach.
               </p>
               <div className="d-flex align-items-center gap-2">
                 <span className="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 rounded-pill small">
@@ -739,14 +742,14 @@ export default function Landing() {
 
           <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 pt-3 small text-muted">
             <div>
-              &copy; {new Date().getFullYear()} Aiveexa Technologies. All rights reserved.
+              &copy; {new Date().getFullYear()} DRT LIFESCIENCE. All rights reserved.
             </div>
             <div className="d-flex align-items-center gap-3">
               <Link to="/privacy" className="text-muted">Privacy Policy</Link>
               <span>•</span>
               <Link to="/terms" className="text-muted">Terms of Service</Link>
               <span>•</span>
-              <a href="mailto:support@aiveexa.com" className="text-muted">support@aiveexa.com</a>
+              <a href="mailto:info@drtlifesciences.com" className="text-muted">info@drtlifesciences.com</a>
             </div>
           </div>
         </div>

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Outlet } from 'react-router-dom';
-import logoImg from '../assets/logo.png';
+import iconImg from '../assets/icon.png';
 import '../styles/login.css';
 
 export default function AuthLayout() {
@@ -10,13 +10,22 @@ export default function AuthLayout() {
         <div className="row justify-content-center">
           <div className="col-12 col-md-8 col-lg-5">
             <div className="text-center mb-4">
-              <img
-                src={logoImg}
-                alt="Aiveexa"
-                style={{ height: '52px', width: 'auto', maxWidth: '220px', objectFit: 'contain' }}
-                className="mb-2"
-              />
-              <p className="text-muted small mb-0">Automate • Engage • Grow</p>
+              <div className="d-inline-flex align-items-center justify-content-center gap-2 mb-2">
+                <img
+                  src={iconImg}
+                  alt="DRT LIFESCIENCE"
+                  style={{ height: '44px', width: 'auto', objectFit: 'contain' }}
+                />
+                <span
+                  className="fw-bold text-dark"
+                  style={{ fontFamily: "'Outfit', 'Inter', sans-serif", fontSize: '1.35rem', letterSpacing: '-0.02em' }}
+                >
+                  DRT LIFESCIENCE
+                </span>
+              </div>
+              <p className="text-muted small mb-0 mx-auto" style={{ maxWidth: '420px', lineHeight: 1.5 }}>
+                DRT LIFESCIENCE is a global manufacturing &amp; marketing company firmly focused on its mission to discover, develop and deliver innovative medicines that help customers to feel contented in regards to quality, price and approach.
+              </p>
             </div>
             
             <div className="card auth-card">
@@ -26,7 +35,7 @@ export default function AuthLayout() {
             </div>
 
             <div className="text-center mt-4 text-muted small">
-              &copy; {new Date().getFullYear()} Aiveexa. All rights reserved. Cloud API Compliant.
+              &copy; {new Date().getFullYear()} DRT LIFESCIENCE. All rights reserved. Cloud API Compliant.
             </div>
           </div>
         </div>

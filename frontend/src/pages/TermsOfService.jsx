@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import logoImg from '../assets/logo.png';
 import iconImg from '../assets/icon.png';
 import '../styles/legal.css';
 
@@ -66,14 +65,12 @@ export default function TermsOfService() {
           <Link to="/" className="d-flex align-items-center gap-2 text-decoration-none">
             <img
               src={iconImg}
-              alt="Aiveexa"
+              alt="DRT LIFESCIENCE"
               style={{ width: '38px', height: '38px', objectFit: 'contain' }}
             />
-            <img
-              src={logoImg}
-              alt="Aiveexa"
-              style={{ height: '34px', width: 'auto', maxWidth: '145px', objectFit: 'contain' }}
-            />
+            <span className="fw-bold text-dark" style={{ fontFamily: "'Outfit', 'Inter', sans-serif", fontSize: '1.1rem' }}>
+              DRT LIFESCIENCE
+            </span>
           </Link>
 
           <div className="d-flex align-items-center gap-2 gap-md-3">
