@@ -17,6 +17,8 @@ import {
 } from '../data/indiaStatesDistricts';
 import api from '../services/api';
 import { useAuth } from '../hooks/useAuth';
+import '../styles/dashboard.css';
+import '../styles/campaigns.css';
 
 export default function LeadManager() {
   const navigate = useNavigate();
@@ -141,6 +143,34 @@ export default function LeadManager() {
     }
   };
 
+  const hasActiveFilters = Boolean(
+    search.trim() ||
+    statusFilter !== 'all' ||
+    sourceFilter !== 'all' ||
+    campaignFilter !== 'all' ||
+    assignedFilter !== 'all' ||
+    dateFrom ||
+    dateTo ||
+    stateFilter !== 'all' ||
+    districtFilter !== 'all'
+  );
+
+  const resetFilters = () => {
+    setSearch('');
+    setStatusFilter('all');
+    setSourceFilter('all');
+    setCampaignFilter('all');
+    setAssignedFilter('all');
+    setDateFrom('');
+    setDateTo('');
+    setStateFilter('all');
+    setDistrictFilter('all');
+  };
+
+  const newOrCallbackCount = leads.filter((l) => ['new_lead', 'callback_requested'].includes(l.status)).length;
+  const qualifiedOrConvertedCount = leads.filter((l) => ['qualified', 'converted'].includes(l.status)).length;
+  const assignedCount = leads.filter((l) => Boolean(l.assigned_to)).length;
+
   const districtOptions = stateFilter !== 'all'
     ? (INDIA_STATES_DISTRICTS[stateFilter] || filtersMeta.districts || [])
     : [];
@@ -152,253 +182,334 @@ export default function LeadManager() {
     <div>
       <AiwavoHeader
         title="Lead Manager"
-        subtitle="Manage customer leads, track follow-up journeys, and open chats directly in WhatsApp Inbox."
+        subtitle="Manage customer leads, follow-up journeys, and jump directly into WhatsApp Inbox"
         onToggleSidebar={onToggleSidebar}
       />
 
-      <div className="container-fluid px-3 px-md-4 py-4">
+      <div className="mc-page-container">
         {feedback && (
-          <div className={`alert alert-${feedback.type} alert-dismissible fade show shadow-xs rounded-3 mb-3`} role="alert">
+          <div className={`alert alert-${feedback.type} alert-dismissible fade show d-flex align-items-center gap-2 mb-3 shadow-sm`} role="alert">
+            <i className={`bi ${feedback.type === 'success' ? 'bi-check-circle-fill text-success' : 'bi-exclamation-triangle-fill text-danger'} fs-5`}></i>
             <span className="small">{feedback.text}</span>
-            <button type="button" className="btn-close" onClick={() => setFeedback(null)}></button>
+            <button type="button" className="btn-close" onClick={() => setFeedback(null)} aria-label="Close"></button>
           </div>
         )}
 
-        <div className="card border-0 shadow-sm" style={{ borderRadius: '16px' }}>
-          <div className="card-body p-3 p-md-4">
-            {/* Top Header Row */}
-            <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
-              <div className="d-flex align-items-baseline gap-2">
-                <h4 className="fw-bold text-dark mb-0">Lead Manager</h4>
-                <span className="text-muted small">{total} {total === 1 ? 'lead' : 'leads'}</span>
+        {/* Top Hero Banner matching Campaigns & Templates */}
+        <div className="mc-hero-banner">
+          <div className="mc-hero-left">
+            <div className="mc-hero-icon">
+              <i className="bi bi-person-vcard-fill"></i>
+            </div>
+            <div>
+              <h1 className="mc-hero-title">Manage Customer Leads</h1>
+              <p className="mc-hero-subtitle">
+                Capture leads with location &amp; business details, track follow-ups, and chat directly in Inbox.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setModalError('');
+              setShowAddModal(true);
+            }}
+            className="mc-hero-btn-create"
+          >
+            <i className="bi bi-plus-lg"></i>
+            <span>Add Lead</span>
+          </button>
+        </div>
+
+        {/* 4 Stats Cards Grid matching Campaigns */}
+        <div className="mc-stats-grid">
+          <div className="mc-stat-card">
+            <div className="mc-stat-icon-wrap mc-stat-icon-green">
+              <i className="bi bi-people-fill"></i>
+            </div>
+            <div>
+              <div className="mc-stat-label">Total Leads</div>
+              <div className="mc-stat-value">{total}</div>
+            </div>
+          </div>
+
+          <div className="mc-stat-card">
+            <div className="mc-stat-icon-wrap mc-stat-icon-blue">
+              <i className="bi bi-telephone-inbound-fill"></i>
+            </div>
+            <div>
+              <div className="mc-stat-label">New &amp; Callback</div>
+              <div className="mc-stat-value">{newOrCallbackCount}</div>
+            </div>
+          </div>
+
+          <div className="mc-stat-card">
+            <div className="mc-stat-icon-wrap mc-stat-icon-green">
+              <i className="bi bi-check-circle-fill"></i>
+            </div>
+            <div>
+              <div className="mc-stat-label">Qualified &amp; Converted</div>
+              <div className="mc-stat-value">{qualifiedOrConvertedCount}</div>
+            </div>
+          </div>
+
+          <div className="mc-stat-card">
+            <div className="mc-stat-icon-wrap mc-stat-icon-purple">
+              <i className="bi bi-person-check-fill"></i>
+            </div>
+            <div>
+              <div className="mc-stat-label">Assigned Leads</div>
+              <div className="mc-stat-value">{assignedCount}</div>
+            </div>
+          </div>
+        </div>
+
+        {/* All Leads Main Card */}
+        <div className="mc-card">
+          <div className="mc-card-header">
+            <div className="d-flex align-items-center gap-2">
+              <h2 className="mc-card-title">All Leads ({leads.length})</h2>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="btn btn-sm btn-outline-secondary py-0 px-2"
+                  style={{ fontSize: '0.75rem', borderRadius: '8px' }}
+                >
+                  <i className="bi bi-arrow-counterclockwise me-1"></i>Reset Filters
+                </button>
+              )}
+            </div>
+
+            <div className="mc-controls">
+              <div className="mc-search-box">
+                <i className="bi bi-search mc-search-icon"></i>
+                <input
+                  type="text"
+                  className="mc-search-input"
+                  placeholder="Search name, phone, email, company..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setModalError('');
-                  setShowAddModal(true);
-                }}
-                className="btn text-white fw-semibold d-inline-flex align-items-center gap-2 px-3 py-2 shadow-xs"
-                style={{ backgroundColor: '#22c55e', borderRadius: '10px', border: 'none' }}
+            </div>
+          </div>
+
+          {/* Filter Selects Bar */}
+          <div className="row g-2 mb-4">
+            <div className="col-6 col-md-3 col-lg">
+              <select
+                className="form-select form-select-sm"
+                style={{ borderRadius: '10px', borderColor: '#E5EAF2', padding: '0.5rem 0.75rem' }}
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
               >
-                <i className="bi bi-plus-lg"></i>
-                <span>Add Lead</span>
-              </button>
+                <option value="all">All statuses</option>
+                {LEAD_STATUS_OPTIONS.map((st) => (
+                  <option key={st.value} value={st.value}>{st.label}</option>
+                ))}
+              </select>
             </div>
 
-            {/* Row 1 Filters */}
-            <div className="row g-2 mb-2">
-              <div className="col-12 col-md-4 col-lg-3">
-                <div className="input-group input-group-sm">
-                  <span className="input-group-text bg-white text-muted border-end-0">
-                    <i className="bi bi-search"></i>
-                  </span>
-                  <input
-                    type="text"
-                    className="form-control border-start-0"
-                    placeholder="Name, phone, email, company..."
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="col-6 col-md-2">
-                <select
-                  className="form-select form-select-sm"
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                >
-                  <option value="all">All statuses</option>
-                  {LEAD_STATUS_OPTIONS.map((st) => (
-                    <option key={st.value} value={st.value}>{st.label}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="col-6 col-md-2">
-                <select
-                  className="form-select form-select-sm"
-                  value={sourceFilter}
-                  onChange={(e) => setSourceFilter(e.target.value)}
-                >
-                  <option value="all">All sources</option>
-                  {allSourceOptions.map((src) => (
-                    <option key={src} value={src}>{src}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="col-6 col-md-2">
-                <select
-                  className="form-select form-select-sm"
-                  value={campaignFilter}
-                  onChange={(e) => setCampaignFilter(e.target.value)}
-                >
-                  <option value="all">All campaigns</option>
-                  {allCampaignOptions.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="col-6 col-md-2 col-lg-3">
-                <select
-                  className="form-select form-select-sm"
-                  value={assignedFilter}
-                  onChange={(e) => setAssignedFilter(e.target.value)}
-                >
-                  <option value="all">All agents</option>
-                  <option value="unassigned">Unassigned</option>
-                  {agents.map((ag) => (
-                    <option key={ag.id} value={ag.id}>{ag.name || ag.email}</option>
-                  ))}
-                </select>
-              </div>
+            <div className="col-6 col-md-3 col-lg">
+              <select
+                className="form-select form-select-sm"
+                style={{ borderRadius: '10px', borderColor: '#E5EAF2', padding: '0.5rem 0.75rem' }}
+                value={sourceFilter}
+                onChange={(e) => setSourceFilter(e.target.value)}
+              >
+                <option value="all">All sources</option>
+                {allSourceOptions.map((src) => (
+                  <option key={src} value={src}>{src}</option>
+                ))}
+              </select>
             </div>
 
-            {/* Row 2 Date & Location Filters */}
-            <div className="row g-2 mb-4">
-              <div className="col-6 col-md-3">
-                <div className="input-group input-group-sm">
-                  <input
-                    type="date"
-                    className="form-control"
-                    title="Created from"
-                    value={dateFrom}
-                    onChange={(e) => setDateFrom(e.target.value)}
-                  />
-                  <span className="input-group-text text-white border-0" style={{ backgroundColor: '#22c55e' }}>
-                    <i className="bi bi-calendar3"></i>
-                  </span>
-                </div>
-              </div>
+            <div className="col-6 col-md-3 col-lg">
+              <select
+                className="form-select form-select-sm"
+                style={{ borderRadius: '10px', borderColor: '#E5EAF2', padding: '0.5rem 0.75rem' }}
+                value={campaignFilter}
+                onChange={(e) => setCampaignFilter(e.target.value)}
+              >
+                <option value="all">All campaigns</option>
+                {allCampaignOptions.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+            </div>
 
-              <div className="col-6 col-md-3">
-                <div className="input-group input-group-sm">
-                  <input
-                    type="date"
-                    className="form-control"
-                    title="Created to"
-                    value={dateTo}
-                    onChange={(e) => setDateTo(e.target.value)}
-                  />
-                  <span className="input-group-text text-white border-0" style={{ backgroundColor: '#22c55e' }}>
-                    <i className="bi bi-calendar3"></i>
-                  </span>
-                </div>
-              </div>
+            <div className="col-6 col-md-3 col-lg">
+              <select
+                className="form-select form-select-sm"
+                style={{ borderRadius: '10px', borderColor: '#E5EAF2', padding: '0.5rem 0.75rem' }}
+                value={assignedFilter}
+                onChange={(e) => setAssignedFilter(e.target.value)}
+              >
+                <option value="all">All agents</option>
+                <option value="unassigned">Unassigned</option>
+                {agents.map((ag) => (
+                  <option key={ag.id} value={ag.id}>{ag.name || ag.email}</option>
+                ))}
+              </select>
+            </div>
 
-              <div className="col-6 col-md-3">
-                <select
-                  className="form-select form-select-sm"
-                  value={stateFilter}
-                  onChange={(e) => {
-                    setStateFilter(e.target.value);
-                    setDistrictFilter('all');
-                  }}
-                >
-                  <option value="all">All states</option>
-                  {INDIA_STATE_NAMES.map((st) => (
-                    <option key={st} value={st}>{st}</option>
-                  ))}
-                </select>
-              </div>
+            <div className="col-6 col-md-3 col-lg">
+              <select
+                className="form-select form-select-sm"
+                style={{ borderRadius: '10px', borderColor: '#E5EAF2', padding: '0.5rem 0.75rem' }}
+                value={stateFilter}
+                onChange={(e) => {
+                  setStateFilter(e.target.value);
+                  setDistrictFilter('all');
+                }}
+              >
+                <option value="all">All states</option>
+                {INDIA_STATE_NAMES.map((st) => (
+                  <option key={st} value={st}>{st}</option>
+                ))}
+              </select>
+            </div>
 
-              <div className="col-6 col-md-3">
-                <select
-                  className="form-select form-select-sm"
-                  value={districtFilter}
-                  onChange={(e) => setDistrictFilter(e.target.value)}
-                  disabled={stateFilter === 'all'}
-                >
-                  <option value="all">All districts</option>
-                  {districtOptions.map((d) => (
-                    <option key={d} value={d}>{d}</option>
-                  ))}
-                </select>
+            <div className="col-6 col-md-3 col-lg">
+              <select
+                className="form-select form-select-sm"
+                style={{ borderRadius: '10px', borderColor: '#E5EAF2', padding: '0.5rem 0.75rem' }}
+                value={districtFilter}
+                onChange={(e) => setDistrictFilter(e.target.value)}
+                disabled={stateFilter === 'all'}
+              >
+                <option value="all">All districts</option>
+                {districtOptions.map((d) => (
+                  <option key={d} value={d}>{d}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="col-6 col-md-3 col-lg">
+              <div className="input-group input-group-sm">
+                <input
+                  type="date"
+                  className="form-control"
+                  style={{ borderRadius: '10px 0 0 10px', borderColor: '#E5EAF2', padding: '0.5rem 0.65rem' }}
+                  title="Created from"
+                  value={dateFrom}
+                  onChange={(e) => setDateFrom(e.target.value)}
+                />
+                <span className="input-group-text text-white border-0" style={{ backgroundColor: '#059669', borderRadius: '0 10px 10px 0' }}>
+                  <i className="bi bi-calendar3"></i>
+                </span>
               </div>
             </div>
 
-            {/* Leads Table */}
-            <div className="table-responsive">
-              <table className="table align-middle table-hover mb-0" style={{ fontSize: '0.88rem' }}>
-                <thead className="table-light">
-                  <tr className="text-secondary small">
-                    <th>Name</th>
-                    <th>Phone</th>
-                    <th>Email</th>
-                    <th>Company</th>
-                    <th>Status</th>
-                    <th>Source</th>
-                    <th>Campaign</th>
-                    <th>Assigned To</th>
-                    <th>Location</th>
-                    <th>Created</th>
-                    <th className="text-end">Actions</th>
+            <div className="col-6 col-md-3 col-lg">
+              <div className="input-group input-group-sm">
+                <input
+                  type="date"
+                  className="form-control"
+                  style={{ borderRadius: '10px 0 0 10px', borderColor: '#E5EAF2', padding: '0.5rem 0.65rem' }}
+                  title="Created to"
+                  value={dateTo}
+                  onChange={(e) => setDateTo(e.target.value)}
+                />
+                <span className="input-group-text text-white border-0" style={{ backgroundColor: '#059669', borderRadius: '0 10px 10px 0' }}>
+                  <i className="bi bi-calendar3"></i>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="table-responsive">
+            <table className="mc-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Phone</th>
+                  <th>Email</th>
+                  <th>Company</th>
+                  <th>Status</th>
+                  <th>Source</th>
+                  <th>Campaign</th>
+                  <th>Assigned To</th>
+                  <th>Location</th>
+                  <th>Created</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {loading ? (
+                  <tr>
+                    <td colSpan="11" className="text-center py-5">
+                      <div className="spinner-border text-success" role="status"></div>
+                      <div className="text-muted small mt-2">Loading customer leads...</div>
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {loading ? (
-                    <tr>
-                      <td colSpan="11" className="text-center py-5 text-muted">
-                        <div className="spinner-border spinner-border-sm text-success me-2"></div>
-                        Loading leads...
-                      </td>
-                    </tr>
-                  ) : leads.length === 0 ? (
-                    <tr>
-                      <td colSpan="11" className="text-center py-5 text-muted">
-                        <i className="bi bi-person-plus fs-2 d-block mb-2 text-success opacity-50"></i>
-                        No leads found. Click <strong>+ Add Lead</strong> to add your first customer lead.
-                      </td>
-                    </tr>
-                  ) : (
-                    leads.map((lead) => {
-                      const statusMeta = getLeadStatusMeta(lead.status);
-                      const locationStr = [lead.district, lead.state].filter(Boolean).join(', ') || '—';
-                      const leadRoute = `/leads/${lead.hash_id || lead.id}`;
-                      const inboxRoute = buildInboxUrlForLead(lead);
+                ) : leads.length === 0 ? (
+                  <tr>
+                    <td colSpan="11" className="text-center py-5 text-muted">
+                      <i className="bi bi-person-vcard fs-1 text-secondary d-block mb-2"></i>
+                      <h5>No Leads Found</h5>
+                      <p className="small mb-3">Add customer leads and open WhatsApp conversations straight from here.</p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setModalError('');
+                          setShowAddModal(true);
+                        }}
+                        className="mc-hero-btn-create d-inline-flex"
+                      >
+                        <i className="bi bi-plus-lg"></i>
+                        <span>Add Lead</span>
+                      </button>
+                    </td>
+                  </tr>
+                ) : (
+                  leads.map((lead) => {
+                    const statusMeta = getLeadStatusMeta(lead.status);
+                    const locationStr = [lead.district, lead.state].filter(Boolean).join(', ') || '—';
+                    const leadRoute = `/leads/${lead.hash_id || lead.id}`;
+                    const inboxRoute = buildInboxUrlForLead(lead);
 
-                      return (
-                        <tr key={lead.id}>
-                          <td>
-                            <Link
-                              to={leadRoute}
-                              className="fw-semibold text-decoration-none"
-                              style={{ color: '#16a34a' }}
-                            >
-                              {lead.name}
-                            </Link>
-                          </td>
-                          <td className="text-nowrap">{formatLeadPhoneDisplay(lead.phone)}</td>
-                          <td className="text-muted">{lead.email || '—'}</td>
-                          <td>{lead.company_name || '—'}</td>
-                          <td>
-                            <span
-                              className="badge rounded-2 px-2 py-1 fw-semibold"
-                              style={{
-                                backgroundColor: statusMeta.bg,
-                                color: statusMeta.color,
-                                fontSize: '0.73rem'
-                              }}
-                            >
-                              {statusMeta.label}
-                            </span>
-                          </td>
-                          <td>{lead.source || '—'}</td>
-                          <td className="text-muted">{lead.campaign_name || '—'}</td>
-                          <td className="text-muted">{lead.assigned_to_name || 'Unassigned'}</td>
-                          <td style={{ maxWidth: '150px' }}>{locationStr}</td>
-                          <td className="text-muted small" style={{ maxWidth: '130px' }}>
-                            {formatLeadDateTime(lead.created_at)}
-                          </td>
-                          <td className="text-end text-nowrap">
+                    return (
+                      <tr key={lead.id}>
+                        <td>
+                          <Link
+                            to={leadRoute}
+                            className="mc-camp-name text-decoration-none"
+                            style={{ color: '#059669' }}
+                          >
+                            {lead.name}
+                          </Link>
+                        </td>
+                        <td className="text-nowrap fw-semibold text-dark">{formatLeadPhoneDisplay(lead.phone)}</td>
+                        <td className="text-muted">{lead.email || '—'}</td>
+                        <td className="text-dark">{lead.company_name || '—'}</td>
+                        <td>
+                          <span
+                            className="badge rounded-2 px-2 py-1 fw-semibold"
+                            style={{
+                              backgroundColor: statusMeta.bg,
+                              color: statusMeta.color,
+                              fontSize: '0.73rem'
+                            }}
+                          >
+                            {statusMeta.label}
+                          </span>
+                        </td>
+                        <td>{lead.source || '—'}</td>
+                        <td className="text-muted">{lead.campaign_name || '—'}</td>
+                        <td className="text-muted">{lead.assigned_to_name || 'Unassigned'}</td>
+                        <td className="text-muted" style={{ maxWidth: '150px' }}>{locationStr}</td>
+                        <td className="mc-date-cell" style={{ maxWidth: '130px' }}>
+                          {formatLeadDateTime(lead.created_at)}
+                        </td>
+                        <td>
+                          <div className="mc-actions-group">
                             {lead.status === 'grey_lead' && (
                               <>
                                 <button
                                   type="button"
-                                  className="btn btn-sm btn-link text-success p-1"
+                                  className="mc-action-btn-green"
                                   title="Approve as New Lead"
                                   onClick={() => handleQuickStatus(lead, 'new_lead')}
                                 >
@@ -406,7 +517,7 @@ export default function LeadManager() {
                                 </button>
                                 <button
                                   type="button"
-                                  className="btn btn-sm btn-link text-danger p-1"
+                                  className="mc-action-btn-red"
                                   title="Mark Lost"
                                   onClick={() => handleQuickStatus(lead, 'lost')}
                                 >
@@ -416,15 +527,15 @@ export default function LeadManager() {
                             )}
                             <button
                               type="button"
-                              className="btn btn-sm btn-link text-success p-1"
-                              title="Open WhatsApp chat in Inbox"
+                              className="mc-action-btn-green"
+                              title="Open WhatsApp Chat in Inbox"
                               onClick={() => navigate(inboxRoute)}
                             >
                               <i className="bi bi-whatsapp"></i>
                             </button>
                             <Link
                               to={leadRoute}
-                              className="btn btn-sm btn-link text-success p-1"
+                              className="mc-action-btn-blue"
                               title="View Lead Details"
                             >
                               <i className="bi bi-eye"></i>
@@ -432,21 +543,21 @@ export default function LeadManager() {
                             {canDelete && (
                               <button
                                 type="button"
-                                className="btn btn-sm btn-link text-danger p-1"
+                                className="mc-action-btn-red"
                                 title="Delete Lead"
                                 onClick={() => handleDeleteLead(lead)}
                               >
                                 <i className="bi bi-trash"></i>
                               </button>
                             )}
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       </div>
