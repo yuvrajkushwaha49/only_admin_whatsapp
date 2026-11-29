@@ -429,7 +429,7 @@ export class MetaCloudApiClient {
    * Submit a new message template to Meta Cloud API
    * POST /{WABA_ID}/message_templates
    */
-  async createTemplate({ name, category, language, components }) {
+  async createTemplate({ name, category, language, parameter_format, components }) {
     if (this.isMock) {
       const mockId = `meta_tpl_${Date.now().toString(36)}`;
       logger.info(`[MetaClient:Mock] Created template "${name}" -> ${mockId}`);
@@ -445,6 +445,7 @@ export class MetaCloudApiClient {
         name,
         category,
         language,
+        ...(parameter_format ? { parameter_format } : {}),
         components
       };
 
@@ -460,7 +461,9 @@ export class MetaCloudApiClient {
     } catch (error) {
       const errData = error.response ? error.response.data : null;
       logger.error(`[MetaClient] Failed to create template "${name}" on Meta`, error, { response: errData });
-      let metaErrMsg = errData?.error?.error_user_msg || errData?.error?.message || error.message;
+      const userTitle = errData?.error?.error_user_title;
+      const userMsg = errData?.error?.error_user_msg || errData?.error?.message || error.message;
+      let metaErrMsg = userTitle && userMsg && userTitle !== userMsg ? `${userTitle}: ${userMsg}` : userMsg;
       if (errData?.error?.error_subcode === 33 || (metaErrMsg && (metaErrMsg.includes('missing permissions') || metaErrMsg.includes('does not exist')))) {
         metaErrMsg = `Meta Permission Error: Object with ID '${this.wabaId || this.phoneNumberId}' cannot be loaded due to missing permissions. The Meta access token does not have permission to manage this WhatsApp Business Account.`;
       }

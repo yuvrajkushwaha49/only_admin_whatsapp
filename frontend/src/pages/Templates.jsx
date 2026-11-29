@@ -612,7 +612,7 @@ export default function Templates() {
         fetchTemplates();
       }
     } catch (err) {
-      console.error('Submit template failed', err);
+      console.error('Submit template failed', err.response?.data || err);
       setFormError(formatErrorString(err, 'Failed to submit template to Meta.'));
     } finally {
       setSubmitting(false);

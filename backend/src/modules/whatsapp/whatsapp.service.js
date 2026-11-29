@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import zlib from 'zlib';
 import { executeQuery, isUsingFallback, getMemoryStore, saveMemoryStore } from '../../database/db.js';
 import { MetaCloudApiClient } from './metaClient.js';
 import { resolveSendMediaObject, getDefaultFallbackMediaUrl } from './templateMediaHelper.js';
@@ -1726,6 +1727,59 @@ export async function getTemplate(businessId, templateId, allowDirectNumeric = f
   };
 }
 
+function crc32(buf) {
+  let crc = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) {
+    crc ^= buf[i];
+    for (let j = 0; j < 8; j++) {
+      crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+    }
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function makePngChunk(type, data) {
+  const lenBuf = Buffer.alloc(4);
+  lenBuf.writeUInt32BE(data.length, 0);
+  const typeBuf = Buffer.from(type, 'ascii');
+  const crcBuf = Buffer.alloc(4);
+  crcBuf.writeUInt32BE(crc32(Buffer.concat([typeBuf, data])), 0);
+  return Buffer.concat([lenBuf, typeBuf, data, crcBuf]);
+}
+
+function createValidSamplePngBuffer(width = 400, height = 300) {
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 2; // RGB color type
+  ihdr[10] = 0;
+  ihdr[11] = 0;
+  ihdr[12] = 0;
+
+  const rowStride = 1 + width * 3;
+  const raw = Buffer.alloc(rowStride * height);
+  for (let y = 0; y < height; y++) {
+    const rowStart = y * rowStride;
+    raw[rowStart] = 0; // no filter
+    for (let x = 0; x < width; x++) {
+      const px = rowStart + 1 + x * 3;
+      raw[px] = 15;      // R (#0F705F teal-emerald)
+      raw[px + 1] = 112; // G
+      raw[px + 2] = 95;  // B
+    }
+  }
+
+  const compressed = zlib.deflateSync(raw);
+  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  return Buffer.concat([
+    signature,
+    makePngChunk('IHDR', ihdr),
+    makePngChunk('IDAT', compressed),
+    makePngChunk('IEND', Buffer.alloc(0))
+  ]);
+}
+
 /**
  * Create Meta Resumable Upload session and get header_handle (4::...) for template creation.
  */
@@ -1790,9 +1844,26 @@ async function uploadMediaForTemplateHeader(accessToken, sampleRef, format) {
   // 3. Fallbacks if buffer is still empty
   if (!buffer || buffer.length === 0) {
     if (cleanFormat === 'IMAGE') {
-      // 1x1 transparent PNG fallback
-      buffer = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
-      mimeType = 'image/png';
+      const imageFallbacks = [
+        'https://images.unsplash.com/photo-1579208575657-c595a05383b7?w=800'
+      ];
+      for (const imgUrl of imageFallbacks) {
+        try {
+          const imgRes = await fetch(imgUrl, { signal: AbortSignal.timeout(10000) });
+          if (imgRes.ok) {
+            const ct = imgRes.headers.get('content-type') || '';
+            if (ct.startsWith('image/')) {
+              buffer = Buffer.from(await imgRes.arrayBuffer());
+              mimeType = ct.split(';')[0].trim();
+              break;
+            }
+          }
+        } catch (_) {}
+      }
+      if (!buffer || buffer.length === 0) {
+        buffer = createValidSamplePngBuffer(400, 300);
+        mimeType = 'image/png';
+      }
     } else if (cleanFormat === 'DOCUMENT') {
       const minimalPdf = `%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Count 1/Kids[3 0 R]>>endobj\n3 0 obj<</Type/Page/MediaBox[0 0 612 792]/Parent 2 0 R/Resources<<>>>>endobj\nxref\n0 4\n0000000000 65535 f\n0000000009 00000 n\n0000000052 00000 n\n0000000101 00000 n\ntrailer<</Size 4/Root 1 0 R>>\nstartxref\n178\n%%EOF`;
       buffer = Buffer.from(minimalPdf, 'utf-8');
@@ -1924,6 +1995,8 @@ export async function createTemplate(businessId, userId, templateData) {
       };
       if (header.example) {
         headerObj.example = { header_text: [String(header.example)] };
+      } else if (/\{\{[a-zA-Z0-9_]+\}\}/.test(headerObj.text)) {
+        headerObj.example = { header_text: ['Customer'] };
       }
       metaComponents.push(headerObj);
     } else if (['IMAGE', 'VIDEO', 'DOCUMENT'].includes(headerType)) {
@@ -2077,7 +2150,7 @@ export async function createTemplate(businessId, userId, templateData) {
 
   // 4.5. Resolve media header handle via Meta Resumable Upload if template includes IMAGE, VIDEO, or DOCUMENT
   const mediaHeaderComp = metaComponents.find(c => c.type === 'HEADER' && ['IMAGE', 'VIDEO', 'DOCUMENT'].includes(c.format));
-  if (mediaHeaderComp) {
+  if (mediaHeaderComp && !client.isMock) {
     const rawSample = header?.example_handle || header?.example_url || header?.example || (mediaHeaderComp.example?.header_handle ? mediaHeaderComp.example.header_handle[0] : null);
     const validHandle = await uploadMediaForTemplateHeader(authAccount.decryptedToken, rawSample, mediaHeaderComp.format);
     mediaHeaderComp.example = { header_handle: [validHandle] };
@@ -2092,6 +2165,7 @@ export async function createTemplate(businessId, userId, templateData) {
       name: cleanName,
       category: cleanCategory,
       language: language || 'en_US',
+      ...(isNamedParam ? { parameter_format: 'NAMED' } : {}),
       components: metaComponents
     });
   } catch (metaErr) {
