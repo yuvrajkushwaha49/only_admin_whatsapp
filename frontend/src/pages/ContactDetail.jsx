@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link, useNavigate, useOutletContext } from 'react-router-dom';
 import {
   ResponsiveContainer,
   PieChart,
@@ -14,20 +14,26 @@ import {
   CartesianGrid
 } from 'recharts';
 import api from '../services/api';
+import AiwavoHeader from '../components/AiwavoHeader';
 import CountryPhoneInput from '../components/CountryPhoneInput';
 import { useAuth } from '../hooks/useAuth';
+import { encodeHashId } from '../utils/hashId';
+import '../styles/dashboard.css';
+import '../styles/campaigns.css';
 
 const PIE_COLORS = {
-  Read: '#198754',      // WhatsApp Green
-  Delivered: '#25D366', // Light WhatsApp Green
-  Sent: '#0d6efd',      // Primary Blue
-  Failed: '#dc3545',    // Red
-  Pending: '#6c757d'    // Gray
+  Read: '#059669',      // Teal Emerald
+  Delivered: '#25D366', // WhatsApp Green
+  Sent: '#0f705f',      // Deep Teal
+  Failed: '#dc2626',    // Red
+  Pending: '#64748b'    // Slate Gray
 };
 
 export default function ContactDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const outletContext = useOutletContext();
+  const onToggleSidebar = outletContext?.onToggleSidebar;
   const { user, isSuperAdmin } = useAuth();
   const canDelete = Boolean((isSuperAdmin && isSuperAdmin()) || user?.role === 'superadmin' || user?.role === 'owner');
 
@@ -65,7 +71,6 @@ export default function ContactDetail() {
   };
 
   const fetchContactDetails = async () => {
-    // Strictly block direct numeric IDs (e.g. /contacts/123) for security
     const strId = String(id || '').trim();
     if (/^\d+$/.test(strId)) {
       setLoading(false);
@@ -162,9 +167,7 @@ export default function ContactDetail() {
   const contact = data?.contact;
   const consents = data?.consents || [];
   const campaignHistory = data?.campaignHistory || [];
-  const conversationId = data?.conversationId;
 
-  // Avatar helper
   const getAvatarLetter = (name) => {
     const clean = String(name || '').trim();
     const match = clean.match(/[a-zA-Z]/);
@@ -172,33 +175,27 @@ export default function ContactDetail() {
     return <i className="bi bi-person-fill"></i>;
   };
 
-  // -------------------------------------------------------------
-  // Analytics & Graph Calculations
-  // -------------------------------------------------------------
   const totalBroadcasts = campaignHistory.length;
   const readCount = campaignHistory.filter(c => c.status === 'read').length;
   const deliveredOnlyCount = campaignHistory.filter(c => c.status === 'delivered').length;
   const sentOnlyCount = campaignHistory.filter(c => c.status === 'sent').length;
   const failedCount = campaignHistory.filter(c => c.status === 'failed').length;
 
-  // Donut Pie Chart Data
   const pieData = useMemo(() => {
-    const list = [
+    return [
       { name: 'Read', value: readCount, color: PIE_COLORS.Read },
       { name: 'Delivered', value: deliveredOnlyCount, color: PIE_COLORS.Delivered },
       { name: 'Sent (In Transit)', value: sentOnlyCount, color: PIE_COLORS.Sent },
       { name: 'Failed', value: failedCount, color: PIE_COLORS.Failed }
     ].filter(d => d.value > 0);
-    return list;
   }, [readCount, deliveredOnlyCount, sentOnlyCount, failedCount]);
 
-  // Bar Chart Data (Engagement Funnel)
   const barData = useMemo(() => {
     return [
-      { name: 'Total Dispatched', count: totalBroadcasts, fill: '#0d6efd' },
+      { name: 'Dispatched', count: totalBroadcasts, fill: '#0f705f' },
       { name: 'Delivered', count: readCount + deliveredOnlyCount, fill: '#25D366' },
-      { name: 'Read', count: readCount, fill: '#198754' },
-      { name: 'Failed / Bounced', count: failedCount, fill: '#dc3545' }
+      { name: 'Read', count: readCount, fill: '#059669' },
+      { name: 'Failed', count: failedCount, fill: '#dc2626' }
     ];
   }, [totalBroadcasts, readCount, deliveredOnlyCount, failedCount]);
 
@@ -212,9 +209,12 @@ export default function ContactDetail() {
 
   if (loading && !data) {
     return (
-      <div className="text-center py-5">
-        <div className="spinner-border text-success" role="status"></div>
-        <div className="text-muted small mt-2">Loading contact profile & marketing history...</div>
+      <div>
+        <AiwavoHeader title="Contact Profile" onToggleSidebar={onToggleSidebar} />
+        <div className="mc-page-container text-center py-5">
+          <div className="spinner-border text-success" role="status"></div>
+          <div className="text-muted small mt-2">Loading contact profile &amp; marketing history...</div>
+        </div>
       </div>
     );
   }
@@ -223,18 +223,20 @@ export default function ContactDetail() {
     const isDirectNumericBlocked = String(error).toLowerCase().includes('numeric');
 
     return (
-      <div className="text-center py-5">
-        <div className="alert alert-light border shadow-sm d-inline-block px-4 py-4 rounded-4 text-start" style={{ maxWidth: '480px' }}>
-          <div className="d-flex align-items-center gap-2 mb-2">
-            <i className={`bi ${isDirectNumericBlocked ? 'bi-shield-lock-fill text-warning' : 'bi-exclamation-triangle-fill text-warning'} fs-3`}></i>
-            <h5 className="mb-0 fw-bold text-dark">{isDirectNumericBlocked ? 'Direct ID Access Blocked' : 'Contact Not Found'}</h5>
-          </div>
-          <p className="text-muted small mb-3">
-            {error || 'This contact does not exist or may have been deleted.'}
-          </p>
-          <div className="d-flex gap-2">
-            <Link to="/contacts" className="btn btn-sm btn-primary">
-              <i className="bi bi-arrow-left me-1"></i> Back to Contacts
+      <div>
+        <AiwavoHeader title="Contact Profile" onToggleSidebar={onToggleSidebar} />
+        <div className="mc-page-container text-center py-5">
+          <div className="mc-card d-inline-block text-start" style={{ maxWidth: '480px' }}>
+            <div className="d-flex align-items-center gap-2 mb-2">
+              <i className={`bi ${isDirectNumericBlocked ? 'bi-shield-lock-fill text-warning' : 'bi-exclamation-triangle-fill text-warning'} fs-3`}></i>
+              <h5 className="mb-0 fw-bold text-dark">{isDirectNumericBlocked ? 'Direct ID Access Blocked' : 'Contact Not Found'}</h5>
+            </div>
+            <p className="text-muted small mb-3">
+              {error || 'This contact does not exist or may have been deleted.'}
+            </p>
+            <Link to="/contacts" className="mc-hero-btn-create d-inline-flex">
+              <i className="bi bi-arrow-left"></i>
+              <span>Back to Contacts</span>
             </Link>
           </div>
         </div>
@@ -242,137 +244,184 @@ export default function ContactDetail() {
     );
   }
 
-  return (
-    <div className="contact-detail-page pb-5">
-      {/* Toast Alert */}
-      {toastMsg && (
-        <div
-          className={`alert alert-${toastMsg.type} alert-dismissible fade show shadow-sm position-fixed top-0 end-0 m-3 z-3`}
-          role="alert"
-          style={{ maxWidth: '420px', zIndex: 1080 }}
-        >
-          <div className="d-flex align-items-center gap-2">
-            <i className={`bi ${toastMsg.type === 'success' ? 'bi-check-circle-fill' : 'bi-info-circle-fill'}`}></i>
-            <span>{toastMsg.text}</span>
-          </div>
-          <button type="button" className="btn-close" onClick={() => setToastMsg(null)}></button>
-        </div>
-      )}
+  const inboxUrl = `/inbox?contactId=${contact?.id}&phone=${encodeURIComponent(contact?.phone || '')}&name=${encodeURIComponent(contact?.name || '')}`;
 
-      {/* Top Header & Breadcrumb */}
-      <div className="d-flex flex-column flex-md-row align-items-md-center justify-content-between mb-4 gap-3">
-        <div>
-          <div className="d-flex align-items-center gap-2 mb-1">
-            <Link to="/contacts" className="text-muted text-decoration-none small">
-              <i className="bi bi-arrow-left me-1"></i> Audience & Contacts
+  return (
+    <div>
+      <AiwavoHeader
+        title="Contact Profile"
+        subtitle="Customer engagement metrics, campaign history, and WhatsApp consent audit trail"
+        onToggleSidebar={onToggleSidebar}
+      />
+
+      <div className="mc-page-container">
+        {toastMsg && (
+          <div
+            className={`alert alert-${toastMsg.type} alert-dismissible fade show d-flex align-items-center gap-2 mb-3 shadow-sm`}
+            role="alert"
+          >
+            <i className={`bi ${toastMsg.type === 'success' ? 'bi-check-circle-fill text-success' : 'bi-exclamation-triangle-fill text-danger'} fs-5`}></i>
+            <span className="small">{toastMsg.text}</span>
+            <button type="button" className="btn-close" onClick={() => setToastMsg(null)} aria-label="Close"></button>
+          </div>
+        )}
+
+        {/* Top Hero Banner matching LeadDetail & CampaignList */}
+        <div className="mc-hero-banner">
+          <div className="mc-hero-left">
+            <Link to="/contacts" className="mc-action-btn-green" title="Back to Audience & Contacts">
+              <i className="bi bi-arrow-left"></i>
             </Link>
-            <span className="text-muted small">/</span>
-            <span className="text-muted small fw-semibold">#{contact?.id}</span>
-            <span className={`badge ${contact?.status === 'active' ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary'} border ms-1`}>
-              {contact?.status?.toUpperCase()}
-            </span>
-            {contact?.is_opted_in ? (
-              <span className="badge bg-success-subtle text-success border d-inline-flex align-items-center gap-1">
-                <i className="bi bi-check-circle-fill"></i>
-                <span>Opted In</span>
-              </span>
-            ) : (
-              <span className="badge bg-danger-subtle text-danger border d-inline-flex align-items-center gap-1">
-                <i className="bi bi-slash-circle"></i>
-                <span>Opted Out</span>
-              </span>
+            <div className="mc-hero-icon fw-bold">
+              {getAvatarLetter(contact?.name)}
+            </div>
+            <div>
+              <div className="d-flex flex-wrap align-items-center gap-2">
+                <h1 className="mc-hero-title">{contact?.name || contact?.phone}</h1>
+                <span className={`badge rounded-2 px-2 py-1 fw-semibold ${contact?.status === 'active' ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-secondary-subtle text-secondary border'}`} style={{ fontSize: '0.73rem' }}>
+                  {contact?.status?.toUpperCase()}
+                </span>
+                <span className={`badge rounded-2 px-2 py-1 fw-semibold ${contact?.is_opted_in ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-danger-subtle text-danger border border-danger-subtle'}`} style={{ fontSize: '0.73rem' }}>
+                  <i className={`bi ${contact?.is_opted_in ? 'bi-check-circle-fill' : 'bi-slash-circle'} me-1`}></i>
+                  {contact?.is_opted_in ? 'Opted In' : 'Opted Out'}
+                </span>
+              </div>
+              <p className="mc-hero-subtitle">
+                {contact?.phone}
+                {contact?.email ? ` • ${contact.email}` : ''}
+                {contact?.created_at ? ` • Member since ${new Date(contact.created_at).toLocaleDateString()}` : ''}
+              </p>
+            </div>
+          </div>
+
+          <div className="d-flex flex-wrap align-items-center gap-2">
+            <Link
+              to={inboxUrl}
+              className="btn fw-semibold text-white d-inline-flex align-items-center gap-2 px-3 py-2 shadow-xs"
+              style={{ backgroundColor: '#25D366', borderRadius: '10px', border: 'none', fontSize: '0.88rem' }}
+              title="Open in WhatsApp Inbox & Send Template"
+            >
+              <i className="bi bi-whatsapp"></i>
+              <span>Open WhatsApp chat</span>
+            </Link>
+
+            <button
+              type="button"
+              onClick={() => {
+                setConsentAction(!contact?.is_opted_in);
+                setShowConsentModal(true);
+              }}
+              className="btn bg-white fw-semibold d-inline-flex align-items-center gap-1 px-3 py-2"
+              style={{ border: '1.5px solid #059669', color: '#059669', borderRadius: '10px', fontSize: '0.88rem' }}
+              title="Manage Opt-in / Opt-out consent"
+            >
+              <i className={`bi ${contact?.is_opted_in ? 'bi-shield-x text-warning' : 'bi-shield-check text-success'}`}></i>
+              <span>{contact?.is_opted_in ? 'Opt-Out' : 'Opt-In'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsEditing(!isEditing)}
+              className="btn bg-white fw-semibold d-inline-flex align-items-center gap-1 px-3 py-2"
+              style={{ border: '1px solid #cbd5e1', color: '#0f172a', borderRadius: '10px', fontSize: '0.88rem' }}
+            >
+              <i className="bi bi-pencil"></i>
+              <span>{isEditing ? 'Cancel Edit' : 'Edit'}</span>
+            </button>
+
+            {canDelete && (
+              <button
+                type="button"
+                onClick={handleDeleteContact}
+                disabled={actionLoading}
+                className="mc-action-btn-red"
+                title="Delete this contact"
+              >
+                <i className="bi bi-trash"></i>
+              </button>
             )}
           </div>
-          <h2 className="brand-font mb-0 text-dark fw-bold">
-            {contact?.name || contact?.phone}
-          </h2>
-          <span className="text-muted small">
-            Member since {contact?.created_at ? new Date(contact.created_at).toLocaleDateString() : 'N/A'}
-          </span>
         </div>
 
-        {/* Action Controls */}
-        <div className="d-flex flex-wrap align-items-center gap-2">
-          <Link
-            to={`/inbox?contactId=${contact?.id}&phone=${encodeURIComponent(contact?.phone || '')}&name=${encodeURIComponent(contact?.name || '')}`}
-            className="btn btn-success btn-sm d-flex align-items-center gap-1 shadow-sm fw-semibold"
-            title="Open in WhatsApp Inbox & Send Template"
-          >
-            <i className="bi bi-whatsapp"></i>
-            <span>Chat / Send Template</span>
-          </Link>
+        {/* 4 KPI Stat Cards matching CampaignList & LeadManager */}
+        <div className="mc-stats-grid">
+          <div className="mc-stat-card">
+            <div className="mc-stat-icon-wrap mc-stat-icon-blue">
+              <i className="bi bi-send-fill"></i>
+            </div>
+            <div>
+              <div className="mc-stat-label">Total Broadcasts</div>
+              <div className="mc-stat-value">{totalBroadcasts}</div>
+            </div>
+          </div>
 
-          <button
-            onClick={() => {
-              setConsentAction(!contact?.is_opted_in);
-              setShowConsentModal(true);
-            }}
-            className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1"
-            title="Manage Opt-in / Opt-out consent"
-          >
-            <i className={`bi ${contact?.is_opted_in ? 'bi-shield-x text-warning' : 'bi-shield-check text-success'}`}></i>
-            <span>{contact?.is_opted_in ? 'Opt-Out Contact' : 'Opt-In Contact'}</span>
-          </button>
+          <div className="mc-stat-card">
+            <div className="mc-stat-icon-wrap mc-stat-icon-green">
+              <i className="bi bi-check2-all"></i>
+            </div>
+            <div>
+              <div className="mc-stat-label">Delivered Rate</div>
+              <div className="mc-stat-value">{deliveryRate}%</div>
+            </div>
+          </div>
 
-          <button
-            onClick={() => setIsEditing(!isEditing)}
-            className={`btn btn-sm d-flex align-items-center gap-1 ${isEditing ? 'btn-secondary' : 'btn-outline-primary'}`}
-          >
-            <i className="bi bi-pencil-square"></i>
-            <span>{isEditing ? 'Cancel Edit' : 'Edit Profile'}</span>
-          </button>
+          <div className="mc-stat-card">
+            <div className="mc-stat-icon-wrap mc-stat-icon-purple">
+              <i className="bi bi-eye-fill"></i>
+            </div>
+            <div>
+              <div className="mc-stat-label">Read / Open Rate</div>
+              <div className="mc-stat-value">{readRate}%</div>
+            </div>
+          </div>
 
-          {canDelete && (
-            <button
-              onClick={handleDeleteContact}
-              disabled={actionLoading}
-              className="btn btn-outline-danger btn-sm d-flex align-items-center gap-1"
-              title="Delete this contact"
-            >
-              <i className="bi bi-trash"></i>
-              <span>Delete</span>
-            </button>
-          )}
+          <div className="mc-stat-card">
+            <div className="mc-stat-icon-wrap mc-stat-icon-green">
+              <i className={`bi ${contact?.is_opted_in ? 'bi-shield-check' : 'bi-shield-exclamation text-danger'}`}></i>
+            </div>
+            <div>
+              <div className="mc-stat-label">WhatsApp Consent</div>
+              <div className="mc-stat-value" style={{ fontSize: '1.15rem' }}>
+                {contact?.is_opted_in ? 'Opted-In' : 'Opted-Out'}
+              </div>
+            </div>
+          </div>
         </div>
-      </div>
 
-      {/* Main Grid Profile Section */}
-      <div className="row g-4">
-        {/* Left Column: Contact Profile Card & Engagement Metrics */}
-        <div className="col-12 col-lg-4">
-          <div className="cf-card mb-4">
-            <div className="cf-card-body text-center p-4">
+        {/* Main 2-Column Content */}
+        <div className="row g-4 align-items-start">
+          {/* Left Column: Profile Info Card & Engagement Snapshot */}
+          <div className="col-12 col-lg-4">
+            <div className="mc-card mb-4 text-center">
               <div
                 className="rounded-circle d-inline-flex align-items-center justify-content-center text-white fw-bold shadow-sm mb-3"
                 style={{
-                  width: '84px',
-                  height: '84px',
-                  backgroundColor: '#00a884',
-                  fontSize: '2rem'
+                  width: '78px',
+                  height: '78px',
+                  backgroundColor: '#059669',
+                  fontSize: '1.85rem'
                 }}
               >
                 {getAvatarLetter(contact?.name)}
               </div>
 
-              <h4 className="fw-bold text-dark mb-1">{contact?.name || 'Unnamed Contact'}</h4>
-              <div className="text-muted small mb-3">
-                <i className="bi bi-telephone me-1"></i>
-                <code className="text-dark fw-semibold">{contact?.phone}</code>
+              <h5 className="fw-bold text-dark mb-1">{contact?.name || 'Unnamed Contact'}</h5>
+              <div className="text-muted small mb-3 font-monospace">
+                <i className="bi bi-telephone me-1 text-success"></i>
+                {contact?.phone}
               </div>
 
-              {/* Status and Consent Badges */}
               <div className="d-flex justify-content-center flex-wrap gap-2 mb-3">
-                <span className={`badge ${contact?.is_opted_in ? 'bg-success text-white' : 'bg-secondary text-white'}`}>
+                <span className={`badge rounded-2 px-2 py-1 ${contact?.is_opted_in ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-secondary-subtle text-secondary border'}`}>
                   {contact?.is_opted_in ? 'WhatsApp Consent Active' : 'Consent Withdrawn'}
                 </span>
-                <span className="badge bg-light text-dark border">
+                <span className="badge bg-light text-dark border rounded-2 px-2 py-1">
                   Country: +{contact?.country_code || '91'}
                 </span>
               </div>
 
-              {/* Tags Section */}
               <div className="border-top pt-3 text-start">
-                <div className="small fw-semibold text-muted text-uppercase mb-2" style={{ fontSize: '0.72rem' }}>
+                <div className="small fw-bold text-muted text-uppercase mb-2" style={{ fontSize: '0.72rem' }}>
                   Audience Tags ({contact?.tags?.length || 0})
                 </div>
                 <div className="d-flex flex-wrap gap-1">
@@ -380,8 +429,8 @@ export default function ContactDetail() {
                     contact.tags.map(t => (
                       <span
                         key={t.id || t.name}
-                        className="badge rounded-pill"
-                        style={{ backgroundColor: t.color || '#10b981', color: '#fff' }}
+                        className="badge rounded-pill px-2 py-1"
+                        style={{ backgroundColor: t.color || '#059669', color: '#fff' }}
                       >
                         {t.name}
                       </span>
@@ -392,15 +441,11 @@ export default function ContactDetail() {
                 </div>
               </div>
             </div>
-          </div>
 
-          {/* Quick Metrics */}
-          <div className="cf-card">
-            <div className="cf-card-header d-flex justify-content-between align-items-center">
-              <h6 className="mb-0 fw-bold">Engagement Rates</h6>
-              <span className="badge bg-light text-dark border">Cloud API Verified</span>
-            </div>
-            <div className="cf-card-body p-3">
+            <div className="mc-card">
+              <div className="mc-card-header mb-3">
+                <h2 className="mc-card-title">Engagement Summary</h2>
+              </div>
               <div className="d-flex justify-content-between align-items-center py-2 border-bottom">
                 <span className="text-muted small">Total Broadcasts</span>
                 <span className="fw-bold text-dark">{totalBroadcasts}</span>
@@ -411,36 +456,34 @@ export default function ContactDetail() {
               </div>
               <div className="d-flex justify-content-between align-items-center py-2 border-bottom">
                 <span className="text-muted small">Read / Open Rate</span>
-                <span className="fw-bold text-warning">{readRate}%</span>
+                <span className="fw-bold" style={{ color: '#0f705f' }}>{readRate}%</span>
               </div>
-              <div className="d-flex justify-content-between align-items-center py-2">
+              <div className="d-flex justify-content-between align-items-center pt-2">
                 <span className="text-muted small">Last Activity</span>
-                <span className="small text-dark">
+                <span className="small fw-semibold text-dark">
                   {contact?.last_contacted_at ? new Date(contact.last_contacted_at).toLocaleDateString() : 'N/A'}
                 </span>
               </div>
             </div>
           </div>
-        </div>
 
-        {/* Right Column: Edit Profile or Detailed Tabs */}
-        <div className="col-12 col-lg-8">
-          {isEditing ? (
-            /* Edit Form */
-            <div className="cf-card">
-              <div className="cf-card-header d-flex justify-content-between align-items-center">
-                <h5 className="mb-0 fw-bold">Edit Contact Profile</h5>
-                <button
-                  type="button"
-                  className="btn-close"
-                  onClick={() => setIsEditing(false)}
-                ></button>
-              </div>
-              <div className="cf-card-body">
+          {/* Right Column: Edit Form OR Pill Tabs */}
+          <div className="col-12 col-lg-8">
+            {isEditing ? (
+              <div className="mc-card">
+                <div className="mc-card-header mb-3">
+                  <h2 className="mc-card-title">Edit Contact Profile</h2>
+                  <button
+                    type="button"
+                    className="btn-close"
+                    onClick={() => setIsEditing(false)}
+                    aria-label="Close"
+                  ></button>
+                </div>
                 <form onSubmit={handleUpdateContact}>
                   <div className="row g-3">
                     <div className="col-md-6">
-                      <label className="form-label small fw-semibold">Full Name</label>
+                      <label className="form-label small fw-bold">Full Name</label>
                       <input
                         type="text"
                         className="form-control"
@@ -450,7 +493,7 @@ export default function ContactDetail() {
                       />
                     </div>
                     <div className="col-md-6">
-                      <label className="form-label small fw-semibold">Phone Number (E.164 with Country Code)</label>
+                      <label className="form-label small fw-bold">Phone Number (with Country Code)</label>
                       <CountryPhoneInput
                         includePlus
                         value={formData.phone}
@@ -460,7 +503,7 @@ export default function ContactDetail() {
                       />
                     </div>
                     <div className="col-md-6">
-                      <label className="form-label small fw-semibold">Email Address</label>
+                      <label className="form-label small fw-bold">Email Address</label>
                       <input
                         type="email"
                         className="form-control"
@@ -470,7 +513,7 @@ export default function ContactDetail() {
                       />
                     </div>
                     <div className="col-md-6">
-                      <label className="form-label small fw-semibold">Status</label>
+                      <label className="form-label small fw-bold">Status</label>
                       <select
                         className="form-select"
                         value={formData.status}
@@ -482,7 +525,7 @@ export default function ContactDetail() {
                       </select>
                     </div>
                     <div className="col-12">
-                      <label className="form-label small fw-semibold">Tags (comma separated)</label>
+                      <label className="form-label small fw-bold">Tags (comma separated)</label>
                       <input
                         type="text"
                         className="form-control"
@@ -496,10 +539,11 @@ export default function ContactDetail() {
                     </div>
                   </div>
 
-                  <div className="d-flex justify-content-end gap-2 mt-4">
+                  <div className="d-flex justify-content-end gap-2 mt-4 pt-3 border-top">
                     <button
                       type="button"
-                      className="btn btn-outline-secondary"
+                      className="btn btn-outline-secondary px-3"
+                      style={{ borderRadius: '10px' }}
                       onClick={() => setIsEditing(false)}
                     >
                       Cancel
@@ -507,78 +551,66 @@ export default function ContactDetail() {
                     <button
                       type="submit"
                       disabled={actionLoading}
-                      className="btn btn-cf-primary d-flex align-items-center gap-1"
+                      className="mc-hero-btn-create"
                     >
-                      <i className="bi bi-save"></i>
+                      <i className="bi bi-check-lg"></i>
                       <span>{actionLoading ? 'Saving...' : 'Save Profile'}</span>
                     </button>
                   </div>
                 </form>
               </div>
-            </div>
-          ) : (
-            /* Navigation Tabs */
-            <div>
-              <ul className="nav nav-tabs mb-4 border-bottom">
-                <li className="nav-item">
+            ) : (
+              <div>
+                {/* Modern Pill Tab Switcher */}
+                <div className="resend-mode-container bg-white border mb-4">
                   <button
-                    className={`nav-link fw-semibold px-4 py-2 ${activeTab === 'overview' ? 'active text-success border-success border-bottom-0' : 'text-muted'}`}
+                    type="button"
+                    className={`resend-mode-tab ${activeTab === 'overview' ? 'active' : ''}`}
                     onClick={() => setActiveTab('overview')}
                   >
-                    <i className="bi bi-person-lines-fill me-2"></i>
-                    CRM Profile Overview
+                    <i className="bi bi-person-lines-fill text-success"></i>
+                    <span>CRM Overview</span>
                   </button>
-                </li>
-                <li className="nav-item">
                   <button
-                    className={`nav-link fw-semibold px-4 py-2 ${activeTab === 'campaigns' ? 'active text-success border-success border-bottom-0' : 'text-muted'}`}
+                    type="button"
+                    className={`resend-mode-tab ${activeTab === 'campaigns' ? 'active' : ''}`}
                     onClick={() => setActiveTab('campaigns')}
                   >
-                    <i className="bi bi-send-check me-2"></i>
-                    Campaign Broadcasts ({campaignHistory.length})
+                    <i className="bi bi-send-check text-success"></i>
+                    <span>Campaigns ({campaignHistory.length})</span>
                   </button>
-                </li>
-                <li className="nav-item">
                   <button
-                    className={`nav-link fw-semibold px-4 py-2 ${activeTab === 'consent' ? 'active text-success border-success border-bottom-0' : 'text-muted'}`}
+                    type="button"
+                    className={`resend-mode-tab ${activeTab === 'consent' ? 'active' : ''}`}
                     onClick={() => setActiveTab('consent')}
                   >
-                    <i className="bi bi-shield-lock me-2"></i>
-                    Consent Audit Trail ({consents.length})
+                    <i className="bi bi-shield-lock text-success"></i>
+                    <span>Consent Trail ({consents.length})</span>
                   </button>
-                </li>
-              </ul>
+                </div>
 
-              {/* ==========================================================
-                  TAB 1: CRM Profile Overview + Visual Charts
-                  ========================================================== */}
-              {activeTab === 'overview' && (
-                <div>
-                  {/* Visual Graphs Section */}
-                  <div className="row g-3 mb-4">
-                    {/* Donut Pie Chart: Message Status Breakdown */}
-                    <div className="col-12 col-md-6">
-                      <div className="cf-card h-100 shadow-sm border-0" style={{ borderRadius: '12px' }}>
-                        <div className="cf-card-header bg-white py-3 d-flex justify-content-between align-items-center border-bottom">
-                          <h6 className="mb-0 fw-bold d-flex align-items-center gap-2">
-                            <i className="bi bi-pie-chart-fill text-success"></i>
-                            <span>Delivery Status Breakdown</span>
-                          </h6>
-                          <span className="badge bg-success-subtle text-success border border-success-subtle" style={{ fontSize: '0.72rem' }}>
-                            WhatsApp Webhooks
-                          </span>
-                        </div>
-                        <div className="cf-card-body d-flex flex-column align-items-center justify-content-center p-3">
+                {/* TAB 1: Overview + Charts */}
+                {activeTab === 'overview' && (
+                  <div>
+                    <div className="row g-3 mb-4">
+                      <div className="col-12 col-md-6">
+                        <div className="mc-card h-100 mb-0">
+                          <div className="mc-card-header mb-3">
+                            <h2 className="mc-card-title" style={{ fontSize: '1rem' }}>
+                              <i className="bi bi-pie-chart-fill text-success me-2"></i>
+                              Delivery Breakdown
+                            </h2>
+                          </div>
                           {pieData.length > 0 ? (
-                            <div style={{ width: '100%', height: 230 }}>
+                            <div style={{ width: '100%', height: 225 }}>
                               <ResponsiveContainer>
                                 <PieChart>
                                   <Pie
                                     data={pieData}
                                     cx="50%"
                                     cy="48%"
-                                    innerRadius={55}
-                                    outerRadius={80}
+                                    innerRadius={52}
+                                    outerRadius={78}
                                     paddingAngle={4}
                                     dataKey="value"
                                   >
@@ -599,23 +631,17 @@ export default function ContactDetail() {
                           )}
                         </div>
                       </div>
-                    </div>
 
-                    {/* Bar Chart: Engagement Funnel */}
-                    <div className="col-12 col-md-6">
-                      <div className="cf-card h-100 shadow-sm border-0" style={{ borderRadius: '12px' }}>
-                        <div className="cf-card-header bg-white py-3 d-flex justify-content-between align-items-center border-bottom">
-                          <h6 className="mb-0 fw-bold d-flex align-items-center gap-2">
-                            <i className="bi bi-bar-chart-fill text-primary"></i>
-                            <span>Message Engagement Funnel</span>
-                          </h6>
-                          <span className="badge bg-primary-subtle text-primary border border-primary-subtle" style={{ fontSize: '0.72rem' }}>
-                            Conversion Counts
-                          </span>
-                        </div>
-                        <div className="cf-card-body d-flex flex-column align-items-center justify-content-center p-3">
+                      <div className="col-12 col-md-6">
+                        <div className="mc-card h-100 mb-0">
+                          <div className="mc-card-header mb-3">
+                            <h2 className="mc-card-title" style={{ fontSize: '1rem' }}>
+                              <i className="bi bi-bar-chart-fill text-success me-2"></i>
+                              Engagement Funnel
+                            </h2>
+                          </div>
                           {totalBroadcasts > 0 ? (
-                            <div style={{ width: '100%', height: 230 }}>
+                            <div style={{ width: '100%', height: 225 }}>
                               <ResponsiveContainer>
                                 <BarChart data={barData} margin={{ top: 15, right: 15, left: -20, bottom: 0 }}>
                                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
@@ -641,234 +667,219 @@ export default function ContactDetail() {
                         </div>
                       </div>
                     </div>
-                  </div>
 
-                  {/* Customer Information Cards */}
-                  <div className="cf-card shadow-sm border-0" style={{ borderRadius: '12px' }}>
-                    <div className="cf-card-header bg-white py-3 border-bottom d-flex align-items-center gap-2">
-                      <i className="bi bi-person-vcard text-success"></i>
-                      <h6 className="mb-0 fw-bold">Customer CRM Profile Information</h6>
-                    </div>
-                    <div className="cf-card-body p-4">
-                      <div className="row g-3">
+                    <div className="mc-card mb-0">
+                      <div className="mc-card-header mb-3">
+                        <h2 className="mc-card-title">Customer Profile Information</h2>
+                      </div>
+                      <div className="row g-3 small">
                         <div className="col-sm-6">
-                          <div className="p-3 bg-light rounded-3 border border-light">
-                            <span className="text-muted small fw-semibold text-uppercase" style={{ fontSize: '0.72rem', letterSpacing: '0.5px' }}>
-                              Full Name
-                            </span>
-                            <div className="fw-bold text-dark mt-1 fs-5">
-                              {contact?.name || 'N/A'}
-                            </div>
+                          <div className="text-muted">Full Name</div>
+                          <div className="fw-bold text-dark mt-1 fs-6">{contact?.name || 'N/A'}</div>
+                        </div>
+                        <div className="col-sm-6">
+                          <div className="text-muted">WhatsApp Phone</div>
+                          <div className="fw-bold mt-1 fs-6 font-monospace" style={{ color: '#059669' }}>
+                            {contact?.phone}
                           </div>
                         </div>
                         <div className="col-sm-6">
-                          <div className="p-3 bg-light rounded-3 border border-light">
-                            <span className="text-muted small fw-semibold text-uppercase" style={{ fontSize: '0.72rem', letterSpacing: '0.5px' }}>
-                              WhatsApp Phone Number
-                            </span>
-                            <div className="fw-bold text-dark mt-1 fs-5">
-                              <code className="text-success">{contact?.phone}</code>
-                            </div>
+                          <div className="text-muted">Email Address</div>
+                          <div className="fw-semibold text-dark mt-1">
+                            {contact?.email || <span className="text-muted fst-italic">Not provided</span>}
                           </div>
                         </div>
                         <div className="col-sm-6">
-                          <div className="p-3 bg-light rounded-3 border border-light">
-                            <span className="text-muted small fw-semibold text-uppercase" style={{ fontSize: '0.72rem', letterSpacing: '0.5px' }}>
-                              Email Address
-                            </span>
-                            <div className="fw-semibold text-dark mt-1">
-                              {contact?.email || <span className="text-muted fst-italic">Not provided</span>}
-                            </div>
+                          <div className="text-muted">Opt-In Status &amp; Consent</div>
+                          <div className="fw-semibold mt-1">
+                            {contact?.is_opted_in ? (
+                              <span className="text-success d-inline-flex align-items-center gap-1">
+                                <i className="bi bi-check-circle-fill"></i> Opted-In (Promotional &amp; Utility)
+                              </span>
+                            ) : (
+                              <span className="text-danger d-inline-flex align-items-center gap-1">
+                                <i className="bi bi-slash-circle"></i> Unsubscribed / Opted-Out
+                              </span>
+                            )}
                           </div>
                         </div>
                         <div className="col-sm-6">
-                          <div className="p-3 bg-light rounded-3 border border-light">
-                            <span className="text-muted small fw-semibold text-uppercase" style={{ fontSize: '0.72rem', letterSpacing: '0.5px' }}>
-                              Opt-In Status & Consent
-                            </span>
-                            <div className="fw-semibold mt-1">
-                              {contact?.is_opted_in ? (
-                                <span className="text-success d-flex align-items-center gap-1">
-                                  <i className="bi bi-check-circle-fill"></i> Opted-In (Promotional & Utility)
-                                </span>
-                              ) : (
-                                <span className="text-danger d-flex align-items-center gap-1">
-                                  <i className="bi bi-slash-circle"></i> Unsubscribed / Opted-Out
-                                </span>
-                              )}
-                            </div>
+                          <div className="text-muted">Created At</div>
+                          <div className="fw-semibold text-dark mt-1">
+                            {contact?.created_at ? new Date(contact.created_at).toLocaleString() : 'N/A'}
                           </div>
                         </div>
-                        <div className="col-12">
-                          <div className="p-3 bg-light rounded-3 border border-light">
-                            <span className="text-muted small fw-semibold text-uppercase" style={{ fontSize: '0.72rem', letterSpacing: '0.5px' }}>
-                              System Audit Metadata
-                            </span>
-                            <div className="row mt-2 small text-muted">
-                              <div className="col-sm-6">Record ID: <strong>#{contact?.id}</strong></div>
-                              <div className="col-sm-6">Business Tenant ID: <strong>#{contact?.business_id}</strong></div>
-                              <div className="col-sm-6 mt-1">Created At: <strong>{contact?.created_at ? new Date(contact.created_at).toLocaleString() : 'N/A'}</strong></div>
-                              <div className="col-sm-6 mt-1">Last Updated: <strong>{contact?.updated_at ? new Date(contact.updated_at).toLocaleString() : 'N/A'}</strong></div>
-                            </div>
+                        <div className="col-sm-6">
+                          <div className="text-muted">Last Updated</div>
+                          <div className="fw-semibold text-dark mt-1">
+                            {contact?.updated_at ? new Date(contact.updated_at).toLocaleString() : 'N/A'}
                           </div>
                         </div>
                       </div>
                     </div>
                   </div>
-                </div>
-              )}
+                )}
 
-              {/* TAB 2: Campaign Broadcast History */}
-              {activeTab === 'campaigns' && (
-                <div className="cf-card">
-                  <div className="cf-card-header d-flex justify-content-between align-items-center">
-                    <h5 className="mb-0 fw-bold">Broadcast Campaigns Received</h5>
-                    <span className="small text-muted">{campaignHistory.length} broadcasts sent to this number</span>
-                  </div>
-                  <div className="table-responsive">
-                    <table className="table cf-table mb-0 align-middle">
-                      <thead>
-                        <tr>
-                          <th>Campaign Name</th>
-                          <th>Status</th>
-                          <th>Sent At</th>
-                          <th>Delivered At</th>
-                          <th>Read At</th>
-                          <th className="text-end">Action</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {campaignHistory.length === 0 ? (
+                {/* TAB 2: Campaign Broadcast History */}
+                {activeTab === 'campaigns' && (
+                  <div className="mc-card mb-0">
+                    <div className="mc-card-header">
+                      <h2 className="mc-card-title">Broadcast Campaigns Received</h2>
+                      <span className="small text-muted">{campaignHistory.length} broadcasts sent</span>
+                    </div>
+                    <div className="table-responsive">
+                      <table className="mc-table">
+                        <thead>
                           <tr>
-                            <td colSpan="6" className="text-center py-5 text-muted">
-                              This contact has not received any broadcast campaigns yet.
-                            </td>
+                            <th>Campaign Name</th>
+                            <th>Status</th>
+                            <th>Sent At</th>
+                            <th>Delivered At</th>
+                            <th>Read At</th>
+                            <th>Action</th>
                           </tr>
-                        ) : (
-                          campaignHistory.map(ch => (
-                            <tr key={ch.id}>
-                              <td>
-                                <div className="fw-bold text-dark">{ch.campaign_name || 'Campaign'}</div>
-                                <div className="small text-muted">ID: #{ch.campaign_id}</div>
-                              </td>
-                              <td>
-                                <span className={`badge-status badge-${ch.status}`}>
-                                  {ch.status?.toUpperCase()}
-                                </span>
-                              </td>
-                              <td className="small text-muted">
-                                {ch.sent_at ? new Date(ch.sent_at).toLocaleTimeString() : '-'}
-                              </td>
-                              <td className="small text-success">
-                                {ch.delivered_at ? new Date(ch.delivered_at).toLocaleTimeString() : '-'}
-                              </td>
-                              <td className="small text-warning">
-                                {ch.read_at ? new Date(ch.read_at).toLocaleTimeString() : '-'}
-                              </td>
-                              <td className="text-end">
-                                <Link
-                                  to={`/campaigns/${ch.campaign_hash_id || encodeHashId(ch.campaign_id)}`}
-                                  className="btn btn-sm btn-outline-secondary"
-                                  title="View Campaign Details"
-                                >
-                                  <i className="bi bi-box-arrow-up-right me-1"></i> Campaign
-                                </Link>
+                        </thead>
+                        <tbody>
+                          {campaignHistory.length === 0 ? (
+                            <tr>
+                              <td colSpan="6" className="text-center py-5 text-muted">
+                                This contact has not received any broadcast campaigns yet.
                               </td>
                             </tr>
-                          ))
-                        )}
-                      </tbody>
-                    </table>
+                          ) : (
+                            campaignHistory.map(ch => (
+                              <tr key={ch.id}>
+                                <td className="fw-bold text-dark">{ch.campaign_name || 'Campaign'}</td>
+                                <td>
+                                  <span className="badge bg-success-subtle text-success border border-success-subtle">
+                                    {ch.status?.toUpperCase()}
+                                  </span>
+                                </td>
+                                <td className="mc-date-cell">
+                                  {ch.sent_at ? new Date(ch.sent_at).toLocaleTimeString() : '—'}
+                                </td>
+                                <td className="small fw-semibold text-success">
+                                  {ch.delivered_at ? new Date(ch.delivered_at).toLocaleTimeString() : '—'}
+                                </td>
+                                <td className="small fw-semibold" style={{ color: '#0f705f' }}>
+                                  {ch.read_at ? new Date(ch.read_at).toLocaleTimeString() : '—'}
+                                </td>
+                                <td>
+                                  <Link
+                                    to={`/campaigns/${ch.campaign_hash_id || encodeHashId(ch.campaign_id)}`}
+                                    className="mc-action-btn-blue"
+                                    title="View Campaign Details"
+                                  >
+                                    <i className="bi bi-box-arrow-up-right"></i>
+                                  </Link>
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
 
-              {/* TAB 3: Consent Audit Trail */}
-              {activeTab === 'consent' && (
-                <div className="cf-card">
-                  <div className="cf-card-header d-flex justify-content-between align-items-center">
-                    <h5 className="mb-0 fw-bold">Consent Compliance Audit Trail</h5>
-                    <span className="badge bg-light text-dark border">Meta GDPR & TCPA Compliance</span>
-                  </div>
-                  <div className="table-responsive">
-                    <table className="table cf-table mb-0 align-middle">
-                      <thead>
-                        <tr>
-                          <th>Consent Status</th>
-                          <th>Source</th>
-                          <th>Proof / Notes</th>
-                          <th>Logged At</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {consents.length === 0 ? (
+                {/* TAB 3: Consent Audit Trail */}
+                {activeTab === 'consent' && (
+                  <div className="mc-card mb-0">
+                    <div className="mc-card-header">
+                      <h2 className="mc-card-title">Consent Compliance Audit Trail</h2>
+                      <span className="badge bg-success-subtle text-success border border-success-subtle">
+                        Meta GDPR &amp; TCPA
+                      </span>
+                    </div>
+                    <div className="table-responsive">
+                      <table className="mc-table">
+                        <thead>
                           <tr>
-                            <td colSpan="4" className="text-center py-5 text-muted">
-                              No explicit consent logs recorded. Contact was added via default import.
-                            </td>
+                            <th>Consent Status</th>
+                            <th>Source</th>
+                            <th>Proof / Notes</th>
+                            <th>Logged At</th>
                           </tr>
-                        ) : (
-                          consents.map(cc => (
-                            <tr key={cc.id}>
-                              <td>
-                                <span className={`badge ${cc.consent_status === 'opted_in' ? 'bg-success text-white' : 'bg-danger text-white'}`}>
-                                  {cc.consent_status === 'opted_in' ? 'OPTED IN' : 'OPTED OUT'}
-                                </span>
-                              </td>
-                              <td className="small text-muted">{cc.consent_source || 'dashboard'}</td>
-                              <td className="small text-dark">{cc.proof_notes || '-'}</td>
-                              <td className="small text-muted">
-                                {cc.created_at ? new Date(cc.created_at).toLocaleString() : '-'}
+                        </thead>
+                        <tbody>
+                          {consents.length === 0 ? (
+                            <tr>
+                              <td colSpan="4" className="text-center py-5 text-muted">
+                                No explicit consent logs recorded. Contact was added via default import.
                               </td>
                             </tr>
-                          ))
-                        )}
-                      </tbody>
-                    </table>
+                          ) : (
+                            consents.map(cc => (
+                              <tr key={cc.id}>
+                                <td>
+                                  <span className={`badge ${cc.consent_status === 'opted_in' ? 'bg-success text-white' : 'bg-danger text-white'}`}>
+                                    {cc.consent_status === 'opted_in' ? 'OPTED IN' : 'OPTED OUT'}
+                                  </span>
+                                </td>
+                                <td className="small text-muted">{cc.consent_source || 'dashboard'}</td>
+                                <td className="small text-dark">{cc.proof_notes || '—'}</td>
+                                <td className="mc-date-cell">
+                                  {cc.created_at ? new Date(cc.created_at).toLocaleString() : '—'}
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
-                </div>
-              )}
-            </div>
-          )}
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
       {/* Consent Modal */}
       {showConsentModal && (
-        <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
-          <div className="modal-dialog modal-dialog-centered">
-            <div className="modal-content border-0 shadow">
-              <div className="modal-header">
-                <h5 className="modal-title fw-bold">
-                  {consentAction ? 'Opt-In Contact to Marketing' : 'Opt-Out & Unsubscribe Contact'}
-                </h5>
-                <button
-                  type="button"
-                  className="btn-close"
-                  onClick={() => setShowConsentModal(false)}
-                ></button>
-              </div>
-              <div className="modal-body">
-                <p className="text-muted small">
-                  {consentAction
-                    ? 'Confirming opt-in ensures this contact can receive scheduled marketing and promotional broadcasts via WhatsApp Cloud API.'
-                    : 'Opting out will immediately exclude this contact from all future broadcast campaigns to maintain WhatsApp compliance and number quality rating.'}
-                </p>
-                <div className="mb-3">
-                  <label className="form-label small fw-semibold">Audit / Proof Reason</label>
-                  <input
-                    type="text"
-                    className="form-control"
-                    placeholder="e.g. Requested via WhatsApp chat, website form, or in-store consent"
-                    value={consentReason}
-                    onChange={e => setConsentReason(e.target.value)}
-                  />
+        <div className="resend-modal-backdrop" onClick={() => setShowConsentModal(false)}>
+          <div className="resend-modal-card" style={{ maxWidth: '500px' }} onClick={e => e.stopPropagation()}>
+            <div className="resend-modal-header">
+              <div className="d-flex align-items-center gap-3">
+                <div className="resend-modal-header-icon">
+                  <i className={`bi ${consentAction ? 'bi-shield-check' : 'bi-shield-x text-danger'}`}></i>
+                </div>
+                <div>
+                  <h5 className="resend-modal-title">
+                    {consentAction ? 'Opt-In Contact to Marketing' : 'Opt-Out & Unsubscribe Contact'}
+                  </h5>
+                  <p className="resend-modal-sub">Recorded in WhatsApp consent compliance audit trail</p>
                 </div>
               </div>
-              <div className="modal-footer">
+              <button
+                type="button"
+                className="resend-modal-close-btn"
+                onClick={() => setShowConsentModal(false)}
+              >
+                <i className="bi bi-x-lg"></i>
+              </button>
+            </div>
+            <div className="resend-modal-body">
+              <p className="text-muted small">
+                {consentAction
+                  ? 'Confirming opt-in ensures this contact can receive scheduled marketing and promotional broadcasts via WhatsApp Cloud API.'
+                  : 'Opting out will immediately exclude this contact from all future broadcast campaigns to maintain WhatsApp compliance and number quality rating.'}
+              </p>
+              <div className="mb-3">
+                <label className="form-label small fw-bold">Audit / Proof Reason</label>
+                <input
+                  type="text"
+                  className="form-control"
+                  placeholder="e.g. Requested via WhatsApp chat, website form, or in-store consent"
+                  value={consentReason}
+                  onChange={e => setConsentReason(e.target.value)}
+                />
+              </div>
+              <div className="d-flex justify-content-end gap-2 mt-4 pt-3 border-top">
                 <button
                   type="button"
-                  className="btn btn-outline-secondary"
+                  className="btn btn-outline-secondary px-3"
+                  style={{ borderRadius: '10px' }}
                   onClick={() => setShowConsentModal(false)}
                 >
                   Cancel
@@ -877,7 +888,11 @@ export default function ContactDetail() {
                   type="button"
                   disabled={actionLoading}
                   onClick={handleToggleConsent}
-                  className={`btn ${consentAction ? 'btn-success' : 'btn-danger'}`}
+                  className={`btn fw-semibold px-3 text-white ${consentAction ? '' : 'btn-danger'}`}
+                  style={{
+                    borderRadius: '10px',
+                    ...(consentAction ? { backgroundColor: '#059669', borderColor: '#059669' } : {})
+                  }}
                 >
                   {actionLoading ? 'Updating...' : (consentAction ? 'Confirm Opt-In' : 'Confirm Opt-Out')}
                 </button>
