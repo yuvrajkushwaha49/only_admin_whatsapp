@@ -49,11 +49,8 @@ const allowedOrigins = [
   'https://www.whatsappdrt.cloud',
   'http://whatsappdrt.cloud',
   'http://www.whatsappdrt.cloud',
-  'https://portal.drtlifesciences.com',
-  'https://app.drtlifesciences.com',
-  'https://whatsapp.drtlifesciences.com',
-  'https://drtlifesciences.com',
-  'https://www.drtlifesciences.com',
+  'http://189.72.180.34',
+  'https://189.72.180.34',
   'https://dxxs3.com',
   'https://www.dxxs3.com',
   'http://dxxs3.com',
@@ -73,10 +70,13 @@ export const isCorsOriginAllowed = (origin) => {
 };
 
 const app = express();
-app.set('trust proxy', 1);
 
-// Security and utility middleware
-app.use(helmet());
+// Security and utility middleware (allow HTTP direct IP access without forcing upgrade-insecure-requests)
+app.use(helmet({
+  contentSecurityPolicy: false,
+  crossOriginOpenerPolicy: false,
+  crossOriginResourcePolicy: { policy: 'cross-origin' }
+}));
 app.use(cors({
   origin: (origin, callback) => {
     if (isCorsOriginAllowed(origin)) {
