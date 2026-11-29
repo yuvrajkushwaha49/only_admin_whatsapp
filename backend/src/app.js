@@ -49,6 +49,11 @@ const allowedOrigins = [
   'https://www.whatsappdrt.cloud',
   'http://whatsappdrt.cloud',
   'http://www.whatsappdrt.cloud',
+  'https://portal.drtlifesciences.com',
+  'https://app.drtlifesciences.com',
+  'https://whatsapp.drtlifesciences.com',
+  'https://drtlifesciences.com',
+  'https://www.drtlifesciences.com',
   'https://dxxs3.com',
   'https://www.dxxs3.com',
   'http://dxxs3.com',
@@ -68,6 +73,7 @@ export const isCorsOriginAllowed = (origin) => {
 };
 
 const app = express();
+app.set('trust proxy', 1);
 
 // Security and utility middleware
 app.use(helmet());
