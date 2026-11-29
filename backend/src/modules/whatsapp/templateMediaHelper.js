@@ -103,6 +103,93 @@ export function listStoredTemplateMedia(formatFilter = null) {
 }
 
 /**
+ * Find an existing stored media file across candidate upload directories by filename.
+ */
+export function findStoredMediaFile(filename) {
+  const safeName = path.basename(decodeURIComponent(String(filename || '').trim()));
+  if (!safeName || safeName === '.' || safeName === '..') return null;
+
+  for (const dir of getTemplatesUploadDirs()) {
+    const fullPath = path.join(dir, safeName);
+    if (fs.existsSync(fullPath) && fs.statSync(fullPath).isFile()) {
+      const ext = path.extname(safeName).toLowerCase();
+      const meta = EXT_META[ext];
+      if (!meta) return null;
+      return { dir, fullPath, filename: safeName, ext, meta };
+    }
+  }
+  return null;
+}
+
+/**
+ * Rename an existing server-stored media file cleanly while preserving its extension.
+ */
+export function renameStoredTemplateMedia(filename, rawNewName) {
+  const found = findStoredMediaFile(filename);
+  if (!found) {
+    const err = new Error('Media file not found on server.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const trimmed = String(rawNewName || '').trim();
+  if (!trimmed) {
+    const err = new Error('New filename cannot be empty.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  let base = path.basename(trimmed);
+  if (base.toLowerCase().endsWith(found.ext)) {
+    base = base.slice(0, -found.ext.length);
+  }
+  const safeBase = base.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/^_+|_+$/g, '');
+  if (!safeBase) {
+    const err = new Error('Please enter valid alphanumeric characters for the filename.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const targetFilename = `${safeBase}${found.ext}`;
+  const targetPath = path.join(found.dir, targetFilename);
+
+  if (targetFilename !== found.filename && fs.existsSync(targetPath)) {
+    const err = new Error(`A file named "${targetFilename}" already exists.`);
+    err.statusCode = 409;
+    throw err;
+  }
+
+  if (targetPath !== found.fullPath) {
+    fs.renameSync(found.fullPath, targetPath);
+  }
+
+  const stats = fs.statSync(targetPath);
+  return {
+    filename: targetFilename,
+    url: `/api/uploads/templates/${encodeURIComponent(targetFilename)}`,
+    format: found.meta.format,
+    mimeType: found.meta.mimeType,
+    size: stats.size,
+    uploadedAt: stats.mtime.toISOString()
+  };
+}
+
+/**
+ * Delete a stored media file from server disk.
+ */
+export function deleteStoredTemplateMedia(filename) {
+  const found = findStoredMediaFile(filename);
+  if (!found) {
+    const err = new Error('Media file not found on server.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  fs.unlinkSync(found.fullPath);
+  return { deleted: true, filename: found.filename };
+}
+
+/**
  * Upload a server-stored file directly to Meta WhatsApp Media API (`/{phoneNumberId}/media`)
  * so sending works even from raw IP or localhost without Meta fetching our server URL.
  */

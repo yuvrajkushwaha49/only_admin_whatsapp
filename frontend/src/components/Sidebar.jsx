@@ -71,6 +71,7 @@ export default function Sidebar({ isOpen, onClose, onToggle }) {
         { to: '/whatsapp', label: 'Connected Numbers', icon: 'bi-telephone', roles: ['owner', 'admin', 'marketer'] },
         { to: '/settings?tab=profile', label: 'Business & Meta Settings', icon: 'bi-card-image', roles: ['owner', 'admin'] },
         { to: '/templates', label: 'Templates', icon: 'bi-file-earmark-text', roles: ['owner', 'admin', 'marketer'] },
+        { to: '/media-uploads', label: 'Media Uploads', icon: 'bi-images', roles: ['owner', 'admin', 'marketer'] },
         { to: '/interactive-buttons', label: 'Interactive Buttons', icon: 'bi-grid', roles: ['owner', 'admin'] }
       ]
     },

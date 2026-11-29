@@ -21,6 +21,7 @@ import WhatsAppAccounts from './pages/WhatsAppAccounts';
 import WhatsAppAccountDetail from './pages/WhatsAppAccountDetail';
 import Templates from './pages/Templates';
 import TemplateDetail from './pages/TemplateDetail';
+import MediaUploads from './pages/MediaUploads';
 import InteractiveButtons from './pages/InteractiveButtons';
 import Inbox from './pages/Inbox';
 import LeadManager from './pages/LeadManager';
@@ -191,6 +192,14 @@ export default function App() {
           element={
             <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
               <TemplateDetail />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/media-uploads"
+          element={
+            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer', 'agent']}>
+              <MediaUploads />
             </ProtectedRoute>
           }
         />

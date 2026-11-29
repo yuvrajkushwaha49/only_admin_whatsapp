@@ -2,7 +2,11 @@ import fs from 'fs';
 import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import * as whatsappService from './whatsapp.service.js';
-import { listStoredTemplateMedia } from './templateMediaHelper.js';
+import {
+  listStoredTemplateMedia,
+  renameStoredTemplateMedia,
+  deleteStoredTemplateMedia
+} from './templateMediaHelper.js';
 
 const TEMPLATE_SYNC_COOLDOWN_MS = 5 * 60 * 1000;
 const lastTemplateSyncByBusiness = new Map();
@@ -260,6 +264,32 @@ export async function listTemplateMedia(req, res, next) {
   }
 }
 
+export async function renameTemplateMedia(req, res, next) {
+  try {
+    const updated = renameStoredTemplateMedia(req.params.filename, req.body?.newName || req.body?.filename);
+    res.json({
+      success: true,
+      message: `Renamed file to "${updated.filename}"`,
+      data: updated
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function deleteTemplateMedia(req, res, next) {
+  try {
+    const result = deleteStoredTemplateMedia(req.params.filename);
+    res.json({
+      success: true,
+      message: `Deleted file "${result.filename}"`,
+      data: result
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
 export async function syncTemplates(req, res, next) {
   try {
     const cooldownKey = String(req.businessId || 'default');
@@ -460,6 +490,8 @@ export default {
   uploadTemplateMedia,
   uploadTemplateMediaChunk,
   listTemplateMedia,
+  renameTemplateMedia,
+  deleteTemplateMedia,
   syncTemplates,
   checkTemplateStatus,
   deleteTemplate,

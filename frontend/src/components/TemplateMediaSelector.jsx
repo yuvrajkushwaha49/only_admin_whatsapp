@@ -1,42 +1,29 @@
 import React, { useEffect, useRef, useState } from 'react';
 import api from '../services/api';
+import {
+  formatMediaSize,
+  resolveMediaPreviewUrl,
+  uploadMediaInChunks,
+  validateMediaFile
+} from '../utils/mediaUpload';
 
 const FORMAT_RULES = {
   IMAGE: {
     label: 'Image',
     accept: '.jpg,.jpeg,.png',
-    extensions: ['jpg', 'jpeg', 'png'],
-    maxMB: 5,
     hint: 'Supported: .jpg, .jpeg, .png (Max 5 MB)'
   },
   VIDEO: {
     label: 'Video',
     accept: '.mp4',
-    extensions: ['mp4'],
-    maxMB: 16,
     hint: 'Supported: .mp4 (Max 16 MB for WhatsApp delivery)'
   },
   DOCUMENT: {
     label: 'Document',
     accept: '.pdf',
-    extensions: ['pdf'],
-    maxMB: 100,
     hint: 'Supported: .pdf (Max 100 MB)'
   }
 };
-
-function formatBytes(bytes) {
-  if (!bytes || isNaN(bytes)) return '';
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function getPreviewUrl(url) {
-  if (!url || typeof url !== 'string') return '';
-  if (url.startsWith('/uploads/')) return `/api${url}`;
-  return url;
-}
 
 /**
  * Reusable media uploader & server-library picker for template headers
@@ -93,15 +80,9 @@ export default function TemplateMediaSelector({
     if (!file) return;
     setError('');
 
-    const ext = (file.name.split('.').pop() || '').toLowerCase();
-    const sizeMB = file.size / (1024 * 1024);
-
-    if (!rules.extensions.includes(ext)) {
-      setError(`Invalid file format. ${rules.hint}`);
-      return;
-    }
-    if (sizeMB > rules.maxMB) {
-      setError(`${rules.label} size (${sizeMB.toFixed(1)} MB) exceeds ${rules.maxMB} MB limit.`);
+    const validation = validateMediaFile(file, cleanFormat);
+    if (!validation.valid) {
+      setError(validation.error);
       return;
     }
 
@@ -110,36 +91,11 @@ export default function TemplateMediaSelector({
       setProgress(0);
       setSelectedName(file.name);
 
-      const CHUNK_SIZE = 800 * 1024;
-      const totalChunks = Math.max(1, Math.ceil(file.size / CHUNK_SIZE));
-      const uploadId = `up_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
-      let finalUrl = '';
+      const uploaded = await uploadMediaInChunks(file, {
+        onProgress: setProgress
+      });
 
-      for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex++) {
-        const start = chunkIndex * CHUNK_SIZE;
-        const end = Math.min(start + CHUNK_SIZE, file.size);
-        const formData = new FormData();
-        formData.append('uploadId', uploadId);
-        formData.append('chunkIndex', String(chunkIndex));
-        formData.append('totalChunks', String(totalChunks));
-        formData.append('originalName', file.name);
-        formData.append('file', file.slice(start, end), `chunk_${chunkIndex}`);
-
-        const res = await api.post('/whatsapp/templates/upload-chunk', formData, {
-          headers: { 'Content-Type': 'multipart/form-data' }
-        });
-
-        setProgress(Math.round(((chunkIndex + 1) / totalChunks) * 100));
-        if (res.data?.completed && res.data.data?.url) {
-          finalUrl = res.data.data.url;
-        }
-      }
-
-      if (!finalUrl) {
-        throw new Error('Upload finished without receiving stored server URL.');
-      }
-
-      onChange(finalUrl);
+      onChange(uploaded.url);
       fetchServerFiles();
     } catch (err) {
       const msg = err.response?.data?.error?.message || err.response?.data?.message || err.message || 'Upload failed.';
@@ -158,7 +114,7 @@ export default function TemplateMediaSelector({
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  const previewUrl = getPreviewUrl(value);
+  const previewUrl = resolveMediaPreviewUrl(value);
   const displayName = selectedName || (value ? decodeURIComponent(value.split('/').pop().split('?')[0]) : '');
 
   return (
@@ -268,7 +224,7 @@ export default function TemplateMediaSelector({
                       {file.filename}
                     </span>
                     <span className="text-muted flex-shrink-0" style={{ fontSize: '0.7rem' }}>
-                      {formatBytes(file.size)} {isSelected ? '✓' : ''}
+                      {formatMediaSize(file.size)} {isSelected ? '✓' : ''}
                     </span>
                   </button>
                 );
