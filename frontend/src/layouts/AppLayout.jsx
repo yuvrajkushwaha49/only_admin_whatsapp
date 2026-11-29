@@ -3,7 +3,7 @@ import { Outlet, useLocation } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import Sidebar from '../components/Sidebar';
 import FloatingLiveProgress from '../components/FloatingLiveProgress';
-import AIChatWidget from '../components/chatbot/AIChatWidget';
+// import AIChatWidget from '../components/chatbot/AIChatWidget';
 import '../styles/switchClientModal.css';
 
 export default function AppLayout() {
@@ -118,8 +118,8 @@ export default function AppLayout() {
         </main>
       </div>
 
-      {/* Floating AI Support Assistant */}
-      <AIChatWidget />
+      {/* Floating AI Support Assistant (commented out per request) */}
+      {/* <AIChatWidget /> */}
     </div>
   );
 }
