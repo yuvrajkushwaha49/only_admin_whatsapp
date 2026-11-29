@@ -409,7 +409,7 @@ export default function Settings() {
             </div>
           </div>
 
-          {/* Owner Meta Developer App Configuration */}
+          {/* Owner Meta Developer App Configuration (Commented Out)
           {isOwner && (
             <div className="col-12">
               <div className="settings-card">
@@ -520,6 +520,7 @@ export default function Settings() {
               </div>
             </div>
           )}
+          */}
         </div>
 
         {/* 3. Password Verification Security Modal */}
