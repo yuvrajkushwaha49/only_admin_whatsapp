@@ -36,7 +36,7 @@ export default function WhatsAppAccounts() {
     recipientPhone: '919565763089',
     messageType: 'template',
     templateName: 'welcome_msg',
-    textBody: 'Hello from CampaignFlow WhatsApp Cloud API!',
+    textBody: 'Hello from DRT Life Sciences WhatsApp Cloud API!',
     sending: false,
     result: null,
     error: null

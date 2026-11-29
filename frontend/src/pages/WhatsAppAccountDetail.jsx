@@ -41,7 +41,7 @@ export default function WhatsAppAccountDetail() {
     recipientPhone: '919565763089',
     messageType: 'template',
     templateName: 'hello_world',
-    textBody: 'Hello from CampaignFlow WhatsApp Cloud API!'
+    textBody: 'Hello from DRT Life Sciences WhatsApp Cloud API!'
   });
   const [sendingTest, setSendingTest] = useState(false);
   const [testResult, setTestResult] = useState(null);

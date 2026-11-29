@@ -2,7 +2,7 @@ import React from 'react';
 
 export default function WhatsAppLivePreview({
   step,
-  businessName = 'Aiveexa WhatsApp',
+  businessName = 'DRT Life Sciences',
   triggerKeyword = 'menu',
   fallbackConfig = null,
   showFallbackPrompt = false

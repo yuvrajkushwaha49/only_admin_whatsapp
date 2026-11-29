@@ -7,7 +7,7 @@ import '../styles/interactiveButtons.css';
 const QUICK_EMOJIS = ['👍', '👎', '✅', '❌', '📞', '🔗', '⭐', '😃'];
 
 export default function InteractiveButtons() {
-  const { user, isSuperAdmin } = useAuth();
+  const { user, business, isSuperAdmin } = useAuth();
 
   // Role validation: Super Admin, Owner, Admin only
   const userRole = (user?.role || '').toLowerCase();
@@ -668,7 +668,7 @@ export default function InteractiveButtons() {
                       <i className="bi bi-whatsapp"></i>
                     </div>
                     <div className="ib-device-info">
-                      <h5>TechSky Media <i className="bi bi-patch-check-fill text-info"></i></h5>
+                      <h5>{business?.name || 'DRT Life Sciences'} <i className="bi bi-patch-check-fill text-info"></i></h5>
                       <span>Official WhatsApp Business</span>
                     </div>
                   </div>

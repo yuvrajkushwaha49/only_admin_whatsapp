@@ -239,7 +239,7 @@ async function initFallbackStore() {
 
       // Ensure Business 2 and users exist in loaded store
       if (!memoryStore.businesses.find(b => b.id === 2)) {
-        memoryStore.businesses.push({ id: 2, name: 'TechSky Solutions', slug: 'techsky', timezone: 'Asia/Kolkata', status: 'active', created_at: new Date('2026-11-01T08:00:00Z') });
+        memoryStore.businesses.push({ id: 2, name: 'DRT Life Sciences', slug: 'drt-life-sciences', timezone: 'Asia/Kolkata', status: 'active', created_at: new Date('2026-11-01T08:00:00Z') });
       }
       if (!memoryStore.users.find(u => u.id === 5)) {
         const hash = await bcrypt.hash('Password123!', 10);
@@ -272,7 +272,7 @@ async function initFallbackStore() {
 
   memoryStore.businesses = [
     { id: 1, name: 'Acme Retail India', slug: 'acme-retail', timezone: 'Asia/Kolkata', status: 'active', created_at: new Date('2026-10-31T06:00:00Z') },
-    { id: 2, name: 'TechSky Solutions', slug: 'techsky', timezone: 'Asia/Kolkata', status: 'active', created_at: new Date('2026-11-01T08:00:00Z') }
+    { id: 2, name: 'DRT Life Sciences', slug: 'drt-life-sciences', timezone: 'Asia/Kolkata', status: 'active', created_at: new Date('2026-11-01T08:00:00Z') }
   ];
 
   memoryStore.users = [
@@ -838,7 +838,7 @@ async function seedMySqlAuditLogs(p) {
     console.log('🌱 [Database] Seeding initial audit logs and multi-tenant test data into MySQL...');
     await p.execute(`
       INSERT INTO businesses (id, name, slug, timezone, status)
-      VALUES (2, 'TechSky Solutions', 'techsky', 'Asia/Kolkata', 'active')
+      VALUES (2, 'DRT Life Sciences', 'drt-life-sciences', 'Asia/Kolkata', 'active')
       ON DUPLICATE KEY UPDATE name=VALUES(name)
     `);
 

@@ -110,6 +110,9 @@ export default function Navbar({ onToggleSidebar, sidebarOpen }) {
               <div className="aiveexa-profile-dropdown-header">
                 <div className="fw-bold text-dark">{user?.name || 'Workspace User'}</div>
                 <div className="small text-muted text-truncate">{user?.email}</div>
+                <div className="small fw-semibold text-success text-truncate mt-1">
+                  {business?.name || 'DRT Life Sciences'}
+                </div>
                 <span className="badge bg-primary-subtle text-primary mt-1 text-uppercase" style={{ fontSize: '0.68rem' }}>
                   {user?.role || 'owner'}
                 </span>

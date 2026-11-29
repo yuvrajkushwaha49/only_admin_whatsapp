@@ -1566,7 +1566,7 @@ export default function Inbox() {
                 <div className="inbox-empty-icon-wrap">
                   <i className="bi bi-whatsapp"></i>
                 </div>
-                <h3 className="inbox-empty-title">CampaignFlow WhatsApp Live Chat</h3>
+                <h3 className="inbox-empty-title">DRT Life Sciences WhatsApp Live Chat</h3>
                 <p className="inbox-empty-desc">
                   Select a conversation on the left to begin live two-way customer messaging, review previous chat histories, and dispatch official Meta-approved templates.
                 </p>
