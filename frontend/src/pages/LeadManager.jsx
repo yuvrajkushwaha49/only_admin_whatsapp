@@ -447,7 +447,6 @@ export default function LeadManager() {
                 <tr>
                   <th>Name</th>
                   <th>Phone</th>
-                  <th>Email</th>
                   <th>Company</th>
                   <th>Status</th>
                   <th>Source</th>
@@ -461,14 +460,14 @@ export default function LeadManager() {
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan="11" className="text-center py-5">
+                    <td colSpan="10" className="text-center py-5">
                       <div className="spinner-border text-success" role="status"></div>
                       <div className="text-muted small mt-2">Loading customer leads...</div>
                     </td>
                   </tr>
                 ) : leads.length === 0 ? (
                   <tr>
-                    <td colSpan="11" className="text-center py-5 text-muted">
+                    <td colSpan="10" className="text-center py-5 text-muted">
                       <i className="bi bi-person-vcard fs-1 text-secondary d-block mb-2"></i>
                       <h5>No Leads Found</h5>
                       <p className="small mb-3">Add customer leads and open WhatsApp conversations straight from here.</p>
@@ -504,7 +503,6 @@ export default function LeadManager() {
                           </Link>
                         </td>
                         <td className="text-nowrap fw-semibold text-dark">{formatLeadPhoneDisplay(lead.phone)}</td>
-                        <td className="text-muted">{lead.email || '—'}</td>
                         <td className="text-dark">{lead.company_name || '—'}</td>
                         <td>
                           <span
