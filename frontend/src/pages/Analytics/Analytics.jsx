@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useOutletContext } from 'react-router-dom';
 import api from '../../services/api';
+import AiwavoHeader from '../../components/AiwavoHeader';
 import OverviewTab from './tabs/OverviewTab';
 import CampaignsTab from './tabs/CampaignsTab';
 import MessagesTab from './tabs/MessagesTab';
@@ -8,6 +9,9 @@ import TemplatesTab from './tabs/TemplatesTab';
 import '../../styles/analytics.css';
 
 export default function Analytics() {
+  const outletContext = useOutletContext();
+  const onToggleSidebar = outletContext?.onToggleSidebar;
+
   const [activeTab, setActiveTab] = useState('overview');
   const [timeRange, setTimeRange] = useState('Last 7 Days');
   const [loading, setLoading] = useState(true);
@@ -133,58 +137,55 @@ export default function Analytics() {
   const campaignOptions = campaignsData?.campaigns || [];
 
   return (
-    <div className="contact-groups-page pb-5">
-      {/* Toast Alert */}
-      {toastMsg && (
-        <div
-          className={`alert alert-${toastMsg.type} alert-dismissible fade show shadow-sm position-fixed top-0 end-0 m-3 z-3`}
-          role="alert"
-          style={{ maxWidth: '420px', zIndex: 1080 }}
-        >
-          <div className="d-flex align-items-center gap-2">
-            <i className={`bi ${toastMsg.type === 'success' ? 'bi-check-circle-fill' : 'bi-info-circle-fill'}`}></i>
-            <span>{toastMsg.text}</span>
-          </div>
-          <button type="button" className="btn-close" onClick={() => setToastMsg(null)}></button>
-        </div>
-      )}
+    <div>
+      <AiwavoHeader
+        title="Analytics & Performance"
+        subtitle="Track real-time delivery rates, message volume, and WhatsApp campaign performance"
+        onToggleSidebar={onToggleSidebar}
+      />
 
-      <div className="cg-page-container">
-        {/* Top Hero Banner (Exact match with Organize Your Contacts) */}
-        <div className="cg-hero-banner">
-          <div className="cg-hero-left">
-            <div className="cg-hero-icon">
+      <div className="mc-page-container anx-page-container">
+        {toastMsg && (
+          <div
+            className={`alert alert-${toastMsg.type} alert-dismissible fade show shadow-sm d-flex align-items-center gap-2 mb-3`}
+            role="alert"
+          >
+            <i className={`bi ${toastMsg.type === 'success' ? 'bi-check-circle-fill text-success' : 'bi-info-circle-fill text-danger'} fs-5`}></i>
+            <span className="small">{toastMsg.text}</span>
+            <button type="button" className="btn-close" onClick={() => setToastMsg(null)} aria-label="Close"></button>
+          </div>
+        )}
+
+        {/* Top Hero Banner matching Marketing Campaigns / Lead Manager / Media Library */}
+        <div className="mc-hero-banner">
+          <div className="mc-hero-left">
+            <div className="mc-hero-icon">
               <i className="bi bi-graph-up-arrow"></i>
             </div>
             <div>
-              <h1 className="cg-hero-title">Analytics & Performance</h1>
-              <p className="cg-hero-subtitle">
+              <h1 className="mc-hero-title">Analytics &amp; Performance</h1>
+              <p className="mc-hero-subtitle">
                 Track real-time delivery rates, message volume, and WhatsApp campaign performance.
               </p>
             </div>
           </div>
 
           <div className="cg-hero-actions">
-            <select
-              className="form-select form-select-sm"
-              value={timeRange}
-              onChange={(e) => setTimeRange(e.target.value)}
-              style={{
-                borderRadius: '10px',
-                fontWeight: 600,
-                border: '1px solid #E5EAF2',
-                padding: '0.6rem 1.15rem',
-                minWidth: '150px',
-                color: '#172033',
-                background: '#ffffff'
-              }}
-            >
-              <option value="Today">Today</option>
-              <option value="Last 7 Days">Last 7 Days</option>
-              <option value="Last 30 Days">Last 30 Days</option>
-              <option value="This Month">This Month</option>
-              <option value="All Time">All Time</option>
-            </select>
+            <div className="mc-filter-select-wrap anx-hero-select-wrap">
+              <i className="bi bi-calendar3 mc-filter-icon"></i>
+              <select
+                className="mc-filter-select"
+                value={timeRange}
+                onChange={(e) => setTimeRange(e.target.value)}
+                aria-label="Analytics Time Range"
+              >
+                <option value="Today">Today</option>
+                <option value="Last 7 Days">Last 7 Days</option>
+                <option value="Last 30 Days">Last 30 Days</option>
+                <option value="This Month">This Month</option>
+                <option value="All Time">All Time</option>
+              </select>
+            </div>
 
             <button
               type="button"
@@ -201,12 +202,11 @@ export default function Analytics() {
               type="button"
               onClick={handleExportCsv}
               disabled={exporting}
-              className="cg-hero-btn-create"
-              style={{ background: '#00a884', borderColor: '#00a884' }}
+              className="mc-hero-btn-create"
               title="Export CSV Report"
             >
               {exporting ? (
-                <span className="spinner-border spinner-border-sm me-1" role="status"></span>
+                <span className="spinner-border spinner-border-sm" role="status"></span>
               ) : (
                 <i className="bi bi-download"></i>
               )}
@@ -216,9 +216,13 @@ export default function Analytics() {
         </div>
 
         {/* Analytics 8-Card Summary & Campaign Send Activity Viewer */}
-        <div className="cg-card mb-4">
-          <div className="d-flex align-items-center justify-content-between mb-3">
-            <h2 className="cg-card-title mb-0">Analytics</h2>
+        <div className="mc-card mb-4">
+          <div className="mc-card-header mb-3">
+            <h2 className="mc-card-title">Analytics</h2>
+            <span className="anx-period-pill">
+              <i className="bi bi-clock"></i>
+              <span>{timeRange}</span>
+            </span>
           </div>
 
           <div className="anx-grid-8">
@@ -226,7 +230,7 @@ export default function Analytics() {
               <div className="anx-kpi-icon">
                 <i className="bi bi-megaphone"></i>
               </div>
-              <div>
+              <div className="anx-kpi-text">
                 <div className="anx-kpi-val">{totalCampaignsCount.toLocaleString()}</div>
                 <div className="anx-kpi-label">Campaigns</div>
               </div>
@@ -236,7 +240,7 @@ export default function Analytics() {
               <div className="anx-kpi-icon">
                 <i className="bi bi-people"></i>
               </div>
-              <div>
+              <div className="anx-kpi-text">
                 <div className="anx-kpi-val">{totalRecipientsCount.toLocaleString()}</div>
                 <div className="anx-kpi-label">Recipients</div>
               </div>
@@ -246,7 +250,7 @@ export default function Analytics() {
               <div className="anx-kpi-icon">
                 <i className="bi bi-send"></i>
               </div>
-              <div>
+              <div className="anx-kpi-text">
                 <div className="anx-kpi-val">{totalSent.toLocaleString()}</div>
                 <div className="anx-kpi-label">Sent</div>
               </div>
@@ -256,7 +260,7 @@ export default function Analytics() {
               <div className="anx-kpi-icon">
                 <i className="bi bi-check-circle"></i>
               </div>
-              <div>
+              <div className="anx-kpi-text">
                 <div className="anx-kpi-val">{totalDelivered.toLocaleString()}</div>
                 <div className="anx-kpi-label">Delivered</div>
               </div>
@@ -266,7 +270,7 @@ export default function Analytics() {
               <div className="anx-kpi-icon">
                 <i className="bi bi-eye"></i>
               </div>
-              <div>
+              <div className="anx-kpi-text">
                 <div className="anx-kpi-val">{totalRead.toLocaleString()}</div>
                 <div className="anx-kpi-label">Read</div>
               </div>
@@ -276,7 +280,7 @@ export default function Analytics() {
               <div className="anx-kpi-icon">
                 <i className="bi bi-x-circle"></i>
               </div>
-              <div>
+              <div className="anx-kpi-text">
                 <div className="anx-kpi-val">{totalFailed.toLocaleString()}</div>
                 <div className="anx-kpi-label">Failed</div>
               </div>
@@ -286,7 +290,7 @@ export default function Analytics() {
               <div className="anx-kpi-icon">
                 <i className="bi bi-graph-up-arrow"></i>
               </div>
-              <div>
+              <div className="anx-kpi-text">
                 <div className="anx-kpi-val">{deliveryRate}%</div>
                 <div className="anx-kpi-label">Delivery Rate</div>
               </div>
@@ -296,7 +300,7 @@ export default function Analytics() {
               <div className="anx-kpi-icon">
                 <i className="bi bi-percent"></i>
               </div>
-              <div>
+              <div className="anx-kpi-text">
                 <div className="anx-kpi-val">{readRate}%</div>
                 <div className="anx-kpi-label">Read Rate</div>
               </div>
@@ -304,11 +308,11 @@ export default function Analytics() {
           </div>
 
           {/* View a campaign's send activity selector */}
-          <div>
-            <label className="form-label small fw-semibold text-dark mb-2">
+          <div className="pt-1">
+            <label className="form-label small fw-semibold text-dark mb-2 d-block">
               View a campaign&apos;s send activity
             </label>
-            <div className="d-flex flex-wrap align-items-center gap-3">
+            <div className="d-flex flex-wrap align-items-center gap-2">
               <select
                 className="form-select anx-campaign-select"
                 value={selectedActivityCampaign}
@@ -325,11 +329,22 @@ export default function Analytics() {
                 })}
               </select>
 
+              {selectedActivityCampaign && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-secondary"
+                  style={{ borderRadius: '9px', padding: '0.48rem 0.85rem' }}
+                  onClick={() => handleSelectActivityCampaign('')}
+                >
+                  <i className="bi bi-x-lg me-1"></i>Clear
+                </button>
+              )}
+
               {activityDetail?.campaign && (
                 <Link
                   to={`/campaigns/${activityDetail.campaign.hash_id || selectedActivityCampaign}`}
                   className="btn btn-sm btn-outline-success fw-semibold d-inline-flex align-items-center gap-1"
-                  style={{ borderRadius: '8px' }}
+                  style={{ borderRadius: '9px', padding: '0.48rem 0.9rem' }}
                 >
                   <span>Open Full Report</span>
                   <i className="bi bi-box-arrow-up-right"></i>
@@ -338,27 +353,36 @@ export default function Analytics() {
             </div>
 
             {loadingActivity && (
-              <div className="text-muted small mt-3">
-                <span className="spinner-border spinner-border-sm text-success me-2"></span>
-                Loading campaign send activity...
+              <div className="text-muted small mt-3 d-flex align-items-center gap-2">
+                <span className="spinner-border spinner-border-sm text-success"></span>
+                <span>Loading campaign send activity...</span>
               </div>
             )}
 
             {!loadingActivity && activityDetail && (
-              <div className="mt-3 pt-3 border-top">
-                <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+              <div className="anx-activity-panel">
+                <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
                   <div className="small fw-bold text-dark">
+                    <i className="bi bi-broadcast text-success me-2"></i>
                     {activityDetail.campaign?.name} — Send Activity ({(activityDetail.recipients || []).length} recipients)
                   </div>
                   <div className="d-flex flex-wrap gap-2 small">
-                    <span className="badge bg-light text-dark border">Sent: {activityDetail.campaign?.sent_count || 0}</span>
-                    <span className="badge bg-success-subtle text-success border border-success-subtle">Delivered: {activityDetail.campaign?.delivered_count || 0}</span>
-                    <span className="badge bg-primary-subtle text-primary border border-primary-subtle">Read: {activityDetail.campaign?.read_count || 0}</span>
-                    <span className="badge bg-danger-subtle text-danger border border-danger-subtle">Failed: {activityDetail.campaign?.failed_count || 0}</span>
+                    <span className="badge bg-white text-dark border px-2 py-1">
+                      Sent: {activityDetail.campaign?.sent_count || 0}
+                    </span>
+                    <span className="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
+                      Delivered: {activityDetail.campaign?.delivered_count || 0}
+                    </span>
+                    <span className="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1">
+                      Read: {activityDetail.campaign?.read_count || 0}
+                    </span>
+                    <span className="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1">
+                      Failed: {activityDetail.campaign?.failed_count || 0}
+                    </span>
                   </div>
                 </div>
 
-                <div className="table-responsive" style={{ maxHeight: '320px', overflowY: 'auto' }}>
+                <div className="table-responsive anx-activity-table-wrap">
                   <table className="table analytics-table align-middle mb-0">
                     <thead>
                       <tr>
@@ -393,7 +417,7 @@ export default function Analytics() {
                               <td className="font-monospace small">{rec.phone}</td>
                               <td>
                                 <span className={`analytics-badge-status ${badgeCls}`}>
-                                  {st.toUpperCase()}
+                                  {st}
                                 </span>
                               </td>
                               <td className="small text-muted">{rec.sent_at ? new Date(rec.sent_at).toLocaleString() : '—'}</td>
@@ -414,18 +438,18 @@ export default function Analytics() {
           </div>
         </div>
 
-        {/* Main Content Card Container (Exact match with Organize Your Contacts) */}
-        <div className="cg-card">
-          <div className="cg-card-header pb-3 border-bottom mb-4">
-            <h2 className="cg-card-title">
+        {/* Main Tabbed Analytics Container */}
+        <div className="mc-card">
+          <div className="mc-card-header pb-3 border-bottom mb-4">
+            <h2 className="mc-card-title">
               {activeTab === 'overview' && 'Performance Overview'}
               {activeTab === 'campaigns' && `Campaign Analytics (${campaignsData?.campaigns?.length || 0})`}
               {activeTab === 'messages' && '24-Hour Message Volume & Peak Hours'}
               {activeTab === 'templates' && `Template Performance (${templatesData?.templates?.length || 0})`}
             </h2>
 
-            {/* Pill Tab Switcher */}
-            <div className="analytics-nav-tabs m-0 border-0 p-0">
+            {/* Unified Pill Tab Switcher */}
+            <div className="analytics-nav-tabs">
               <button
                 type="button"
                 className={`analytics-tab-btn ${activeTab === 'overview' ? 'active' : ''}`}
@@ -465,7 +489,7 @@ export default function Analytics() {
           </div>
 
           {/* Tab Content Display */}
-          <div className="cg-card-body">
+          <div>
             {activeTab === 'overview' && (
               <OverviewTab stats={dashboardStats} loading={loading} />
             )}
@@ -483,7 +507,6 @@ export default function Analytics() {
             )}
           </div>
         </div>
-
       </div>
     </div>
   );

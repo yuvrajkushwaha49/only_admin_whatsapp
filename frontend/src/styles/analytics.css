@@ -1,30 +1,64 @@
 /* ==========================================================================
-   Analytics Module Styling - Matching "Organize Your Contacts" Design System
+   Analytics & Performance Styling - Unified Emerald SaaS Design System
    ========================================================================== */
 
-.analytics-nav-tabs {
-  display: flex;
+.anx-page-container {
+  max-width: 1440px;
+  margin: 0 auto;
+}
+
+.anx-hero-select-wrap {
+  min-width: 165px;
+}
+
+.anx-hero-select-wrap .mc-filter-select {
+  min-width: 165px;
+  background-color: #ffffff;
+  border-radius: 10px;
+  padding-top: 0.56rem;
+  padding-bottom: 0.56rem;
+  font-weight: 600;
+}
+
+.anx-period-pill {
+  display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  border-bottom: 1px solid #E5EAF2;
-  margin-bottom: 1.5rem;
-  padding-bottom: 0.75rem;
+  gap: 0.4rem;
+  padding: 0.32rem 0.75rem;
+  border-radius: 999px;
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+/* Pill Tab Switcher */
+.analytics-nav-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 4px;
   overflow-x: auto;
+  max-width: 100%;
 }
 
 .analytics-tab-btn {
   background: transparent;
   border: 1px solid transparent;
-  padding: 0.55rem 1.25rem;
-  border-radius: 10px;
+  padding: 0.48rem 1rem;
+  border-radius: 9px;
   font-weight: 600;
-  font-size: 0.9rem;
+  font-size: 0.85rem;
   color: #64748b;
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.45rem;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all 0.18s ease;
   white-space: nowrap;
 }
 
@@ -35,37 +69,55 @@
 
 .analytics-tab-btn.active {
   color: #ffffff;
-  background: #0d796c;
-  border-color: #0d796c;
-  box-shadow: 0 2px 8px rgba(13, 121, 108, 0.25);
+  background: #059669;
+  border-color: #059669;
+  box-shadow: 0 2px 8px rgba(5, 150, 105, 0.25);
 }
 
 /* Analytics Sub-Cards & Chart Boxes */
 .analytics-chart-box {
   background: #ffffff;
-  border: 1px solid #E5EAF2;
+  border: 1px solid #e5eaf2;
   border-radius: 14px;
-  padding: 1.35rem 1.5rem;
+  padding: 1.25rem 1.4rem;
   height: 100%;
   display: flex;
   flex-direction: column;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.02);
 }
 
 .analytics-chart-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 1.25rem;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1.15rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid #f1f5f9;
 }
 
 .analytics-chart-title {
-  font-size: 1.05rem;
+  font-size: 1rem;
   font-weight: 700;
-  color: #172033;
+  color: #0f172a;
   margin: 0;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.55rem;
+}
+
+.anx-chart-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: #ecfdf5;
+  color: #059669;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.92rem;
+  flex-shrink: 0;
 }
 
 /* Delivery Progress Row */
@@ -73,13 +125,18 @@
   margin-bottom: 1rem;
 }
 
+.analytics-rate-item:last-child {
+  margin-bottom: 0;
+}
+
 .analytics-rate-label {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 0.85rem;
+  font-size: 0.84rem;
   font-weight: 600;
-  margin-bottom: 0.35rem;
+  margin-bottom: 0.4rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .analytics-rate-bar-bg {
@@ -95,56 +152,67 @@
   transition: width 0.6s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* Table styles */
-.analytics-table th {
+/* Unified Analytics Table */
+.analytics-table thead th {
   background: #f8fafc;
   color: #64748b;
-  font-size: 0.78rem;
+  font-size: 0.74rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  padding: 0.85rem 1.15rem;
-  border-bottom: 1px solid #E5EAF2;
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid #e5eaf2;
+  white-space: nowrap;
 }
 
-.analytics-table td {
-  padding: 0.95rem 1.15rem;
-  font-size: 0.88rem;
+.analytics-table tbody td {
+  padding: 0.88rem 1rem;
+  font-size: 0.86rem;
   color: #1e293b;
   border-bottom: 1px solid #f1f5f9;
+  vertical-align: middle;
+}
+
+.analytics-table tbody tr:hover {
+  background-color: #f8fafc;
 }
 
 .analytics-badge-status {
-  padding: 0.35rem 0.75rem;
-  border-radius: 6px;
-  font-size: 0.76rem;
-  font-weight: 600;
+  padding: 0.28rem 0.65rem;
+  border-radius: 7px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.3rem;
 }
 
 .analytics-badge-status.completed {
-  background: #dcfce7;
-  color: #15803d;
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
 }
 
 .analytics-badge-status.running {
-  background: #e0f2fe;
-  color: #0369a1;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
 }
 
 .analytics-badge-status.failed {
-  background: #fee2e2;
+  background: #fef2f2;
   color: #b91c1c;
+  border: 1px solid #fecaca;
 }
 
-/* 8-Card Analytics Summary Grid matching uploaded design */
+/* 8-Card Analytics Summary Grid */
 .anx-grid-8 {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1rem;
-  margin-bottom: 1.5rem;
+  gap: 0.95rem;
+  margin-bottom: 1.4rem;
 }
 
 @media (max-width: 1199px) {
@@ -162,17 +230,22 @@
 .anx-kpi-card {
   display: flex;
   align-items: center;
-  gap: 0.95rem;
-  padding: 1rem 1.15rem;
+  gap: 0.9rem;
+  padding: 0.95rem 1.1rem;
   border-radius: 12px;
   border: 1px solid #e2e8f0;
-  border-left-width: 4px;
+  border-left-width: 3.5px;
   transition: transform 0.15s ease, box-shadow 0.15s ease;
+  min-width: 0;
 }
 
 .anx-kpi-card:hover {
   transform: translateY(-1px);
   box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
+}
+
+.anx-kpi-text {
+  min-width: 0;
 }
 
 .anx-kpi-icon {
@@ -187,16 +260,20 @@
 }
 
 .anx-kpi-val {
-  font-size: 1.5rem;
+  font-size: 1.45rem;
   font-weight: 800;
   line-height: 1.15;
+  font-variant-numeric: tabular-nums;
 }
 
 .anx-kpi-label {
-  font-size: 0.8rem;
-  font-weight: 500;
+  font-size: 0.78rem;
+  font-weight: 600;
   color: #64748b;
   margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .anx-kpi-purple {
@@ -263,18 +340,74 @@
 .anx-kpi-orange .anx-kpi-icon { background: #ffedd5; color: #ea580c; }
 .anx-kpi-orange .anx-kpi-val { color: #9a3412; }
 
+/* Campaign Send Activity Selector & Panel */
 .anx-campaign-select {
-  border: 1.5px solid #22c55e;
+  border: 1.5px solid #cbd5e1;
   border-radius: 10px;
-  padding: 0.55rem 0.9rem;
-  font-size: 0.9rem;
+  padding: 0.55rem 2.25rem 0.55rem 0.9rem;
+  font-size: 0.88rem;
   font-weight: 500;
-  color: #334155;
-  box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.14);
-  max-width: 340px;
+  color: #1e293b;
+  background-color: #ffffff;
+  width: 100%;
+  max-width: 360px;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.anx-campaign-select:hover {
+  border-color: #10b981;
 }
 
 .anx-campaign-select:focus {
   border-color: #059669;
-  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.18);
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.15);
+  outline: none;
+}
+
+.anx-activity-panel {
+  margin-top: 1.15rem;
+  padding: 1.1rem 1.25rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
+.anx-activity-table-wrap {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  max-height: 340px;
+  overflow-y: auto;
+}
+
+.anx-activity-table-wrap thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+/* Tab 3-column mini KPI row (Campaigns Tab) */
+.anx-stats-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+@media (max-width: 991px) {
+  .anx-stats-3 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.anx-campaign-link {
+  color: #0f172a;
+  font-weight: 700;
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.anx-campaign-link:hover {
+  color: #059669;
+  text-decoration: underline;
 }

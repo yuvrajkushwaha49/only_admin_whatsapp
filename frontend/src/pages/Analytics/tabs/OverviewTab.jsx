@@ -20,7 +20,7 @@ export default function OverviewTab({ stats, loading }) {
   if (loading) {
     return (
       <div className="text-center py-5">
-        <div className="spinner-border text-primary" role="status"></div>
+        <div className="spinner-border text-success" role="status"></div>
         <div className="text-secondary small mt-2">Loading analytics overview from database...</div>
       </div>
     );
@@ -41,8 +41,6 @@ export default function OverviewTab({ stats, loading }) {
     failedPct: 0
   };
 
-  const hasAnyData = summary.sent > 0 || (stats?.kpis?.totalContacts || 0) > 0;
-
   return (
     <div>
       {/* Top Row: Delivery Trend Chart + Funnel Breakdown */}
@@ -51,10 +49,12 @@ export default function OverviewTab({ stats, loading }) {
           <div className="analytics-chart-box">
             <div className="analytics-chart-header">
               <h3 className="analytics-chart-title">
-                <i className="bi bi-graph-up text-primary"></i>
+                <span className="anx-chart-icon">
+                  <i className="bi bi-graph-up"></i>
+                </span>
                 <span>Message Delivery Trend</span>
               </h3>
-              <div className="d-flex align-items-center gap-3 small text-secondary">
+              <div className="d-flex align-items-center gap-3 small text-secondary fw-semibold">
                 <span className="d-flex align-items-center gap-1">
                   <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#0d796c', display: 'inline-block' }}></span>
                   <span>Sent</span>
@@ -68,15 +68,15 @@ export default function OverviewTab({ stats, loading }) {
 
             <div style={{ width: '100%', height: 280 }}>
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={deliveryTrend} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                <LineChart data={deliveryTrend} margin={{ top: 10, right: 12, left: -18, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                  <XAxis dataKey="date" tick={{ fill: '#94a3b8', fontSize: 12 }} axisLine={{ stroke: '#e2e8f0' }} />
-                  <YAxis tick={{ fill: '#94a3b8', fontSize: 12 }} axisLine={false} tickLine={false} />
+                  <XAxis dataKey="date" tick={{ fill: '#64748b', fontSize: 12 }} axisLine={{ stroke: '#e2e8f0' }} tickLine={false} />
+                  <YAxis tick={{ fill: '#94a3b8', fontSize: 12 }} axisLine={false} tickLine={false} allowDecimals={false} />
                   <Tooltip
-                    contentStyle={{ borderRadius: 10, border: '1px solid #e2e8f0', boxShadow: '0 4px 12px rgba(0,0,0,0.05)' }}
+                    contentStyle={{ borderRadius: 10, border: '1px solid #e2e8f0', boxShadow: '0 4px 12px rgba(15,23,42,0.06)' }}
                   />
-                  <Line type="monotone" dataKey="sent" stroke="#0d796c" strokeWidth={3} dot={{ r: 3 }} activeDot={{ r: 5 }} />
-                  <Line type="monotone" dataKey="delivered" stroke="#10b981" strokeWidth={3} dot={{ r: 3 }} activeDot={{ r: 5 }} />
+                  <Line type="monotone" dataKey="sent" name="Sent" stroke="#0d796c" strokeWidth={3} dot={{ r: 3 }} activeDot={{ r: 5 }} />
+                  <Line type="monotone" dataKey="delivered" name="Delivered" stroke="#10b981" strokeWidth={3} dot={{ r: 3 }} activeDot={{ r: 5 }} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -88,7 +88,9 @@ export default function OverviewTab({ stats, loading }) {
           <div className="analytics-chart-box">
             <div className="analytics-chart-header">
               <h3 className="analytics-chart-title">
-                <i className="bi bi-funnel-fill text-primary"></i>
+                <span className="anx-chart-icon">
+                  <i className="bi bi-funnel-fill"></i>
+                </span>
                 <span>Delivery Funnel</span>
               </h3>
             </div>
@@ -100,7 +102,7 @@ export default function OverviewTab({ stats, loading }) {
                   <span>{summary.sent.toLocaleString()} (100%)</span>
                 </div>
                 <div className="analytics-rate-bar-bg">
-                  <div className="analytics-rate-bar-fill" style={{ width: '100%', background: '#0d796c' }}></div>
+                  <div className="analytics-rate-bar-fill" style={{ width: summary.sent > 0 ? '100%' : '0%', background: '#0d796c' }}></div>
                 </div>
               </div>
 
@@ -144,7 +146,9 @@ export default function OverviewTab({ stats, loading }) {
           <div className="analytics-chart-box">
             <div className="analytics-chart-header">
               <h3 className="analytics-chart-title">
-                <i className="bi bi-pie-chart-fill text-primary"></i>
+                <span className="anx-chart-icon">
+                  <i className="bi bi-pie-chart-fill"></i>
+                </span>
                 <span>Status Distribution</span>
               </h3>
             </div>
@@ -181,7 +185,7 @@ export default function OverviewTab({ stats, loading }) {
                   {statusDist.map((item, idx) => (
                     <span key={item.name} className="d-flex align-items-center gap-1">
                       <span style={{ width: 10, height: 10, borderRadius: '50%', background: item.color || STATUS_COLORS[idx % STATUS_COLORS.length] }}></span>
-                      <span>{item.name}: <strong>{item.value}</strong></span>
+                      <span>{item.name}: <strong>{item.value.toLocaleString()}</strong></span>
                     </span>
                   ))}
                 </div>
@@ -194,27 +198,29 @@ export default function OverviewTab({ stats, loading }) {
           <div className="analytics-chart-box">
             <div className="analytics-chart-header">
               <h3 className="analytics-chart-title">
-                <i className="bi bi-people-fill text-primary"></i>
-                <span>Audience & Contact Growth</span>
+                <span className="anx-chart-icon">
+                  <i className="bi bi-people-fill"></i>
+                </span>
+                <span>Audience &amp; Contact Growth</span>
               </h3>
-              <span className="badge bg-light text-dark border">
-                Total Contacts: {stats?.kpis?.totalContacts || 0}
+              <span className="anx-period-pill">
+                Total Contacts: {(stats?.kpis?.totalContacts || 0).toLocaleString()}
               </span>
             </div>
             <div style={{ width: '100%', height: 240 }}>
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={contactGrowth} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                <AreaChart data={contactGrowth} margin={{ top: 10, right: 12, left: -18, bottom: 0 }}>
                   <defs>
                     <linearGradient id="contactGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#059669" stopOpacity={0.4} />
+                      <stop offset="5%" stopColor="#059669" stopOpacity={0.35} />
                       <stop offset="95%" stopColor="#059669" stopOpacity={0.0} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                  <XAxis dataKey="date" tick={{ fill: '#94a3b8', fontSize: 12 }} axisLine={{ stroke: '#e2e8f0' }} />
-                  <YAxis tick={{ fill: '#94a3b8', fontSize: 12 }} axisLine={false} tickLine={false} />
+                  <XAxis dataKey="date" tick={{ fill: '#64748b', fontSize: 12 }} axisLine={{ stroke: '#e2e8f0' }} tickLine={false} />
+                  <YAxis tick={{ fill: '#94a3b8', fontSize: 12 }} axisLine={false} tickLine={false} allowDecimals={false} />
                   <Tooltip contentStyle={{ borderRadius: 10, border: '1px solid #e2e8f0' }} />
-                  <Area type="monotone" dataKey="contacts" stroke="#059669" strokeWidth={3} fillOpacity={1} fill="url(#contactGrad)" />
+                  <Area type="monotone" dataKey="contacts" name="Contacts" stroke="#059669" strokeWidth={3} fillOpacity={1} fill="url(#contactGrad)" />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
