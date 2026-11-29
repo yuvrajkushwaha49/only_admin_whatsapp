@@ -33,7 +33,6 @@ import ContactReports from './pages/ContactReports';
 import Analytics from './pages/Analytics/Analytics';
 import AiAssistant from './pages/AiAssistant';
 import TeamManagement from './pages/TeamManagement';
-import Billing from './pages/Billing';
 import ActivityLogs from './pages/ActivityLogs';
 import Settings from './pages/Settings';
 
@@ -312,14 +311,7 @@ export default function App() {
             </ProtectedRoute>
           }
         />
-        <Route
-          path="/billing"
-          element={
-            <ProtectedRoute allowedRoles={['owner', 'admin']}>
-              <Billing />
-            </ProtectedRoute>
-          }
-        />
+        <Route path="/billing" element={<Navigate to="/dashboard" replace />} />
         <Route
           path="/activity-logs"
           element={
