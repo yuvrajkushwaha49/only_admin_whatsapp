@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import api from '../services/api';
+import { encodeHashId } from '../utils/hashId';
 import '../styles/campaigns.css';
 
 export default function ResendCampaignModal({
@@ -40,7 +41,8 @@ export default function ResendCampaignModal({
         name: mode === 'new' ? (customName.trim() || `${campaign.name} (Resend)`) : campaign.name
       };
 
-      const res = await api.post(`/campaigns/${campaign.id}/resend`, payload);
+      const targetCampaignId = campaign.hash_id || encodeHashId(campaign.id);
+      const res = await api.post(`/campaigns/${targetCampaignId}/resend`, payload);
       if (res.data?.success) {
         if (onSuccess) {
           onSuccess(res.data);

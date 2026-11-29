@@ -4,6 +4,7 @@ import api from '../services/api';
 import AiwavoHeader from '../components/AiwavoHeader';
 import CountryPhoneInput, { COUNTRY_CODES } from '../components/CountryPhoneInput';
 import MetaBillingCard from '../components/MetaBillingCard';
+import { encodeHashId } from '../utils/hashId';
 import '../styles/dashboard.css';
 
 export default function CampaignBuilder() {
@@ -748,15 +749,16 @@ export default function CampaignBuilder() {
       };
 
       const createRes = await api.post('/campaigns', payload);
-      const campaignId = createRes.data?.data?.id;
+      const createdCampaign = createRes.data?.data;
+      const campaignHashId = createdCampaign?.hash_id || encodeHashId(createdCampaign?.id);
 
       if (scheduleMode === 'immediate') {
         // 2. Start campaign queue dispatch immediately
-        await api.post(`/campaigns/${campaignId}/start`);
+        await api.post(`/campaigns/${campaignHashId}/start`);
       }
 
       // 3. Navigate to campaign report page
-      navigate(`/campaigns/${campaignId}`);
+      navigate(`/campaigns/${campaignHashId}`);
     } catch (err) {
       setError(err.response?.data?.error?.message || err.response?.data?.message || 'Failed to process campaign broadcast');
     } finally {

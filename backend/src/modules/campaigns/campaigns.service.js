@@ -339,11 +339,11 @@ export async function createCampaign(businessId, { name, purpose, whatsappAccoun
         title: 'Campaign Scheduled',
         message: `Campaign "${name}" has been scheduled for broadcast on ${parsedScheduledAt.toLocaleString()}.`,
         type: 'info',
-        link: `/campaigns/${newId}`
+        link: `/campaigns/${encodeHashId(newId)}`
       }).catch(() => {});
     }
 
-    return campaign;
+    return { ...campaign, hash_id: encodeHashId(newId) };
   }
 
   const result = await executeQuery(
@@ -418,7 +418,7 @@ export async function createCampaign(businessId, { name, purpose, whatsappAccoun
       title: 'Campaign Scheduled',
       message: `Campaign "${name}" has been scheduled for broadcast on ${parsedScheduledAt.toLocaleString()}.`,
       type: 'info',
-      link: `/campaigns/${campaignId}`
+      link: `/campaigns/${encodeHashId(campaignId)}`
     }).catch(() => {});
   } else {
     createAuditLog({
@@ -432,16 +432,39 @@ export async function createCampaign(businessId, { name, purpose, whatsappAccoun
     }).catch(() => {});
   }
 
-  return { id: campaignId, name, total_recipients: contacts.length, status: initialStatus, scheduled_at: parsedScheduledAt };
+  return {
+    id: campaignId,
+    hash_id: encodeHashId(campaignId),
+    name,
+    total_recipients: contacts.length,
+    status: initialStatus,
+    scheduled_at: parsedScheduledAt
+  };
 }
 
 export async function startCampaign(businessId, campaignId, userId = null, ipAddress = '127.0.0.1') {
-  const cId = decodeHashId(campaignId);
+  const bId = Number(businessId);
+  const cId = decodeHashId(campaignId, true);
   if (!cId) {
     const error = new Error('Campaign not found or invalid identifier');
     error.statusCode = 404;
     throw error;
   }
+
+  let exists = false;
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    exists = store.campaigns.some(c => c.id === cId && c.business_id === bId);
+  } else {
+    const rows = await executeQuery('SELECT id FROM campaigns WHERE id = ? AND business_id = ? LIMIT 1', [cId, bId]);
+    exists = rows.length > 0;
+  }
+  if (!exists) {
+    const error = new Error('Campaign not found');
+    error.statusCode = 404;
+    throw error;
+  }
+
   const preflight = await preflightCheck(businessId, { campaignId: cId });
   await enqueueCampaign(cId, businessId);
   createAuditLog({
@@ -450,10 +473,10 @@ export async function startCampaign(businessId, campaignId, userId = null, ipAdd
     action: 'CAMPAIGN_LAUNCH',
     entityType: 'CAMPAIGNS',
     entityId: cId,
-    details: { message: `Campaign broadcast launched` },
+    details: { message: `Campaign broadcast launched`, preflightReady: preflight.canProceed },
     ipAddress
   }).catch(() => {});
-  return { success: true, message: 'Campaign queued for dispatch' };
+  return { success: true, hash_id: encodeHashId(cId), message: 'Campaign queued for dispatch' };
 }
 
 export async function pauseCampaign(businessId, campaignId) {
