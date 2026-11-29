@@ -22,10 +22,6 @@ import WhatsAppAccountDetail from './pages/WhatsAppAccountDetail';
 import Templates from './pages/Templates';
 import TemplateDetail from './pages/TemplateDetail';
 import InteractiveButtons from './pages/InteractiveButtons';
-import AutomationsDashboard from './pages/automation/AutomationsDashboard';
-import AutomationBuilder from './pages/automation/AutomationBuilder';
-import FlowCanvasBuilder from './pages/automation/flow/FlowCanvasBuilder';
-import ProductLibrary from './pages/products/ProductLibrary';
 import Inbox from './pages/Inbox';
 import CampaignList from './pages/CampaignList';
 import CampaignBuilder from './pages/CampaignBuilder';
@@ -207,42 +203,10 @@ export default function App() {
           path="/whatsapp/interactive-buttons"
           element={<Navigate to="/interactive-buttons" replace />}
         />
-        <Route
-          path="/automations"
-          element={
-            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
-              <AutomationsDashboard />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/automations/:id/builder"
-          element={
-            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
-              <AutomationBuilder />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/automations/:id/canvas"
-          element={
-            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
-              <FlowCanvasBuilder />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/automations/:id"
-          element={<Navigate to="/automations/:id/builder" replace />}
-        />
-        <Route
-          path="/products"
-          element={
-            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
-              <ProductLibrary />
-            </ProtectedRoute>
-          }
-        />
+        <Route path="/automations/*" element={<Navigate to="/dashboard" replace />} />
+        <Route path="/automations" element={<Navigate to="/dashboard" replace />} />
+        <Route path="/products/*" element={<Navigate to="/dashboard" replace />} />
+        <Route path="/products" element={<Navigate to="/dashboard" replace />} />
         <Route
           path="/campaigns"
           element={

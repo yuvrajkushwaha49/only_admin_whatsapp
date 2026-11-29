@@ -87,19 +87,6 @@ export default function Sidebar({ isOpen, onClose, onToggle }) {
       ]
     },
     {
-      heading: 'AUTOMATION',
-      items: [
-        { to: '/automations', label: 'Automations', icon: 'bi-robot', roles: ['owner', 'admin', 'marketer'] }
-      ]
-    },
-    {
-      heading: 'CATALOGUE & PRODUCTS',
-      items: [
-        { to: '/products', label: 'Product Library', icon: 'bi-box-seam', roles: ['owner', 'admin', 'marketer'] },
-        { to: '/products?tab=categories', label: 'Categories', icon: 'bi-grid-3x3-gap', roles: ['owner', 'admin', 'marketer'] }
-      ]
-    },
-    {
       heading: 'CONTACTS',
       items: [
         { to: '/contacts', label: 'All Contacts', icon: 'bi-person-lines-fill', roles: ['owner', 'admin', 'marketer', 'agent'] },
