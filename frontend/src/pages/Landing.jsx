@@ -742,7 +742,16 @@ export default function Landing() {
 
           <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 pt-3 small text-muted">
             <div>
-              &copy; {new Date().getFullYear()} DRT LIFESCIENCE. All rights reserved.
+              &copy; {new Date().getFullYear()}{' '}
+              <a
+                href="https://www.techskymedia.co.in/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-decoration-none fw-semibold text-reset"
+              >
+                Techsky Media
+              </a>
+              . All rights reserved. Cloud API Compliant.
             </div>
             <div className="d-flex align-items-center gap-3">
               <Link to="/privacy" className="text-muted">Privacy Policy</Link>

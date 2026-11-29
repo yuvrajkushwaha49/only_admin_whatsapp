@@ -35,7 +35,16 @@ export default function AuthLayout() {
             </div>
 
             <div className="text-center mt-4 text-muted small">
-              &copy; {new Date().getFullYear()} DRT LIFESCIENCE. All rights reserved. Cloud API Compliant.
+              &copy; {new Date().getFullYear()}{' '}
+              <a
+                href="https://www.techskymedia.co.in/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-decoration-none fw-semibold text-reset"
+              >
+                Techsky Media
+              </a>
+              . All rights reserved. Cloud API Compliant.
             </div>
           </div>
         </div>
