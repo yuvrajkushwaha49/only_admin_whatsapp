@@ -18,6 +18,15 @@ const LANGUAGES = [
   { code: 'id', label: 'Indonesian' }
 ];
 
+const META_SYNC_COOLDOWN_MS = 5 * 60 * 1000;
+
+function formatSyncCooldown(totalSeconds) {
+  const safeSeconds = Math.max(0, Number(totalSeconds) || 0);
+  const mins = Math.floor(safeSeconds / 60);
+  const secs = safeSeconds % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
 function formatErrorString(err, fallback = 'An unexpected error occurred') {
   if (!err) return fallback;
   if (typeof err === 'string') return err;
@@ -42,6 +51,18 @@ export default function Templates() {
   const [stats, setStats] = useState({ total: 0, approved: 0, pending: 0, rejected: 0, paused_or_disabled: 0 });
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
+  const syncStorageKey = `drt_meta_sync_until_${user?.business_id || user?.id || 'default'}`;
+  const [syncCooldownUntil, setSyncCooldownUntil] = useState(() => {
+    try {
+      const saved = Number(localStorage.getItem(syncStorageKey) || 0);
+      return saved > Date.now() ? saved : 0;
+    } catch (_) {
+      return 0;
+    }
+  });
+  const [syncCooldownSeconds, setSyncCooldownSeconds] = useState(() =>
+    syncCooldownUntil > Date.now() ? Math.ceil((syncCooldownUntil - Date.now()) / 1000) : 0
+  );
   const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'table'
 
   // Filters
@@ -274,13 +295,68 @@ export default function Templates() {
     }
   };
 
+  useEffect(() => {
+    try {
+      const saved = Number(localStorage.getItem(syncStorageKey) || 0);
+      if (saved > Date.now()) {
+        setSyncCooldownUntil(saved);
+        setSyncCooldownSeconds(Math.ceil((saved - Date.now()) / 1000));
+      } else {
+        localStorage.removeItem(syncStorageKey);
+        setSyncCooldownUntil(0);
+        setSyncCooldownSeconds(0);
+      }
+    } catch (_) {}
+  }, [syncStorageKey]);
+
+  useEffect(() => {
+    if (!syncCooldownUntil || syncCooldownUntil <= Date.now()) {
+      setSyncCooldownSeconds(0);
+      try {
+        localStorage.removeItem(syncStorageKey);
+      } catch (_) {}
+      return undefined;
+    }
+
+    const updateRemaining = () => {
+      const remaining = Math.max(0, Math.ceil((syncCooldownUntil - Date.now()) / 1000));
+      setSyncCooldownSeconds(remaining);
+      if (remaining === 0) {
+        setSyncCooldownUntil(0);
+        try {
+          localStorage.removeItem(syncStorageKey);
+        } catch (_) {}
+      }
+    };
+
+    updateRemaining();
+    const interval = setInterval(updateRemaining, 1000);
+    return () => clearInterval(interval);
+  }, [syncCooldownUntil, syncStorageKey]);
+
+  const startSyncCooldown = (untilTimestamp) => {
+    const safeUntil = Number(untilTimestamp) || (Date.now() + META_SYNC_COOLDOWN_MS);
+    setSyncCooldownUntil(safeUntil);
+    setSyncCooldownSeconds(Math.max(0, Math.ceil((safeUntil - Date.now()) / 1000)));
+    try {
+      localStorage.setItem(syncStorageKey, String(safeUntil));
+    } catch (_) {}
+  };
+
   const handleSyncFromMeta = async () => {
+    if (syncing || syncCooldownSeconds > 0) return;
+
     try {
       setSyncing(true);
       setFeedbackMsg(null);
       const res = await api.post('/whatsapp/templates/sync', {
         accountId: selectedAccountId !== 'ALL' ? selectedAccountId : undefined
       });
+      const nextUntil = res.data?.nextSyncAt
+        ? new Date(res.data.nextSyncAt).getTime()
+        : Date.now() + META_SYNC_COOLDOWN_MS;
+      startSyncCooldown(nextUntil);
+
       if (res.data?.success) {
         setFeedbackMsg({
           type: 'success',
@@ -290,6 +366,15 @@ export default function Templates() {
       }
     } catch (err) {
       console.error('Sync failed', err);
+      const retryAfterSeconds = Number(err.response?.data?.retryAfterSeconds || 0);
+      const nextSyncAtMs = err.response?.data?.nextSyncAt
+        ? new Date(err.response.data.nextSyncAt).getTime()
+        : 0;
+      if (retryAfterSeconds > 0) {
+        startSyncCooldown(nextSyncAtMs || Date.now() + retryAfterSeconds * 1000);
+      } else {
+        startSyncCooldown(Date.now() + META_SYNC_COOLDOWN_MS);
+      }
       setFeedbackMsg({
         type: 'danger',
         text: formatErrorString(err, 'Failed to sync templates from Meta.')
@@ -845,6 +930,16 @@ export default function Templates() {
     );
   };
 
+  const isSyncDisabled = syncing || syncCooldownSeconds > 0;
+  const syncButtonLabel = syncing
+    ? 'Syncing...'
+    : syncCooldownSeconds > 0
+      ? `Wait ${formatSyncCooldown(syncCooldownSeconds)}`
+      : 'Sync from Meta';
+  const syncButtonTitle = syncCooldownSeconds > 0
+    ? `Please wait ${formatSyncCooldown(syncCooldownSeconds)} before syncing templates from Meta again`
+    : 'Sync latest template approval statuses directly from Meta Cloud API';
+
   return (
     <div>
       <AiwavoHeader
@@ -872,12 +967,12 @@ export default function Templates() {
               <button
                 type="button"
                 onClick={handleSyncFromMeta}
-                disabled={syncing}
+                disabled={isSyncDisabled}
                 className="mt-btn-sync"
-                title="Sync latest template approval statuses directly from Meta Cloud API"
+                title={syncButtonTitle}
               >
                 <i className={`bi bi-arrow-repeat ${syncing ? 'spin-icon' : ''}`}></i>
-                <span>Sync from Meta</span>
+                <span>{syncButtonLabel}</span>
               </button>
               <button
                 type="button"
@@ -1092,8 +1187,14 @@ export default function Templates() {
               )}
               {!isAgent && (
                 <>
-                  <button onClick={handleSyncFromMeta} className="btn btn-outline-success btn-sm">
-                    <i className="bi bi-arrow-repeat me-1"></i> Sync from Meta
+                  <button
+                    type="button"
+                    onClick={handleSyncFromMeta}
+                    disabled={isSyncDisabled}
+                    className="btn btn-outline-success btn-sm"
+                    title={syncButtonTitle}
+                  >
+                    <i className={`bi bi-arrow-repeat me-1 ${syncing ? 'spin-icon' : ''}`}></i> {syncButtonLabel}
                   </button>
                   <button onClick={handleOpenCreateModal} className="btn btn-success btn-sm">
                     <i className="bi bi-plus-circle me-1"></i> Create New Template

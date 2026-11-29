@@ -3,6 +3,9 @@ import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import * as whatsappService from './whatsapp.service.js';
 
+const TEMPLATE_SYNC_COOLDOWN_MS = 5 * 60 * 1000;
+const lastTemplateSyncByBusiness = new Map();
+
 export async function getConnectConfig(req, res, next) {
   try {
     const config = await whatsappService.getConnectConfig(req.businessId);
@@ -245,13 +248,44 @@ export async function uploadTemplateMediaChunk(req, res, next) {
 
 export async function syncTemplates(req, res, next) {
   try {
-    const accountId = req.params.accountId || req.query.accountId;
-    const result = await whatsappService.syncTemplates(req.businessId, accountId);
+    const cooldownKey = String(req.businessId || 'default');
+    const now = Date.now();
+    const lastSyncAt = lastTemplateSyncByBusiness.get(cooldownKey) || 0;
+    const remainingMs = lastSyncAt + TEMPLATE_SYNC_COOLDOWN_MS - now;
+
+    if (remainingMs > 0) {
+      const retryAfterSeconds = Math.ceil(remainingMs / 1000);
+      const mins = Math.floor(retryAfterSeconds / 60);
+      const secs = retryAfterSeconds % 60;
+      const waitLabel = mins > 0 ? `${mins}m ${String(secs).padStart(2, '0')}s` : `${secs}s`;
+      return res.status(429).json({
+        success: false,
+        message: `Please wait ${waitLabel} before syncing templates from Meta again.`,
+        retryAfterSeconds,
+        nextSyncAt: new Date(lastSyncAt + TEMPLATE_SYNC_COOLDOWN_MS).toISOString()
+      });
+    }
+
+    const accountId = req.params.accountId || req.query.accountId || req.body?.accountId;
+    lastTemplateSyncByBusiness.set(cooldownKey, now);
+
+    let result;
+    try {
+      result = await whatsappService.syncTemplates(req.businessId, accountId);
+    } catch (syncError) {
+      if (syncError?.message?.includes('No active WhatsApp accounts')) {
+        lastTemplateSyncByBusiness.delete(cooldownKey);
+      }
+      throw syncError;
+    }
+
     res.json({
       success: true,
       message: `Successfully synchronized ${result.syncedCount || 0} templates from Meta`,
       data: result.templates,
-      stats: result.stats
+      stats: result.stats,
+      retryAfterSeconds: Math.ceil(TEMPLATE_SYNC_COOLDOWN_MS / 1000),
+      nextSyncAt: new Date(now + TEMPLATE_SYNC_COOLDOWN_MS).toISOString()
     });
   } catch (error) {
     next(error);
