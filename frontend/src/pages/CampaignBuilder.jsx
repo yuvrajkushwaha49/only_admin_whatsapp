@@ -39,7 +39,8 @@ export default function CampaignBuilder() {
 
   // Form State
   const [campaignName, setCampaignName] = useState('');
-  const [purpose, setPurpose] = useState('Festive & Promotional Broadcast');
+  const [purpose, setPurpose] = useState('');
+  const [customPurpose, setCustomPurpose] = useState('');
   const [selectedAccountIds, setSelectedAccountIds] = useState([]);
   const [selectedTagIds, setSelectedTagIds] = useState([]);
   const [templateId, setTemplateId] = useState('');
@@ -750,9 +751,13 @@ export default function CampaignBuilder() {
       }
 
       // 1. Create campaign record with multi-sender account IDs, audience selection, and schedule
+      const finalPurpose = purpose === 'Other'
+        ? (customPurpose.trim() || 'Other')
+        : (purpose || null);
+
       const payload = {
         name: campaignName,
-        purpose,
+        purpose: finalPurpose,
         whatsappAccountId: selectedAccountIds[0],
         whatsappAccountIds: selectedAccountIds,
         templateId,
@@ -1018,14 +1023,28 @@ export default function CampaignBuilder() {
                 <select
                   className="cc-select"
                   value={purpose}
-                  onChange={(e) => setPurpose(e.target.value)}
+                  onChange={(e) => {
+                    setPurpose(e.target.value);
+                    if (e.target.value !== 'Other') setCustomPurpose('');
+                  }}
                 >
+                  <option value="">Please Select (Optional)</option>
                   <option value="Festive & Promotional Broadcast">Festive & Promotional Broadcast</option>
                   <option value="Product Launch & Announcement">Product Launch & Announcement</option>
                   <option value="Order Updates & Notifications">Order Updates & Notifications</option>
                   <option value="Customer Support & Follow-up">Customer Support & Follow-up</option>
                   <option value="VIP Club & Early Access">VIP Club & Early Access</option>
+                  <option value="Other">Other</option>
                 </select>
+                {purpose === 'Other' && (
+                  <input
+                    type="text"
+                    className="cc-input mt-2"
+                    placeholder="Enter custom campaign purpose..."
+                    value={customPurpose}
+                    onChange={(e) => setCustomPurpose(e.target.value)}
+                  />
+                )}
               </div>
             </div>
 
