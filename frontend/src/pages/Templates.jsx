@@ -1116,21 +1116,6 @@ export default function Templates() {
                       </span>
                     </div>
 
-                    {/* Meta Template ID & Copy */}
-                    <div className="mt-id-row">
-                      <span>
-                        ID: {tpl.meta_template_id ? `${tpl.meta_template_id.substring(0, 14)}...` : `tpl_${tpl.id}`}
-                      </span>
-                      <button
-                        type="button"
-                        className="mt-copy-btn"
-                        title="Copy Meta Template ID"
-                        onClick={() => copyToClipboard(tpl.meta_template_id || String(tpl.id), tpl.id)}
-                      >
-                        <i className={`bi ${copiedId === tpl.id ? 'bi-check2 text-success' : 'bi-copy'}`}></i>
-                      </button>
-                    </div>
-
                     {/* WhatsApp Chat Viewport */}
                     <div className="mt-chat-viewport">
                       <div className="mt-bubble">
@@ -1206,13 +1191,6 @@ export default function Templates() {
                             <i className="bi bi-arrow-clockwise me-2 text-primary"></i>Check Live Meta Status
                           </button>
                         </li>
-                        {tpl.meta_template_id && (
-                          <li>
-                            <button className="dropdown-item small" onClick={() => copyToClipboard(tpl.meta_template_id, tpl.id)}>
-                              <i className="bi bi-clipboard me-2 text-secondary"></i>Copy Meta ID
-                            </button>
-                          </li>
-                        )}
                         <li>
                           <button className="dropdown-item small" onClick={() => copyToClipboard(tpl.name, `name-${tpl.id}`)}>
                             <i className="bi bi-fonts me-2 text-secondary"></i>Copy Template Name
@@ -1244,9 +1222,7 @@ export default function Templates() {
                   <th>Template Name</th>
                   <th>Category</th>
                   <th>Language</th>
-                  <th>Target Account</th>
                   <th>Meta Status</th>
-                  <th>Meta Template ID</th>
                   <th className="text-end">Actions</th>
                 </tr>
               </thead>
@@ -1258,8 +1234,6 @@ export default function Templates() {
 
                   const catClass = tpl.category === 'MARKETING' ? 'badge-category-marketing' :
                     tpl.category === 'UTILITY' ? 'badge-category-utility' : 'badge-category-auth';
-
-                  const acc = accounts.find(a => a.id === tpl.whatsapp_account_id);
 
                   return (
                     <tr key={tpl.id}>
@@ -1277,27 +1251,10 @@ export default function Templates() {
                         <span className="badge bg-light text-secondary border small">{tpl.language}</span>
                       </td>
                       <td>
-                        {acc ? (
-                          <span className="small text-muted d-flex align-items-center gap-1">
-                            <i className="bi bi-whatsapp text-success"></i>
-                            {acc.account_name}
-                          </span>
-                        ) : (
-                          <span className="text-muted small">—</span>
-                        )}
-                      </td>
-                      <td>
                         <span className={`badge-status ${statusClass}`}>
                           <span className="status-dot"></span>
                           <span>{tpl.status}</span>
                         </span>
-                      </td>
-                      <td>
-                        {tpl.meta_template_id ? (
-                          <code className="text-muted small">{tpl.meta_template_id}</code>
-                        ) : (
-                          <span className="text-muted small">—</span>
-                        )}
                       </td>
                       <td className="text-end">
                         <div className="d-flex align-items-center justify-content-end gap-1">
@@ -1373,36 +1330,6 @@ export default function Templates() {
                     {/* Left Column: Form Controls (Scrollable) */}
                     <div className="col-12 col-lg-7 tpl-modal-form-scroll">
                       <form onSubmit={handleCreateSubmit}>
-                        {/* Target WhatsApp Account */}
-                        <div className="mb-3">
-                          <label className="form-label small fw-bold">
-                            Target WhatsApp Business Account <span className="text-danger">*</span>
-                          </label>
-                          <select
-                            className="form-select"
-                            value={formAccountId}
-                            onChange={(e) => setFormAccountId(e.target.value)}
-                            required
-                          >
-                            {accounts.length === 0 ? (
-                              <option value="">No WhatsApp accounts connected</option>
-                            ) : (
-                              accounts.map(acc => {
-                                const name = acc.display_name || acc.verified_name || acc.account_name || 'WhatsApp Account';
-                                const phone = acc.phone_number || acc.display_phone_number;
-                                return (
-                                  <option key={acc.id} value={acc.id}>
-                                    {phone ? `${name} (${phone})` : name}
-                                  </option>
-                                );
-                              })
-                            )}
-                          </select>
-                          <div className="form-text small text-muted">
-                            This template will be registered under this client's official Meta Business Portfolio.
-                          </div>
-                        </div>
-
                         {/* Name & Language */}
                         <div className="row g-3 mb-3">
                           <div className="col-md-7">
@@ -1852,23 +1779,6 @@ export default function Templates() {
                       </h6>
 
                       <div className="card bg-light border p-3 rounded-3 mb-3">
-                        <div className="mb-2">
-                          <span className="text-muted small d-block">Meta Template ID:</span>
-                          <div className="d-flex align-items-center gap-2">
-                            <code className="text-dark fw-bold">{detailTemplate.meta_template_id || 'Not assigned'}</code>
-                            {detailTemplate.meta_template_id && (
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-link p-0 text-muted"
-                                title="Copy ID"
-                                onClick={() => copyToClipboard(detailTemplate.meta_template_id, 'modal')}
-                              >
-                                <i className={`bi ${copiedId === 'modal' ? 'bi-check2 text-success' : 'bi-clipboard'}`}></i>
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
                         <div className="row g-2 mb-2">
                           <div className="col-6">
                             <span className="text-muted small d-block">Category:</span>
