@@ -29,6 +29,10 @@ export default function LeadManager() {
 
   const [leads, setLeads] = useState([]);
   const [total, setTotal] = useState(0);
+  const [leadStats, setLeadStats] = useState({ total: 0, newOrCallback: 0, qualifiedOrConverted: 0, assigned: 0 });
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(20);
+  const [pagination, setPagination] = useState({ total: 0, page: 1, limit: 20, totalPages: 1 });
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState(null);
 
@@ -64,7 +68,7 @@ export default function LeadManager() {
     }
   };
 
-  const loadLeads = async () => {
+  const loadLeads = async (targetPage = page) => {
     try {
       setLoading(true);
       const res = await leadsService.list({
@@ -76,11 +80,24 @@ export default function LeadManager() {
         state: stateFilter,
         district: districtFilter,
         dateFrom: dateFrom || undefined,
-        dateTo: dateTo || undefined
+        dateTo: dateTo || undefined,
+        page: targetPage,
+        limit
       });
       if (res.data?.success && res.data.data) {
-        setLeads(res.data.data.leads || []);
-        setTotal(res.data.data.total ?? (res.data.data.leads || []).length);
+        const list = res.data.data.leads || [];
+        const p = res.data.data.pagination || {};
+        setLeads(list);
+        setTotal(res.data.data.total ?? list.length);
+        setPagination({
+          total: p.total ?? res.data.data.total ?? list.length,
+          page: p.page ?? targetPage,
+          limit: p.limit ?? limit,
+          totalPages: p.totalPages ?? 1
+        });
+        if (res.data.data.stats) {
+          setLeadStats(res.data.data.stats);
+        }
         if (res.data.data.filtersMeta) {
           setFiltersMeta(res.data.data.filtersMeta);
         }
@@ -100,11 +117,15 @@ export default function LeadManager() {
   }, []);
 
   useEffect(() => {
+    setPage(1);
+  }, [search, statusFilter, sourceFilter, campaignFilter, assignedFilter, stateFilter, districtFilter, dateFrom, dateTo, limit]);
+
+  useEffect(() => {
     const timer = setTimeout(() => {
-      loadLeads();
+      loadLeads(page);
     }, 220);
     return () => clearTimeout(timer);
-  }, [search, statusFilter, sourceFilter, campaignFilter, assignedFilter, stateFilter, districtFilter, dateFrom, dateTo]);
+  }, [search, statusFilter, sourceFilter, campaignFilter, assignedFilter, stateFilter, districtFilter, dateFrom, dateTo, page, limit]);
 
   const handleCreateLead = async (payload) => {
     try {
@@ -167,9 +188,10 @@ export default function LeadManager() {
     setDistrictFilter('all');
   };
 
-  const newOrCallbackCount = leads.filter((l) => ['new_lead', 'callback_requested'].includes(l.status)).length;
-  const qualifiedOrConvertedCount = leads.filter((l) => ['qualified', 'converted'].includes(l.status)).length;
-  const assignedCount = leads.filter((l) => Boolean(l.assigned_to)).length;
+  const newOrCallbackCount = leadStats.newOrCallback ?? leads.filter((l) => ['new_lead', 'callback_requested', 'followup'].includes(l.status)).length;
+  const qualifiedOrConvertedCount = leadStats.qualifiedOrConverted ?? leads.filter((l) => ['qualified', 'converted'].includes(l.status)).length;
+  const assignedCount = leadStats.assigned ?? leads.filter((l) => Boolean(l.assigned_to)).length;
+  const totalLeadsStat = leadStats.total ?? total;
 
   const districtOptions = stateFilter !== 'all'
     ? (INDIA_STATES_DISTRICTS[stateFilter] || filtersMeta.districts || [])
@@ -229,7 +251,7 @@ export default function LeadManager() {
             </div>
             <div>
               <div className="mc-stat-label">Total Leads</div>
-              <div className="mc-stat-value">{total}</div>
+              <div className="mc-stat-value">{totalLeadsStat}</div>
             </div>
           </div>
 
@@ -268,7 +290,7 @@ export default function LeadManager() {
         <div className="mc-card">
           <div className="mc-card-header">
             <div className="d-flex align-items-center gap-2">
-              <h2 className="mc-card-title">All Leads ({leads.length})</h2>
+              <h2 className="mc-card-title">All Leads ({total})</h2>
               {hasActiveFilters && (
                 <button
                   type="button"
@@ -559,6 +581,76 @@ export default function LeadManager() {
               </tbody>
             </table>
           </div>
+
+          {/* Pagination Controls */}
+          {total > 0 && (
+            <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 pt-3 mt-3 border-top">
+              <div className="d-flex align-items-center gap-2 small text-muted">
+                <span>
+                  Showing {((pagination.page - 1) * pagination.limit) + 1}–{Math.min(pagination.page * pagination.limit, total)} of {total} leads
+                </span>
+                <select
+                  className="form-select form-select-sm"
+                  style={{ width: 'auto', borderRadius: '8px' }}
+                  value={limit}
+                  onChange={(e) => setLimit(Number(e.target.value))}
+                >
+                  <option value={10}>10 / page</option>
+                  <option value={20}>20 / page</option>
+                  <option value={50}>50 / page</option>
+                  <option value={100}>100 / page</option>
+                </select>
+              </div>
+
+              <div className="d-flex align-items-center gap-1">
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-secondary"
+                  style={{ borderRadius: '8px' }}
+                  disabled={pagination.page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                >
+                  <i className="bi bi-chevron-left"></i> Prev
+                </button>
+                {Array.from({ length: pagination.totalPages }, (_, i) => i + 1)
+                  .filter((pNum) =>
+                    pNum === 1 ||
+                    pNum === pagination.totalPages ||
+                    Math.abs(pNum - pagination.page) <= 1
+                  )
+                  .map((pNum, idx, arr) => (
+                    <React.Fragment key={pNum}>
+                      {idx > 0 && arr[idx - 1] !== pNum - 1 && (
+                        <span className="px-1 text-muted small">...</span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setPage(pNum)}
+                        className={`btn btn-sm ${
+                          pNum === pagination.page ? 'btn-success text-white' : 'btn-outline-secondary'
+                        }`}
+                        style={{
+                          minWidth: '34px',
+                          borderRadius: '8px',
+                          ...(pNum === pagination.page ? { backgroundColor: '#059669', borderColor: '#059669' } : {})
+                        }}
+                      >
+                        {pNum}
+                      </button>
+                    </React.Fragment>
+                  ))}
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-secondary"
+                  style={{ borderRadius: '8px' }}
+                  disabled={pagination.page >= pagination.totalPages}
+                  onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
+                >
+                  Next <i className="bi bi-chevron-right"></i>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

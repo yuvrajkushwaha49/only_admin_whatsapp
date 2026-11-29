@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import inboxApi from '../services/inbox.service';
+import leadsService from '../services/leads.service';
 import api from '../services/api';
 import { initSocket, getSocket } from '../services/socket';
 import { useAuth } from '../hooks/useAuth';
 import TemplateMediaSelector from '../components/TemplateMediaSelector';
+import { LEAD_STATUS_OPTIONS } from '../data/indiaStatesDistricts';
 import '../styles/inbox.css';
 
 export default function Inbox() {
@@ -52,6 +54,8 @@ export default function Inbox() {
   const [newNote, setNewNote] = useState('');
   const [teamMembers, setTeamMembers] = useState([]);
   const [newTagInput, setNewTagInput] = useState('');
+  const [conversationLead, setConversationLead] = useState(null);
+  const [updatingLead, setUpdatingLead] = useState(false);
 
   // Template Modal
   const [showTemplateModal, setShowTemplateModal] = useState(false);
@@ -194,10 +198,29 @@ export default function Inbox() {
   }, [filter, debouncedSearch, selectedAccountId]);
 
   // Join conversation socket room on selection
+  const loadConversationLead = async (conv) => {
+    if (!conv) {
+      setConversationLead(null);
+      return;
+    }
+    try {
+      const res = await leadsService.lookup({
+        contactId: conv.contact_id || conv.contact?.id || undefined,
+        phone: conv.customer_phone || undefined
+      });
+      if (res.data?.success) {
+        setConversationLead(res.data.data || null);
+      }
+    } catch (_) {
+      setConversationLead(null);
+    }
+  };
+
   useEffect(() => {
     if (selectedConversation?.id) {
       loadMessages(selectedConversation.id);
       loadNotes(selectedConversation.id);
+      loadConversationLead(selectedConversation);
 
       const socket = getSocket();
       if (socket) {
@@ -212,6 +235,7 @@ export default function Inbox() {
     } else {
       setMessages([]);
       setNotes([]);
+      setConversationLead(null);
     }
   }, [selectedConversation?.id]);
 
@@ -925,6 +949,39 @@ export default function Inbox() {
       alert(err.response?.data?.message || 'Failed to delete conversation');
     } finally {
       setDeletingConversation(false);
+    }
+  };
+
+  const handleLeadStatusChange = async (nextStatus) => {
+    if (!selectedConversation || !nextStatus || updatingLead) return;
+    try {
+      setUpdatingLead(true);
+      const res = await leadsService.upsertFromInbox({
+        contactId: selectedConversation.contact_id || selectedConversation.contact?.id || null,
+        phone: selectedConversation.customer_phone,
+        name: selectedConversation.contact?.name || selectedConversation.customer_phone,
+        email: selectedConversation.contact?.email || null,
+        source: 'WhatsApp',
+        status: nextStatus,
+        assignedTo: selectedConversation.assigned_user_id || null
+      });
+      if (res.data?.success && res.data.data) {
+        const isNew = !conversationLead;
+        setConversationLead(res.data.data);
+        setAlertMsg({
+          type: 'success',
+          text: isNew
+            ? `Added "${res.data.data.name}" to Lead Manager!`
+            : `Updated lead status in Lead Manager.`
+        });
+      }
+    } catch (err) {
+      setAlertMsg({
+        type: 'danger',
+        text: err.response?.data?.error?.message || err.message || 'Failed to sync lead status.'
+      });
+    } finally {
+      setUpdatingLead(false);
     }
   };
 
@@ -1726,6 +1783,39 @@ export default function Inbox() {
                   </button>
                 )}
               </div>
+            </div>
+
+            {/* Lead Manager Status & Deep Link */}
+            <div className="crm-section">
+              <div className="crm-section-title">
+                <span>Lead</span>
+                {conversationLead ? (
+                  <Link
+                    to={`/leads/${conversationLead.hash_id || conversationLead.id}`}
+                    className="text-decoration-none fw-semibold d-inline-flex align-items-center gap-1"
+                    style={{ color: '#059669', fontSize: '0.78rem', textTransform: 'none', letterSpacing: 0 }}
+                  >
+                    <span>Open lead</span>
+                    <i className="bi bi-box-arrow-up-right"></i>
+                  </Link>
+                ) : (
+                  <span className="small text-muted" style={{ fontSize: '0.72rem', textTransform: 'none', letterSpacing: 0 }}>
+                    Add to Lead Manager
+                  </span>
+                )}
+              </div>
+              <select
+                className="form-select form-select-sm"
+                style={{ borderColor: '#22c55e', boxShadow: '0 0 0 2px rgba(34, 197, 94, 0.14)' }}
+                value={conversationLead?.status || ''}
+                disabled={updatingLead}
+                onChange={(e) => handleLeadStatusChange(e.target.value)}
+              >
+                <option value="">{conversationLead ? 'Select lead status...' : 'Select status to add lead...'}</option>
+                {LEAD_STATUS_OPTIONS.map((st) => (
+                  <option key={st.value} value={st.value}>{st.label}</option>
+                ))}
+              </select>
             </div>
 
             {/* Agent Assignment */}

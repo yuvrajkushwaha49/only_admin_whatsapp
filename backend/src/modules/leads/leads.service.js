@@ -2,15 +2,20 @@ import { executeQuery, isUsingFallback, getMemoryStore, saveMemoryStore } from '
 import { encodeHashId, decodeHashId } from '../../utils/hashId.js';
 import { normalizePhone } from '../../utils/phone.js';
 
-export const LEAD_STATUS_LABELS = {
+export const LEAD_STATUS_OPTIONS_LABELS = {
   new_lead: 'New Lead',
+  followup: 'Followup',
+  converted: 'Converted',
+  not_interested: 'Not Interested',
+  dead_lead: 'Dead Lead',
   callback_requested: 'Callback Requested',
   grey_lead: 'Grey Lead',
   contacted: 'Contacted',
   qualified: 'Qualified',
-  converted: 'Converted',
   lost: 'Lost'
 };
+
+export const LEAD_STATUS_LABELS = LEAD_STATUS_OPTIONS_LABELS;
 
 let tablesEnsured = false;
 let ensurePromise = null;
@@ -202,6 +207,9 @@ export async function listLeads(businessId, filters = {}) {
     dateTo = ''
   } = filters;
 
+  const limit = Math.min(100, Math.max(1, parseInt(filters.limit, 10) || 20));
+  const requestedPage = Math.max(1, parseInt(filters.page, 10) || 1);
+
   if (isUsingFallback()) {
     const store = getMemoryStore();
     if (!store.leads) store.leads = [];
@@ -214,12 +222,21 @@ export async function listLeads(businessId, filters = {}) {
       .filter((l) => Number(l.business_id) === numBusinessId)
       .map((l) => formatLeadRecord(l, usersMap));
 
+    const stats = computeLeadStats(allBusinessLeads);
     const filtered = applyInMemoryFilters(allBusinessLeads, filters)
       .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 
+    const total = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const page = Math.min(requestedPage, totalPages);
+    const offset = (page - 1) * limit;
+    const paged = filtered.slice(offset, offset + limit);
+
     return {
-      leads: filtered,
-      total: filtered.length,
+      leads: paged,
+      total,
+      stats,
+      pagination: { total, page, limit, totalPages },
       filtersMeta: extractFiltersMeta(allBusinessLeads)
     };
   }
@@ -271,13 +288,33 @@ export async function listLeads(businessId, filters = {}) {
     params.push(dateTo);
   }
 
+  const countRows = await executeQuery(
+    `SELECT COUNT(*) AS cnt FROM leads l WHERE ${where.join(' AND ')}`,
+    params
+  );
+  const total = Number(countRows?.[0]?.cnt || 0);
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+  const page = Math.min(requestedPage, totalPages);
+  const offset = (page - 1) * limit;
+
   const rows = await executeQuery(
     `SELECT l.*, COALESCE(u.name, u.email) AS assigned_to_name
      FROM leads l
      LEFT JOIN users u ON l.assigned_to = u.id
      WHERE ${where.join(' AND ')}
-     ORDER BY l.created_at DESC, l.id DESC`,
+     ORDER BY l.created_at DESC, l.id DESC
+     LIMIT ${limit} OFFSET ${offset}`,
     params
+  );
+
+  const statsRows = await executeQuery(
+    `SELECT
+       COUNT(*) AS total,
+       SUM(CASE WHEN status IN ('new_lead', 'callback_requested', 'followup') THEN 1 ELSE 0 END) AS newOrCallback,
+       SUM(CASE WHEN status IN ('qualified', 'converted') THEN 1 ELSE 0 END) AS qualifiedOrConverted,
+       SUM(CASE WHEN assigned_to IS NOT NULL THEN 1 ELSE 0 END) AS assigned
+     FROM leads WHERE business_id = ?`,
+    [numBusinessId]
   );
 
   const metaRows = await executeQuery(
@@ -285,10 +322,27 @@ export async function listLeads(businessId, filters = {}) {
     [numBusinessId]
   );
 
+  const rawStats = statsRows?.[0] || {};
   return {
     leads: rows.map((r) => formatLeadRecord(r)),
-    total: rows.length,
+    total,
+    stats: {
+      total: Number(rawStats.total || 0),
+      newOrCallback: Number(rawStats.newOrCallback || 0),
+      qualifiedOrConverted: Number(rawStats.qualifiedOrConverted || 0),
+      assigned: Number(rawStats.assigned || 0)
+    },
+    pagination: { total, page, limit, totalPages },
     filtersMeta: extractFiltersMeta(metaRows)
+  };
+}
+
+function computeLeadStats(list) {
+  return {
+    total: list.length,
+    newOrCallback: list.filter((l) => ['new_lead', 'callback_requested', 'followup'].includes(l.status)).length,
+    qualifiedOrConverted: list.filter((l) => ['qualified', 'converted'].includes(l.status)).length,
+    assigned: list.filter((l) => Boolean(l.assigned_to)).length
   };
 }
 
@@ -720,4 +774,96 @@ export async function deleteLead(businessId, rawId) {
   await executeQuery('DELETE FROM lead_activities WHERE lead_id = ? AND business_id = ?', [existing.id, numBusinessId]);
   await executeQuery('DELETE FROM leads WHERE id = ? AND business_id = ?', [existing.id, numBusinessId]);
   return { deleted: true, id: existing.id };
+}
+
+/**
+ * Find an existing lead for an Inbox conversation by contactId or normalized phone number.
+ */
+export async function findLeadByContactOrPhone(businessId, { contactId = null, phone = null } = {}) {
+  const numBusinessId = Number(businessId);
+  const numContactId = contactId ? Number(contactId) : null;
+  const phoneResult = phone ? normalizePhone(phone, '91') : null;
+  const normalizedPhone = phoneResult?.isValid ? phoneResult.phone : (phone ? String(phone).trim() : null);
+
+  if (!numContactId && !normalizedPhone) return null;
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    const usersMap = {};
+    (store.users || []).forEach((u) => {
+      usersMap[Number(u.id)] = u.name || u.email;
+    });
+    const found = (store.leads || []).find((l) => {
+      if (Number(l.business_id) !== numBusinessId) return false;
+      if (numContactId && Number(l.contact_id) === numContactId) return true;
+      if (normalizedPhone && (l.phone === normalizedPhone || l.phone === phone)) return true;
+      return false;
+    });
+    return found ? formatLeadRecord(found, usersMap) : null;
+  }
+
+  await ensureLeadsTables();
+
+  const conditions = [];
+  const params = [numBusinessId];
+  if (numContactId) {
+    conditions.push('l.contact_id = ?');
+    params.push(numContactId);
+  }
+  if (normalizedPhone) {
+    conditions.push('l.phone = ?');
+    params.push(normalizedPhone);
+  }
+  if (phone && phone !== normalizedPhone) {
+    conditions.push('l.phone = ?');
+    params.push(String(phone).trim());
+  }
+
+  const rows = await executeQuery(
+    `SELECT l.*, COALESCE(u.name, u.email) AS assigned_to_name
+     FROM leads l
+     LEFT JOIN users u ON l.assigned_to = u.id
+     WHERE l.business_id = ? AND (${conditions.join(' OR ')})
+     ORDER BY l.id DESC
+     LIMIT 1`,
+    params
+  );
+
+  return rows?.[0] ? formatLeadRecord(rows[0]) : null;
+}
+
+/**
+ * Create a Lead from WhatsApp Inbox Contact Details or update its status if already present.
+ */
+export async function upsertLeadFromInbox(businessId, payload = {}, user = null) {
+  const numBusinessId = Number(businessId);
+  const existing = await findLeadByContactOrPhone(numBusinessId, {
+    contactId: payload.contactId || payload.contact_id,
+    phone: payload.phone
+  });
+
+  if (existing) {
+    return updateLead(
+      numBusinessId,
+      existing.id,
+      {
+        status: payload.status || existing.status,
+        ...(payload.assigned_to !== undefined ? { assigned_to: payload.assigned_to } : {})
+      },
+      user
+    );
+  }
+
+  return createLead(
+    numBusinessId,
+    {
+      name: payload.name || payload.phone || 'WhatsApp Contact',
+      phone: payload.phone,
+      email: payload.email || null,
+      source: payload.source || 'WhatsApp',
+      status: payload.status || 'new_lead',
+      assigned_to: payload.assigned_to || payload.assignedTo || null
+    },
+    user
+  );
 }

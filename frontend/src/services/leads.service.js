@@ -44,6 +44,8 @@ export async function fetchTeamAgents() {
 export default {
   list: (params) => api.get('/leads', { params }),
   get: (id) => api.get(`/leads/${id}`),
+  lookup: (params) => api.get('/leads/lookup', { params }),
+  upsertFromInbox: (data) => api.post('/leads/upsert-from-inbox', data),
   create: (data) => api.post('/leads', data),
   update: (id, data) => api.patch(`/leads/${id}`, data),
   addFollowUp: (id, data) => api.post(`/leads/${id}/follow-ups`, data),

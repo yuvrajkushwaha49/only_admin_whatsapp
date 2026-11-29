@@ -4,11 +4,14 @@
 
 export const LEAD_STATUS_OPTIONS = [
   { value: 'new_lead', label: 'New Lead', color: '#2563eb', bg: '#dbeafe' },
+  { value: 'followup', label: 'Followup', color: '#b45309', bg: '#fef3c7' },
+  { value: 'converted', label: 'Converted', color: '#ffffff', bg: '#16a34a' },
+  { value: 'not_interested', label: 'Not Interested', color: '#475569', bg: '#e2e8f0' },
+  { value: 'dead_lead', label: 'Dead Lead', color: '#ffffff', bg: '#dc2626' },
   { value: 'callback_requested', label: 'Callback Requested', color: '#ffffff', bg: '#f97316' },
   { value: 'grey_lead', label: 'Grey Lead', color: '#ffffff', bg: '#94a3b8' },
   { value: 'contacted', label: 'Contacted', color: '#0891b2', bg: '#cffafe' },
   { value: 'qualified', label: 'Qualified', color: '#7c3aed', bg: '#ede9fe' },
-  { value: 'converted', label: 'Converted', color: '#ffffff', bg: '#16a34a' },
   { value: 'lost', label: 'Lost', color: '#ffffff', bg: '#dc2626' }
 ];
 

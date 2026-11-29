@@ -53,3 +53,24 @@ export async function remove(req, res, next) {
     next(error);
   }
 }
+
+export async function lookup(req, res, next) {
+  try {
+    const lead = await leadsService.findLeadByContactOrPhone(req.businessId, {
+      contactId: req.query.contactId,
+      phone: req.query.phone
+    });
+    res.json({ success: true, data: lead });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function upsertFromInbox(req, res, next) {
+  try {
+    const lead = await leadsService.upsertLeadFromInbox(req.businessId, req.body, req.user);
+    res.json({ success: true, data: lead });
+  } catch (error) {
+    next(error);
+  }
+}
