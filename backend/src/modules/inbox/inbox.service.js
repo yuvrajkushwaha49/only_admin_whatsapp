@@ -2,6 +2,7 @@ import { executeQuery, isUsingFallback, getMemoryStore, saveMemoryStore } from '
 import { MetaCloudApiClient } from '../whatsapp/metaClient.js';
 import { getAccountWithCredentials } from '../whatsapp/whatsapp.service.js';
 import { resolveSendMediaObject, getDefaultFallbackMediaUrl } from '../whatsapp/templateMediaHelper.js';
+import { normalizePhone } from '../../utils/phone.js';
 import logger from '../../utils/logger.js';
 import { emitToTenant, emitToConversation } from '../../socket.js';
 
@@ -1478,7 +1479,9 @@ export async function getInboxStats(businessId, user, accountId = null) {
 export async function initiateConversation(businessId, payload = {}) {
   const numBusinessId = Number(businessId);
   const { contactId, phone, name, accountId } = payload;
-  let cleanPhone = String(phone || '').trim();
+  const rawPhone = String(phone || '').trim();
+  const normalizedPhone = rawPhone ? normalizePhone(rawPhone, '91') : null;
+  let cleanPhone = normalizedPhone?.isValid ? normalizedPhone.phone : rawPhone;
   if (cleanPhone && !cleanPhone.startsWith('+')) cleanPhone = `+${cleanPhone}`;
 
   let targetContactId = contactId ? Number(contactId) : null;

@@ -55,6 +55,8 @@ const memoryStore = {
   whatsapp_conversation_assignments: [],
   whatsapp_conversation_notes: [],
   whatsapp_conversation_events: [],
+  leads: [],
+  lead_activities: [],
   password_resets: []
 };
 

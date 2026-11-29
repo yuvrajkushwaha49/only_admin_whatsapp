@@ -25,6 +25,7 @@ import notificationsRouter from './modules/notifications/notifications.routes.js
 import interactiveButtonsRouter from './modules/interactive_buttons/interactiveButtons.routes.js';
 import automationsRouter from './modules/automations/automations.routes.js';
 import productsRouter from './modules/products/products.routes.js';
+import leadsRouter from './modules/leads/leads.routes.js';
 
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { isUsingFallback } from './database/db.js';
@@ -156,6 +157,7 @@ app.use('/api/interactive-buttons', interactiveButtonsRouter);
 app.use('/api/whatsapp/interactive-buttons', interactiveButtonsRouter);
 app.use('/api/automations', automationsRouter);
 app.use('/api/products', productsRouter);
+app.use('/api/leads', leadsRouter);
 
 // 404 & Centralized Error Handler
 app.use(notFoundHandler);

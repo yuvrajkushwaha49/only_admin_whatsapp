@@ -23,6 +23,8 @@ import Templates from './pages/Templates';
 import TemplateDetail from './pages/TemplateDetail';
 import InteractiveButtons from './pages/InteractiveButtons';
 import Inbox from './pages/Inbox';
+import LeadManager from './pages/LeadManager';
+import LeadDetail from './pages/LeadDetail';
 import CampaignList from './pages/CampaignList';
 import CampaignBuilder from './pages/CampaignBuilder';
 import CampaignDetail from './pages/CampaignDetail';
@@ -100,6 +102,8 @@ export default function App() {
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/inbox" element={<Inbox />} />
+        <Route path="/leads" element={<LeadManager />} />
+        <Route path="/leads/:id" element={<LeadDetail />} />
         <Route path="/contacts" element={<Contacts />} />
         <Route
           path="/contacts/groups"

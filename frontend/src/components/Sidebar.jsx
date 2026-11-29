@@ -87,6 +87,17 @@ export default function Sidebar({ isOpen, onClose, onToggle }) {
       ]
     },
     {
+      heading: 'LEADS',
+      items: [
+        {
+          to: '/leads',
+          label: 'Lead Manager',
+          icon: 'bi-person-vcard',
+          roles: ['owner', 'admin', 'marketer', 'agent']
+        }
+      ]
+    },
+    {
       heading: 'CONTACTS',
       items: [
         { to: '/contacts', label: 'All Contacts', icon: 'bi-person-lines-fill', roles: ['owner', 'admin', 'marketer', 'agent'] },
@@ -134,6 +145,9 @@ export default function Sidebar({ isOpen, onClose, onToggle }) {
   const isItemActive = (targetTo) => {
     if (targetTo === '/dashboard') {
       return location.pathname === '/' || (location.pathname === '/dashboard' && !location.search);
+    }
+    if (targetTo === '/leads') {
+      return location.pathname === '/leads' || location.pathname.startsWith('/leads/');
     }
     if (targetTo === '/team?role=lead') {
       return location.pathname === '/team' && location.search.includes('role=lead');
