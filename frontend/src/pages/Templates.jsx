@@ -4,6 +4,7 @@ import api from '../services/api';
 import interactiveButtonsService from '../services/interactiveButtons.service';
 import AiwavoHeader from '../components/AiwavoHeader';
 import CountryPhoneInput from '../components/CountryPhoneInput';
+import TemplateMediaSelector from '../components/TemplateMediaSelector';
 import { useAuth } from '../hooks/useAuth';
 import { encodeHashId } from '../utils/hashId';
 import '../styles/templates.css';
@@ -91,6 +92,7 @@ export default function Templates() {
   const [quickTestResult, setQuickTestResult] = useState(null);
   const [quickTestSenderAccountId, setQuickTestSenderAccountId] = useState('');
   const [quickTestMediaUrl, setQuickTestMediaUrl] = useState('');
+  const [quickTestMediaUploading, setQuickTestMediaUploading] = useState(false);
 
   // Create Form State
   const [formName, setFormName] = useState('');
@@ -451,14 +453,15 @@ export default function Templates() {
     const headerComp = comps.find(c => (c.type || '').toUpperCase() === 'HEADER');
     const hFormat = (headerComp?.format || '').toUpperCase();
     if (['IMAGE', 'VIDEO', 'DOCUMENT'].includes(hFormat)) {
-      let defaultMedia = '';
-      if (headerComp?.example?.header_handle?.[0]) {
-        defaultMedia = headerComp.example.header_handle[0];
-      }
-      if (hFormat === 'VIDEO') {
-        if (!defaultMedia || defaultMedia.includes('10000000_1429385345595388') || defaultMedia.includes('ForBiggerBlazes') || !defaultMedia.startsWith('http') || template.name === '4_yuvi_vid_test') {
-          defaultMedia = 'https://aiveexa.com/api/uploads/templates/arlak_pharma_15mb.mp4';
+      let defaultMedia = tpl.header_media_url || '';
+      if (!defaultMedia && headerComp?.example?.header_handle?.[0]) {
+        const handle = headerComp.example.header_handle[0];
+        if (typeof handle === 'string' && (handle.startsWith('http') || handle.startsWith('/'))) {
+          defaultMedia = handle;
         }
+      }
+      if (defaultMedia && (defaultMedia.includes('10000000_1429385345595388') || defaultMedia.includes('ForBiggerBlazes'))) {
+        defaultMedia = '';
       }
       setQuickTestMediaUrl(defaultMedia);
     } else {
@@ -2065,26 +2068,13 @@ export default function Templates() {
 
                       return (
                         <div className="mb-3">
-                          <label className="form-label small fw-bold d-flex justify-content-between align-items-center">
-                            <span>Header {format} URL</span>
-                            {format === 'VIDEO' && (
-                              <span className="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle small">
-                                Max 16 MB required by Meta
-                              </span>
-                            )}
-                          </label>
-                          <input
-                            type="url"
-                            className="form-control form-control-sm font-monospace"
-                            placeholder={format === 'VIDEO' ? 'https://.../video.mp4 (Must be under 16MB)' : 'https://.../media.jpg'}
+                          <TemplateMediaSelector
+                            format={format}
                             value={quickTestMediaUrl}
-                            onChange={(e) => setQuickTestMediaUrl(e.target.value)}
+                            onChange={setQuickTestMediaUrl}
+                            onUploadingChange={setQuickTestMediaUploading}
+                            compact
                           />
-                          <div className="form-text small text-muted">
-                            {format === 'VIDEO'
-                              ? 'Meta strictly enforces a 16MB file limit for WhatsApp video delivery. Video must be under 16MB.'
-                              : `Direct public URL to the ${format.toLowerCase()} to include in the message header.`}
-                          </div>
                         </div>
                       );
                     })()}
@@ -2094,7 +2084,7 @@ export default function Templates() {
                     <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setQuickTestTemplate(null)}>
                       Cancel
                     </button>
-                    <button type="submit" className="btn btn-success btn-sm d-flex align-items-center gap-2 shadow-xs" disabled={quickTestSending || quickTestTemplate.status !== 'APPROVED'}>
+                    <button type="submit" className="btn btn-success btn-sm d-flex align-items-center gap-2 shadow-xs" disabled={quickTestSending || quickTestMediaUploading || quickTestTemplate.status !== 'APPROVED'}>
                       <i className={`bi ${quickTestSending ? 'bi-arrow-repeat spin-icon' : 'bi-send-fill'}`}></i>
                       <span>{quickTestSending ? 'Dispatching...' : 'Send Live Test'}</span>
                     </button>

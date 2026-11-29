@@ -3,6 +3,7 @@ import { useNavigate, Link, useOutletContext } from 'react-router-dom';
 import api from '../services/api';
 import AiwavoHeader from '../components/AiwavoHeader';
 import CountryPhoneInput, { COUNTRY_CODES } from '../components/CountryPhoneInput';
+import TemplateMediaSelector from '../components/TemplateMediaSelector';
 import { encodeHashId } from '../utils/hashId';
 import '../styles/dashboard.css';
 
@@ -42,6 +43,8 @@ export default function CampaignBuilder() {
   const [selectedAccountIds, setSelectedAccountIds] = useState([]);
   const [selectedTagIds, setSelectedTagIds] = useState([]);
   const [templateId, setTemplateId] = useState('');
+  const [headerMediaUrl, setHeaderMediaUrl] = useState('');
+  const [headerMediaUploading, setHeaderMediaUploading] = useState(false);
   const [variableMappings, setVariableMappings] = useState({
     var_1: 'contact.name',
     var_2: '30',
@@ -177,6 +180,8 @@ export default function CampaignBuilder() {
   };
 
   const applyTemplateMappings = (chosen) => {
+    setHeaderMediaUrl('');
+    clearFieldError('headerMedia');
     if (!chosen) {
       setVariableMappings({});
       return;
@@ -657,6 +662,19 @@ export default function CampaignBuilder() {
       }
       clearFieldError('template');
 
+      if (headerMediaUploading) {
+        showToast('warning', 'Please wait for header media upload to finish before proceeding.');
+        return;
+      }
+      if (selectedTemplateHeaderFormat && !headerMediaUrl.trim()) {
+        setFieldError('headerMedia', `Please upload or select a ${selectedTemplateHeaderFormat.toLowerCase()} from the server for this template header.`);
+        showToast('warning', `Please upload or select a ${selectedTemplateHeaderFormat.toLowerCase()} for the template header.`);
+        const el = document.getElementById('templateHeaderMediaSection');
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
+      clearFieldError('headerMedia');
+
       setLoading(true);
       setError('');
       const payload = {
@@ -739,6 +757,7 @@ export default function CampaignBuilder() {
         whatsappAccountIds: selectedAccountIds,
         templateId,
         variableMappings,
+        headerMediaUrl: headerMediaUrl.trim() || undefined,
         scheduledAt,
         ...((audienceMode === 'specific' || audienceMode === 'csv')
           ? { contactIds: selectedContactIds }
@@ -780,6 +799,18 @@ export default function CampaignBuilder() {
   const selectedTemplateObj = useMemo(() => {
     return templates.find(t => t.id === Number(templateId)) || accountTemplates[0] || null;
   }, [templates, accountTemplates, templateId]);
+
+  const selectedTemplateHeaderFormat = useMemo(() => {
+    if (!selectedTemplateObj) return null;
+    const comps = Array.isArray(selectedTemplateObj.components)
+      ? selectedTemplateObj.components
+      : (typeof selectedTemplateObj.components === 'string'
+        ? JSON.parse(selectedTemplateObj.components || '[]')
+        : []);
+    const headerComp = comps.find(c => (c.type || '').toUpperCase() === 'HEADER');
+    const fmt = (headerComp?.format || '').toUpperCase();
+    return ['IMAGE', 'VIDEO', 'DOCUMENT'].includes(fmt) ? fmt : null;
+  }, [selectedTemplateObj]);
 
   const selectedAccounts = accounts.filter(a => selectedAccountIds.includes(a.id));
 
@@ -2308,6 +2339,34 @@ export default function CampaignBuilder() {
                     </div>
                   )}
 
+                  {selectedTemplateHeaderFormat && (
+                    <div id="templateHeaderMediaSection" className="mt-3 mb-3">
+                      {fieldErrors.headerMedia && (
+                        <div
+                          className="alert alert-danger py-2 px-3 small mb-2 d-flex align-items-center gap-2 rounded-2 shadow-xs"
+                          style={{
+                            borderLeft: '4px solid #ef4444',
+                            backgroundColor: '#fef2f2',
+                            color: '#991b1b',
+                            fontSize: '0.82rem'
+                          }}
+                        >
+                          <i className="bi bi-exclamation-octagon-fill text-danger flex-shrink-0"></i>
+                          <span className="fw-semibold">{fieldErrors.headerMedia}</span>
+                        </div>
+                      )}
+                      <TemplateMediaSelector
+                        format={selectedTemplateHeaderFormat}
+                        value={headerMediaUrl}
+                        onChange={(url) => {
+                          setHeaderMediaUrl(url);
+                          if (url) clearFieldError('headerMedia');
+                        }}
+                        onUploadingChange={setHeaderMediaUploading}
+                      />
+                    </div>
+                  )}
+
                   {(() => {
                     const tplComps = Array.isArray(selectedTemplateObj?.components)
                       ? selectedTemplateObj.components
@@ -2399,8 +2458,52 @@ export default function CampaignBuilder() {
                           previewBody = previewBody.split(ph).join(displayVal);
                         });
 
+                        const resolvedPreviewMedia = headerMediaUrl
+                          ? (headerMediaUrl.startsWith('/uploads/') ? `/api${headerMediaUrl}` : headerMediaUrl)
+                          : '';
+
                         return (
                           <>
+                            {selectedTemplateHeaderFormat === 'IMAGE' && (
+                              resolvedPreviewMedia ? (
+                                <img
+                                  src={resolvedPreviewMedia}
+                                  alt="Template Header"
+                                  className="img-fluid rounded-2 mb-2"
+                                  style={{ maxHeight: '160px', width: '100%', objectFit: 'cover' }}
+                                />
+                              ) : (
+                                <div className="bg-light border rounded-2 p-3 text-center text-muted small mb-2">
+                                  <i className="bi bi-image fs-4 d-block mb-1"></i>
+                                  Image Header (Select or upload image)
+                                </div>
+                              )
+                            )}
+                            {selectedTemplateHeaderFormat === 'VIDEO' && (
+                              resolvedPreviewMedia ? (
+                                <video
+                                  src={resolvedPreviewMedia}
+                                  controls
+                                  className="rounded-2 mb-2"
+                                  style={{ maxHeight: '160px', width: '100%', background: '#000' }}
+                                />
+                              ) : (
+                                <div className="bg-light border rounded-2 p-3 text-center text-muted small mb-2">
+                                  <i className="bi bi-play-circle fs-4 d-block mb-1"></i>
+                                  Video Header (Select or upload video)
+                                </div>
+                              )
+                            )}
+                            {selectedTemplateHeaderFormat === 'DOCUMENT' && (
+                              <div className="bg-light border rounded-2 p-2 d-flex align-items-center gap-2 small mb-2">
+                                <i className="bi bi-file-earmark-pdf-fill text-danger fs-4"></i>
+                                <span className="text-truncate">
+                                  {resolvedPreviewMedia
+                                    ? decodeURIComponent(resolvedPreviewMedia.split('/').pop().split('?')[0])
+                                    : 'Document Header (PDF)'}
+                                </span>
+                              </div>
+                            )}
                             {headerComp?.text && <div className="wa-header">{headerComp.text}</div>}
                             <div className="wa-body" style={{ whiteSpace: 'pre-wrap' }}>
                               {previewBody}
@@ -2422,7 +2525,7 @@ export default function CampaignBuilder() {
                 <button
                   type="button"
                   onClick={handleRunPreflight}
-                  disabled={loading || !templateId || accountTemplates.length === 0}
+                  disabled={loading || headerMediaUploading || !templateId || accountTemplates.length === 0}
                   className="btn btn-cf-primary d-flex align-items-center gap-2"
                 >
                   {loading ? 'Running Checks...' : (

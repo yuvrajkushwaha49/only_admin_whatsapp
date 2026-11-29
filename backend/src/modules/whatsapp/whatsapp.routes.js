@@ -44,6 +44,7 @@ router.post('/webhook/ping', whatsappController.testWebhookPing);
 
 // WhatsApp Templates Management
 router.get('/templates', whatsappController.listTemplates);
+router.get('/templates/media', whatsappController.listTemplateMedia);
 router.post('/templates', requireRole(['owner', 'admin', 'marketer']), whatsappController.createTemplate);
 router.post('/templates/upload-media', requireRole(['owner', 'admin', 'marketer']), templateMediaUpload.single('file'), whatsappController.uploadTemplateMedia);
 router.post('/templates/upload-chunk', requireRole(['owner', 'admin', 'marketer']), chunkUpload.single('file'), whatsappController.uploadTemplateMediaChunk);

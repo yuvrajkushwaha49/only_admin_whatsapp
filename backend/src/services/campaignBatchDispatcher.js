@@ -1,6 +1,7 @@
 import logger from '../utils/logger.js';
 import { executeQuery, isUsingFallback, getMemoryStore, saveMemoryStore } from '../database/db.js';
 import { MetaCloudApiClient } from '../modules/whatsapp/metaClient.js';
+import { resolveSendMediaObject, getDefaultFallbackMediaUrl } from '../modules/whatsapp/templateMediaHelper.js';
 import { decryptToken } from '../utils/crypto.js';
 import { emitToTenant } from '../socket.js';
 import { createNotification } from '../modules/notifications/notifications.service.js';
@@ -106,6 +107,7 @@ export async function processCampaignBatch(campaign) {
   let totalSentInRun = 0;
   let totalFailedInRun = 0;
   let batchIndex = 0;
+  const campaignMediaCache = new Map();
 
   // 2. Main Chunk Streaming Loop
   while (true) {
@@ -254,26 +256,22 @@ export async function processCampaignBatch(campaign) {
       const headerComp = templateComps.find(c => (c.type || '').toUpperCase() === 'HEADER');
       if (headerComp && ['IMAGE', 'VIDEO', 'DOCUMENT'].includes((headerComp.format || '').toUpperCase())) {
         const hFormat = headerComp.format.toLowerCase();
-        let mediaUrl = headerComp.example?.header_handle?.[0] || template?.header_media_url || null;
-
-        if (templateName === '4_yuvi_vid_test' || (mediaUrl && (mediaUrl.includes('10000000_1429385345595388') || mediaUrl.includes('ForBiggerBlazes')))) {
-          mediaUrl = 'https://aiveexa.com/api/uploads/templates/arlak_pharma_15mb.mp4';
-        }
-        if (mediaUrl && mediaUrl.includes('aiveexa.com/uploads/')) {
-          mediaUrl = mediaUrl.replace('aiveexa.com/uploads/', 'aiveexa.com/api/uploads/');
-        }
-        if (!mediaUrl || !/^https?:\/\//i.test(mediaUrl) || mediaUrl.includes('ForBiggerBlazes')) {
-          if (hFormat === 'video') mediaUrl = 'https://aiveexa.com/api/uploads/templates/arlak_pharma_15mb.mp4';
-          else if (hFormat === 'image') mediaUrl = 'https://images.unsplash.com/photo-1579208575657-c595a05383b7?w=800';
-          else if (hFormat === 'document') mediaUrl = 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf';
-        }
-        if (mediaUrl) {
+        const mediaRef = rawMappings.header_media_url || template?.header_media_url || headerComp.example?.header_handle?.[0] || null;
+        const mediaParam = await resolveSendMediaObject({
+          client,
+          format: hFormat,
+          mediaRef,
+          cache: campaignMediaCache,
+          cacheKey: `${phoneIdToUse}:${hFormat}:${mediaRef || ''}`,
+          fallbackUrl: getDefaultFallbackMediaUrl(hFormat)
+        });
+        if (mediaParam) {
           components.unshift({
             type: 'header',
             parameters: [
               {
                 type: hFormat,
-                [hFormat]: { link: mediaUrl }
+                [hFormat]: mediaParam
               }
             ]
           });

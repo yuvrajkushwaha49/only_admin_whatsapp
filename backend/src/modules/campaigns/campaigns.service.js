@@ -253,7 +253,7 @@ export async function preflightCheck(businessId, { campaignId, whatsappAccountId
   };
 }
 
-export async function createCampaign(businessId, { name, purpose, whatsappAccountId, whatsappAccountIds = [], templateId, tagIds = [], contactIds = [], groupIds = [], variableMappings = {}, scheduledAt = null }, userId = null, ipAddress = '127.0.0.1') {
+export async function createCampaign(businessId, { name, purpose, whatsappAccountId, whatsappAccountIds = [], templateId, tagIds = [], contactIds = [], groupIds = [], variableMappings = {}, headerMediaUrl = null, scheduledAt = null }, userId = null, ipAddress = '127.0.0.1') {
   const audience = await previewAudience(businessId, { tagIds, contactIds, groupIds });
 
   // Support single or multiple sending accounts
@@ -262,9 +262,11 @@ export async function createCampaign(businessId, { name, purpose, whatsappAccoun
     : [Number(whatsappAccountId)];
   const primaryAccountId = accountIdsList[0];
 
+  const resolvedHeaderMediaUrl = (headerMediaUrl || variableMappings?.header_media_url || '').trim();
   const enrichedMappings = {
     ...variableMappings,
-    sender_account_ids: accountIdsList
+    sender_account_ids: accountIdsList,
+    ...(resolvedHeaderMediaUrl ? { header_media_url: resolvedHeaderMediaUrl } : {})
   };
 
   const isScheduled = Boolean(scheduledAt && new Date(scheduledAt).getTime() > Date.now());

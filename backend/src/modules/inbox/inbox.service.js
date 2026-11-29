@@ -1,6 +1,7 @@
 import { executeQuery, isUsingFallback, getMemoryStore, saveMemoryStore } from '../../database/db.js';
 import { MetaCloudApiClient } from '../whatsapp/metaClient.js';
 import { getAccountWithCredentials } from '../whatsapp/whatsapp.service.js';
+import { resolveSendMediaObject, getDefaultFallbackMediaUrl } from '../whatsapp/templateMediaHelper.js';
 import logger from '../../utils/logger.js';
 import { emitToTenant, emitToConversation } from '../../socket.js';
 
@@ -786,6 +787,32 @@ export async function sendTemplateMessage(businessId, user, conversationId, temp
     err.statusCode = 400;
     throw err;
   }
+
+  // Attach media header parameter if template has IMAGE, VIDEO, or DOCUMENT header
+  const headerComp = comps.find(c => (c.type || '').toUpperCase() === 'HEADER');
+  const hasHeaderComponent = metaComponents.some(c => (c.type || '').toLowerCase() === 'header');
+  if (!hasHeaderComponent && headerComp && ['IMAGE', 'VIDEO', 'DOCUMENT'].includes((headerComp.format || '').toUpperCase())) {
+    const hFormat = headerComp.format.toLowerCase();
+    const mediaRef = templatePayload?.headerMediaUrl || tplObj?.header_media_url || headerComp.example?.header_handle?.[0] || null;
+    const mediaParam = await resolveSendMediaObject({
+      client,
+      format: hFormat,
+      mediaRef,
+      fallbackUrl: getDefaultFallbackMediaUrl(hFormat)
+    });
+    if (mediaParam) {
+      metaComponents.unshift({
+        type: 'header',
+        parameters: [
+          {
+            type: hFormat,
+            [hFormat]: mediaParam
+          }
+        ]
+      });
+    }
+  }
+
   let metaResult;
   try {
     metaResult = await client.sendTemplateMessage({
@@ -930,10 +957,16 @@ export async function sendMediaMessage(businessId, user, conversationId, mediaPa
   }
   let metaResult;
   try {
+    const mediaParam = await resolveSendMediaObject({
+      client,
+      format: mediaType,
+      mediaRef: mediaUrl
+    });
     metaResult = await client.sendMediaMessage({
       recipientPhone: conversation.customer_phone,
       mediaType,
-      mediaUrl,
+      mediaId: mediaParam?.id,
+      mediaUrl: mediaParam?.link || mediaUrl,
       caption,
       filename
     });

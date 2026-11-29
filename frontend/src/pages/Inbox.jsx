@@ -4,6 +4,7 @@ import inboxApi from '../services/inbox.service';
 import api from '../services/api';
 import { initSocket, getSocket } from '../services/socket';
 import { useAuth } from '../hooks/useAuth';
+import TemplateMediaSelector from '../components/TemplateMediaSelector';
 import '../styles/inbox.css';
 
 export default function Inbox() {
@@ -57,6 +58,8 @@ export default function Inbox() {
   const [templates, setTemplates] = useState([]);
   const [selectedTemplate, setSelectedTemplate] = useState(null);
   const [templateVariables, setTemplateVariables] = useState({});
+  const [templateMediaUrl, setTemplateMediaUrl] = useState('');
+  const [templateMediaUploading, setTemplateMediaUploading] = useState(false);
   const [sendingTemplate, setSendingTemplate] = useState(false);
   const [templateSearchTerm, setTemplateSearchTerm] = useState('');
   const [loadingTemplates, setLoadingTemplates] = useState(false);
@@ -65,6 +68,7 @@ export default function Inbox() {
   const [showMediaModal, setShowMediaModal] = useState(false);
   const [mediaType, setMediaType] = useState('image');
   const [mediaUrl, setMediaUrl] = useState('');
+  const [mediaUploading, setMediaUploading] = useState(false);
   const [mediaCaption, setMediaCaption] = useState('');
   const [sendingMedia, setSendingMedia] = useState(false);
 
@@ -784,7 +788,8 @@ export default function Inbox() {
         templateId: selectedTemplate.id,
         templateName: selectedTemplate.name,
         language: selectedTemplate.language || 'en',
-        variableMappings: varsToSend
+        variableMappings: varsToSend,
+        headerMediaUrl: templateMediaUrl.trim() || undefined
       };
 
       const res = await inboxApi.sendTemplateMessage(selectedConversation.id, payload);
@@ -1950,6 +1955,7 @@ export default function Inbox() {
                                 onClick={() => {
                                   setSelectedTemplate(t);
                                   setTemplateVariables(initTemplateVars(t));
+                                  setTemplateMediaUrl('');
                                 }}
                               >
                                 <div className="fw-bold small">{t.name}</div>
@@ -2002,6 +2008,28 @@ export default function Inbox() {
                             </div>
                           </div>
                         </div>
+
+                        {/* Header Media Upload / Server Library (if template uses IMAGE/VIDEO/DOCUMENT header) */}
+                        {(() => {
+                          const comps = Array.isArray(selectedTemplate.components)
+                            ? selectedTemplate.components
+                            : (typeof selectedTemplate.components === 'string' ? JSON.parse(selectedTemplate.components || '[]') : []);
+                          const hComp = comps.find(c => (c.type || '').toUpperCase() === 'HEADER');
+                          const hFormat = (hComp?.format || '').toUpperCase();
+                          if (!['IMAGE', 'VIDEO', 'DOCUMENT'].includes(hFormat)) return null;
+
+                          return (
+                            <div className="mb-3">
+                              <TemplateMediaSelector
+                                format={hFormat}
+                                value={templateMediaUrl}
+                                onChange={setTemplateMediaUrl}
+                                onUploadingChange={setTemplateMediaUploading}
+                                compact
+                              />
+                            </div>
+                          );
+                        })()}
 
                         {/* Dynamic Variable Inputs */}
                         {(() => {
@@ -2068,7 +2096,7 @@ export default function Inbox() {
                   type="button"
                   className="btn btn-sm btn-success fw-semibold px-3"
                   onClick={handleSendTemplate}
-                  disabled={!selectedTemplate || sendingTemplate}
+                  disabled={!selectedTemplate || sendingTemplate || templateMediaUploading}
                 >
                   {sendingTemplate ? (
                     <>
@@ -2119,15 +2147,27 @@ export default function Inbox() {
                   </select>
                 </div>
                 <div className="mb-3">
-                  <label className="form-label small fw-semibold text-dark">Public Media URL / S3 Link</label>
-                  <input
-                    type="url"
-                    className="form-control form-control-sm"
-                    placeholder="https://example.com/assets/catalogue.pdf"
-                    value={mediaUrl}
-                    onChange={(e) => setMediaUrl(e.target.value)}
-                  />
-                  <div className="form-text small">Ensure the URL is publicly reachable by Meta servers.</div>
+                  {['image', 'video', 'document'].includes(mediaType) ? (
+                    <TemplateMediaSelector
+                      format={mediaType.toUpperCase()}
+                      value={mediaUrl}
+                      onChange={setMediaUrl}
+                      onUploadingChange={setMediaUploading}
+                      compact
+                    />
+                  ) : (
+                    <>
+                      <label className="form-label small fw-semibold text-dark">Public Media URL / S3 Link</label>
+                      <input
+                        type="url"
+                        className="form-control form-control-sm"
+                        placeholder="https://example.com/assets/audio.mp3"
+                        value={mediaUrl}
+                        onChange={(e) => setMediaUrl(e.target.value)}
+                      />
+                      <div className="form-text small">Ensure the URL is publicly reachable by Meta servers.</div>
+                    </>
+                  )}
                 </div>
                 <div className="mb-3">
                   <label className="form-label small fw-semibold text-dark">Caption (Optional)</label>
@@ -2148,7 +2188,7 @@ export default function Inbox() {
                   type="button"
                   className="btn btn-sm btn-success fw-semibold px-3"
                   onClick={handleSendMedia}
-                  disabled={!mediaUrl.trim() || sendingMedia}
+                  disabled={!mediaUrl.trim() || sendingMedia || mediaUploading}
                 >
                   {sendingMedia ? (
                     <>

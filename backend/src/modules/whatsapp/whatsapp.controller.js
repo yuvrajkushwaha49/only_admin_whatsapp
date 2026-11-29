@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import * as whatsappService from './whatsapp.service.js';
+import { listStoredTemplateMedia } from './templateMediaHelper.js';
 
 const TEMPLATE_SYNC_COOLDOWN_MS = 5 * 60 * 1000;
 const lastTemplateSyncByBusiness = new Map();
@@ -146,7 +147,7 @@ export async function uploadTemplateMedia(req, res, next) {
     if (ext === 'mp4') format = 'VIDEO';
     else if (ext === 'pdf') format = 'DOCUMENT';
 
-    const fileUrl = `/uploads/templates/${filename}`;
+    const fileUrl = `/api/uploads/templates/${filename}`;
     res.json({
       success: true,
       data: {
@@ -225,10 +226,10 @@ export async function uploadTemplateMediaChunk(req, res, next) {
     // Cleanup chunk directory
     try {
       fs.rmSync(chunkDir, { recursive: true, force: true });
-    } catch (_) {}
+    } catch (_) { }
 
     const stats = fs.statSync(finalPath);
-    const fileUrl = `/uploads/templates/${finalFileName}`;
+    const fileUrl = `/api/uploads/templates/${finalFileName}`;
 
     res.json({
       success: true,
@@ -240,6 +241,19 @@ export async function uploadTemplateMediaChunk(req, res, next) {
         format,
         size: stats.size
       }
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function listTemplateMedia(req, res, next) {
+  try {
+    const format = req.query.format || null;
+    const files = listStoredTemplateMedia(format);
+    res.json({
+      success: true,
+      data: files
     });
   } catch (error) {
     next(error);
@@ -445,6 +459,7 @@ export default {
   createTemplate,
   uploadTemplateMedia,
   uploadTemplateMediaChunk,
+  listTemplateMedia,
   syncTemplates,
   checkTemplateStatus,
   deleteTemplate,

@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { executeQuery, isUsingFallback, getMemoryStore, saveMemoryStore } from '../../database/db.js';
 import { MetaCloudApiClient } from './metaClient.js';
+import { resolveSendMediaObject, getDefaultFallbackMediaUrl } from './templateMediaHelper.js';
 import { encryptToken, decryptToken } from '../../utils/crypto.js';
 import { ensureAllowedNumbersColumn } from '../admin/admin.service.js';
 import logger from '../../utils/logger.js';
@@ -644,44 +645,22 @@ export async function sendTestMessage(businessId, accountId, payload = {}) {
       const headerComp = comps.find(c => (c.type || '').toUpperCase() === 'HEADER');
       if (headerComp && ['IMAGE', 'VIDEO', 'DOCUMENT'].includes((headerComp.format || '').toUpperCase())) {
         const hFormat = headerComp.format.toLowerCase();
-        let existingHeader = targetComponents.find(c => (c.type || '').toLowerCase() === 'header');
+        const existingHeader = targetComponents.find(c => (c.type || '').toLowerCase() === 'header');
+        const mediaRef = payload.headerMediaUrl || headerComp.example?.header_handle?.[0] || null;
+        const mediaParam = await resolveSendMediaObject({
+          client,
+          format: hFormat,
+          mediaRef,
+          fallbackUrl: getDefaultFallbackMediaUrl(hFormat)
+        });
 
-        let mediaUrl = payload.headerMediaUrl || null;
-        if (!mediaUrl && headerComp.example?.header_handle?.[0]) {
-          mediaUrl = headerComp.example.header_handle[0];
-        }
-
-        // If template is 4_yuvi_vid_test or video handle is the 83MB uncompressed file, replace with 4.87MB verified video
-        if (targetName === '4_yuvi_vid_test' || (mediaUrl && (mediaUrl.includes('10000000_1429385345595388') || mediaUrl.includes('ForBiggerBlazes')))) {
-          logger.info(`[TestMessenger] Swapping 83MB/unplayable video with optimized 4.87MB video for template ${targetName}`);
-          mediaUrl = 'https://aiveexa.com/api/uploads/templates/arlak_pharma_15mb.mp4';
-        }
-
-        // Check if mediaUrl points to a local upload on aiveexa.com - ensure /api/ prefix so Nginx routes to Express
-        if (mediaUrl && mediaUrl.includes('aiveexa.com/uploads/')) {
-          mediaUrl = mediaUrl.replace('aiveexa.com/uploads/', 'aiveexa.com/api/uploads/');
-        }
-
-        if (!mediaUrl || !/^https?:\/\//i.test(mediaUrl) || mediaUrl.includes('ForBiggerBlazes')) {
-          if (hFormat === 'video') mediaUrl = 'https://aiveexa.com/api/uploads/templates/arlak_pharma_15mb.mp4';
-          else if (hFormat === 'image') mediaUrl = 'https://images.unsplash.com/photo-1579208575657-c595a05383b7?w=800';
-          else if (hFormat === 'document') mediaUrl = 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf';
-        }
-
-        if (existingHeader) {
-          if (Array.isArray(existingHeader.parameters) && existingHeader.parameters[0]?.[hFormat]) {
-            const cur = existingHeader.parameters[0][hFormat].link || '';
-            if (cur.includes('10000000_1429385345595388') || cur.includes('ForBiggerBlazes') || targetName === '4_yuvi_vid_test') {
-              existingHeader.parameters[0][hFormat].link = mediaUrl;
-            }
-          }
-        } else if (mediaUrl) {
+        if (!existingHeader && mediaParam) {
           targetComponents.unshift({
             type: 'header',
             parameters: [
               {
                 type: hFormat,
-                [hFormat]: { link: mediaUrl }
+                [hFormat]: mediaParam
               }
             ]
           });
