@@ -166,20 +166,39 @@ export async function processCampaignBatch(campaign) {
 
       // Select active sender account with round-robin rotation
       const activeAccount = senderAccounts.length > 0 ? senderAccounts[i % senderAccounts.length] : null;
+      const normalizeUsableToken = (raw) => {
+        const t = String(raw || '').trim();
+        if (!t || t === 'null' || t === 'undefined' || t.includes(':') || t.includes('mock_') || t.startsWith('placeholder') || t.includes('your_')) {
+          return null;
+        }
+        return t;
+      };
+
       const liveFallbackToken = 'EAAQjnGtRDZCgBS1tjbT3HB636ZArmfxy00RUrQLYzujvPZBN1sU0yDZClKaiBAQAhxiiECwnCp1k2YDlL9s6Ff3ZAZBGA4DvySmfnWutocges1MV3eIjW9bciSoNHfojmwcRcVizsWZCwMzDolQBQJfK9yXp6VsOFuabsnVn92TnosYP6AZBXGoRJob5J9STih1qfgZDZD';
 
       let tokenToUse = activeAccount?.access_token_encrypted
-        ? (decryptToken(activeAccount.access_token_encrypted) || activeAccount.access_token_encrypted)
+        ? normalizeUsableToken(decryptToken(activeAccount.access_token_encrypted))
         : null;
+
+      // Try sibling connected accounts in same workspace/WABA if primary token couldn't decrypt
+      if (!tokenToUse && senderAccounts.length > 1) {
+        for (const altAcc of senderAccounts) {
+          const candidate = normalizeUsableToken(decryptToken(altAcc?.access_token_encrypted));
+          if (candidate) {
+            tokenToUse = candidate;
+            break;
+          }
+        }
+      }
 
       if (process.env.NODE_ENV === 'test') {
         tokenToUse = 'mock_token_test';
-      } else if (!tokenToUse || tokenToUse.includes('mock_') || tokenToUse === 'null') {
-        tokenToUse = process.env.META_ACCESS_TOKEN || process.env.WHATSAPP_TOKEN || liveFallbackToken;
+      } else if (!tokenToUse) {
+        tokenToUse = normalizeUsableToken(process.env.META_ACCESS_TOKEN || process.env.WHATSAPP_TOKEN) || liveFallbackToken;
       }
 
-      const phoneIdToUse = activeAccount?.phone_number_id || '1341070215765610';
-      const wabaIdToUse = activeAccount?.waba_id || '1618945099958602';
+      const phoneIdToUse = activeAccount?.phone_number_id || process.env.META_PHONE_NUMBER_ID || '1341070215765610';
+      const wabaIdToUse = activeAccount?.waba_id || process.env.META_WABA_ID || '1618945099958602';
 
       if (!tokenToUse || !phoneIdToUse) {
         totalFailedInRun++;

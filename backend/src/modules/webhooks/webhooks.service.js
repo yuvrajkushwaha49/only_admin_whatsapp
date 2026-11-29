@@ -149,7 +149,8 @@ export async function processWebhookPayload(payload) {
                 recipient.read_at = recipient.read_at || timestamp;
               }
               if (status === 'failed') {
-                const msg = errDetail?.error_data?.details || errDetail?.message || errDetail?.title || 'Meta delivery error';
+                const baseMsg = errDetail?.error_data?.details || errDetail?.message || errDetail?.title || 'Meta delivery error';
+                const msg = errDetail?.code ? `[Code ${errDetail.code}] ${baseMsg}` : baseMsg;
                 recipient.error_message = msg;
                 recipient.skip_reason = msg;
               }
@@ -200,7 +201,8 @@ export async function processWebhookPayload(payload) {
             saveMemoryStore();
           } else {
             // Update recipient status (idempotent, won't downgrade 'read' to 'delivered')
-            const errMsg = status === 'failed' ? (errDetail?.error_data?.details || errDetail?.message || errDetail?.title || 'Meta delivery error') : null;
+            const baseErrMsg = status === 'failed' ? (errDetail?.error_data?.details || errDetail?.message || errDetail?.title || 'Meta delivery error') : null;
+            const errMsg = status === 'failed' && errDetail?.code ? `[Code ${errDetail.code}] ${baseErrMsg}` : baseErrMsg;
             await executeQuery(
               `UPDATE campaign_recipients
                SET status = CASE WHEN status = 'read' AND ? = 'delivered' THEN 'read' ELSE ? END,

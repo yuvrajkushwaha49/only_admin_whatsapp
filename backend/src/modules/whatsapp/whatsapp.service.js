@@ -1367,6 +1367,14 @@ export async function getAccountWithCredentials(businessId, accountId = null) {
     }
   }
 
+  // Fallback cleanly to configured .env System User Token when DB ciphertext cannot be decrypted
+  if (!decryptedToken || (typeof decryptedToken === 'string' && decryptedToken.includes(':'))) {
+    const envToken = String(process.env.META_ACCESS_TOKEN || process.env.WHATSAPP_TOKEN || '').trim();
+    if (envToken && !envToken.includes(':') && !envToken.startsWith('placeholder') && !envToken.includes('your_')) {
+      decryptedToken = envToken;
+    }
+  }
+
   const cannotDecryptLocally = Boolean(!decryptedToken || (typeof decryptedToken === 'string' && decryptedToken.includes(':')));
 
   return {
