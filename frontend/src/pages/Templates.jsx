@@ -99,18 +99,6 @@ export default function Templates() {
   const [headerType, setHeaderType] = useState('NONE'); // NONE, TEXT, IMAGE, VIDEO, DOCUMENT
   const [headerText, setHeaderText] = useState('');
   const [headerExample, setHeaderExample] = useState('');
-  
-  // Media Header State (Meta WhatsApp Manager parity)
-  const [mediaFormat, setMediaFormat] = useState('IMAGE'); // IMAGE, VIDEO, DOCUMENT
-  const [mediaSourceType, setMediaSourceType] = useState('upload'); // upload, url
-  const [mediaFile, setMediaFile] = useState(null);
-  const [mediaPreviewUrl, setMediaPreviewUrl] = useState('');
-  const [mediaFileName, setMediaFileName] = useState('');
-  const [mediaFileSize, setMediaFileSize] = useState('');
-  const [mediaUploading, setMediaUploading] = useState(false);
-  const [mediaUploadProgress, setMediaUploadProgress] = useState(0);
-  const [mediaError, setMediaError] = useState('');
-  const fileInputRef = useRef(null);
   const [bodyText, setBodyText] = useState('Hello {{1}}, welcome to our official WhatsApp channel!');
   const [variableExamples, setVariableExamples] = useState({ '1': 'Customer' });
   const [footerText, setFooterText] = useState('');
@@ -563,117 +551,6 @@ export default function Templates() {
     setButtons(buttons.filter((_, i) => i !== index));
   };
 
-  const handleMediaFormatChange = (fmt) => {
-    setMediaFormat(fmt);
-    setHeaderType(fmt);
-    setMediaError('');
-  };
-
-  const handleMediaFileChange = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setMediaError('');
-
-    const ext = (file.name.split('.').pop() || '').toLowerCase();
-    const sizeMB = file.size / (1024 * 1024);
-
-    if (mediaFormat === 'IMAGE') {
-      if (!['jpg', 'jpeg', 'png'].includes(ext)) {
-        setMediaError('Invalid file format. Please upload a .jpg or .png image.');
-        return;
-      }
-      if (sizeMB > 5) {
-        setMediaError(`Image size exceeds 5MB limit (${sizeMB.toFixed(1)}MB).`);
-        return;
-      }
-    } else if (mediaFormat === 'VIDEO') {
-      if (ext !== 'mp4') {
-        setMediaError('Invalid file format. Please upload an .mp4 video.');
-        return;
-      }
-      if (sizeMB > 100) {
-        setMediaError(`Video size (${sizeMB.toFixed(1)}MB) exceeds 100MB limit. Please choose a file under 100MB.`);
-        return;
-      }
-    } else if (mediaFormat === 'DOCUMENT') {
-      if (ext !== 'pdf') {
-        setMediaError('Invalid file format. Please upload a .pdf document.');
-        return;
-      }
-      if (sizeMB > 100) {
-        setMediaError(`Document size exceeds 100MB limit (${sizeMB.toFixed(1)}MB).`);
-        return;
-      }
-    }
-
-    setMediaFile(file);
-    setMediaFileName(file.name);
-    setMediaFileSize(sizeMB < 1 ? `${Math.round(file.size / 1024)} KB` : `${sizeMB.toFixed(1)} MB`);
-
-    const localUrl = URL.createObjectURL(file);
-    setMediaPreviewUrl(localUrl);
-
-    // Chunked upload to server: uses 800KB slices so each chunk is strictly < 1MB,
-    // completely preventing Nginx 413 (Payload Too Large) even on default 1M server configurations!
-    try {
-      setMediaUploading(true);
-      setMediaUploadProgress(0);
-
-      const CHUNK_SIZE = 800 * 1024; // 800 KB per chunk (guaranteed < 1MB)
-      const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
-      const uploadId = `up_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
-
-      let finalUrl = null;
-
-      for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex++) {
-        const start = chunkIndex * CHUNK_SIZE;
-        const end = Math.min(start + CHUNK_SIZE, file.size);
-        const chunkBlob = file.slice(start, end);
-
-        const formData = new FormData();
-        formData.append('uploadId', uploadId);
-        formData.append('chunkIndex', String(chunkIndex));
-        formData.append('totalChunks', String(totalChunks));
-        formData.append('originalName', file.name);
-        formData.append('file', chunkBlob, `chunk_${chunkIndex}`);
-
-        const res = await api.post('/whatsapp/templates/upload-chunk', formData, {
-          headers: { 'Content-Type': 'multipart/form-data' }
-        });
-
-        const percent = Math.round(((chunkIndex + 1) / totalChunks) * 100);
-        setMediaUploadProgress(percent);
-
-        if (res.data?.completed && res.data.data?.url) {
-          finalUrl = res.data.data.url;
-        }
-      }
-
-      if (finalUrl) {
-        setMediaPreviewUrl(finalUrl);
-        setMediaUploadProgress(100);
-      } else {
-        throw new Error('Upload completed but final media URL not received.');
-      }
-    } catch (err) {
-      console.warn('[Template Media] Chunked upload failed:', err.message);
-      setMediaError(formatErrorString(err, 'Failed to upload media file to server.'));
-    } finally {
-      setMediaUploading(false);
-    }
-  };
-
-  const handleRemoveMedia = () => {
-    setMediaFile(null);
-    setMediaPreviewUrl('');
-    setMediaFileName('');
-    setMediaFileSize('');
-    setMediaError('');
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
-  };
-
   const handleCreateSubmit = async (e) => {
     e.preventDefault();
     setFormError('');
@@ -699,26 +576,8 @@ export default function Templates() {
           example: headerExample || undefined
         };
       } else if (['IMAGE', 'VIDEO', 'DOCUMENT'].includes(headerType)) {
-        if (mediaUploading) {
-          setFormError('Please wait for media upload to finish before submitting.');
-          return;
-        }
-        if (mediaSourceType === 'upload' && (!mediaPreviewUrl || mediaPreviewUrl.startsWith('blob:'))) {
-          setFormError(`Please wait for your ${headerType} to finish uploading to the server before submitting.`);
-          return;
-        }
-        const sampleUrl = mediaPreviewUrl || (
-          headerType === 'IMAGE'
-            ? 'https://images.unsplash.com/photo-1579208575657-c595a05383b7?w=800'
-            : headerType === 'VIDEO'
-            ? 'https://www.w3schools.com/html/mov_bbb.mp4'
-            : 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf'
-        );
         headerPayload = {
-          type: headerType,
-          example_url: sampleUrl,
-          example_handle: sampleUrl,
-          example: sampleUrl
+          type: headerType
         };
       }
 
@@ -747,7 +606,6 @@ export default function Templates() {
         setBodyText('Hello {{1}}, welcome to our official WhatsApp channel!');
         setFooterText('');
         setButtons([]);
-        handleRemoveMedia();
         fetchTemplates();
       }
     } catch (err) {
@@ -791,7 +649,7 @@ export default function Templates() {
     if (isForm) {
       hType = headerType;
       hText = headerText;
-      hMediaUrl = mediaPreviewUrl;
+      hMediaUrl = '';
       bText = bodyText;
       fText = footerText;
       btnList = buttons;
@@ -891,8 +749,8 @@ export default function Templates() {
                         <i className="bi bi-file-earmark-pdf-fill"></i>
                       </div>
                       <div className="wa-doc-info">
-                        <div className="wa-doc-title">{(isForm && mediaFileName) ? mediaFileName : 'Document_Catalog.pdf'}</div>
-                        <div className="wa-doc-meta">{(isForm && mediaFileSize) ? mediaFileSize : '1.8 MB'} · PDF</div>
+                        <div className="wa-doc-title">Document_Catalog.pdf</div>
+                        <div className="wa-doc-meta">PDF Document</div>
                       </div>
                       <div className="wa-doc-download">
                         <i className="bi bi-arrow-down-circle"></i>
@@ -1603,15 +1461,7 @@ export default function Templates() {
                           <select
                             className="form-select mb-2"
                             value={headerType}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setHeaderType(val);
-                              if (['IMAGE', 'VIDEO', 'DOCUMENT'].includes(val)) {
-                                handleMediaFormatChange(val);
-                              } else {
-                                handleRemoveMedia();
-                              }
-                            }}
+                            onChange={(e) => setHeaderType(e.target.value)}
                           >
                             <option value="NONE">None (No Header)</option>
                             <option value="TEXT">Text Header</option>
@@ -1638,138 +1488,13 @@ export default function Templates() {
                             </div>
                           )}
 
-                          {/* If MEDIA (IMAGE, VIDEO, DOCUMENT) */}
+                          {/* Notice for MEDIA headers */}
                           {['IMAGE', 'VIDEO', 'DOCUMENT'].includes(headerType) && (
-                            <div className="tpl-media-sample-box border rounded-3 p-3 bg-light-subtle">
-                              {/* Meta WhatsApp Manager Notice */}
-                              <div className="alert alert-info py-2 px-3 small mb-3 rounded-2 d-flex align-items-start gap-2" style={{ fontSize: '0.75rem' }}>
-                                <i className="bi bi-info-circle-fill text-info fs-6 mt-1 flex-shrink-0"></i>
-                                <div>
-                                  <strong>Meta Review Sample Content:</strong> Provide sample content for your {headerType.toLowerCase()} header to help Meta review and approve your template. This sample file won't be sent to your customers.
-                                </div>
+                            <div className="alert alert-info py-2 px-3 small mb-0 rounded-2 d-flex align-items-start gap-2" style={{ fontSize: '0.75rem' }}>
+                              <i className="bi bi-info-circle-fill text-info fs-6 mt-1 flex-shrink-0"></i>
+                              <div>
+                                No {headerType.toLowerCase()} upload needed while submitting. Once Meta approves this template, you can attach your actual {headerType.toLowerCase()} when sending a campaign.
                               </div>
-
-                              {mediaError && (
-                                <div className="alert alert-danger py-1 px-2 small mb-2 rounded-2">
-                                  <i className="bi bi-exclamation-triangle-fill me-1"></i>{mediaError}
-                                </div>
-                              )}
-
-                              {/* Choice: Upload Sample File or Provide URL */}
-                              <div className="d-flex align-items-center justify-content-between mb-2">
-                                <span className="small fw-semibold text-secondary">Sample Content Source:</span>
-                                <div className="btn-group btn-group-sm">
-                                  <button
-                                    type="button"
-                                    className={`btn btn-xs py-0 px-2 ${mediaSourceType === 'upload' ? 'btn-secondary' : 'btn-outline-secondary'}`}
-                                    style={{ fontSize: '0.72rem' }}
-                                    onClick={() => setMediaSourceType('upload')}
-                                  >
-                                    <i className="bi bi-upload me-1"></i> Upload File
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className={`btn btn-xs py-0 px-2 ${mediaSourceType === 'url' ? 'btn-secondary' : 'btn-outline-secondary'}`}
-                                    style={{ fontSize: '0.72rem' }}
-                                    onClick={() => setMediaSourceType('url')}
-                                  >
-                                    <i className="bi bi-link-45deg me-1"></i> Enter URL
-                                  </button>
-                                </div>
-                              </div>
-
-                              {mediaSourceType === 'upload' ? (
-                                <div>
-                                  {/* File selected / uploaded card */}
-                                  {mediaFileName || mediaPreviewUrl ? (
-                                    <div className="tpl-media-file-card">
-                                      <div className="d-flex align-items-center gap-2 overflow-hidden">
-                                        <div className="p-2 rounded bg-light border text-primary flex-shrink-0">
-                                          <i className={`bi ${headerType === 'IMAGE' ? 'bi-file-earmark-image' : headerType === 'VIDEO' ? 'bi-file-earmark-play' : 'bi-file-earmark-pdf'} fs-4`}></i>
-                                        </div>
-                                        <div className="overflow-hidden">
-                                          <div className="fw-bold small text-truncate text-dark">{mediaFileName || 'sample-media-file'}</div>
-                                          <div className="small text-muted" style={{ fontSize: '0.72rem' }}>
-                                            {mediaFileSize || 'Sample Media'} · {
-                                              mediaUploading ? (
-                                                <span className="text-primary fw-semibold"><span className="spinner-border spinner-border-sm me-1" style={{ width: '0.75rem', height: '0.75rem' }}></span>Uploading {mediaUploadProgress}%...</span>
-                                              ) : mediaPreviewUrl && !mediaPreviewUrl.startsWith('blob:') ? (
-                                                <span className="text-success fw-semibold">✓ Ready for Meta</span>
-                                              ) : (
-                                                <span className="text-secondary">Sample Selected</span>
-                                              )
-                                            }
-                                          </div>
-                                        </div>
-                                      </div>
-                                      <button
-                                        type="button"
-                                        className="btn btn-sm btn-outline-danger p-1 px-2"
-                                        onClick={handleRemoveMedia}
-                                        title="Remove sample media"
-                                      >
-                                        <i className="bi bi-trash3"></i>
-                                      </button>
-                                    </div>
-                                  ) : (
-                                    /* Drag and Drop Upload Area */
-                                    <div>
-                                      <input
-                                        ref={fileInputRef}
-                                        type="file"
-                                        className="d-none"
-                                        accept={headerType === 'IMAGE' ? '.jpg,.jpeg,.png' : headerType === 'VIDEO' ? '.mp4' : '.pdf'}
-                                        onChange={handleMediaFileChange}
-                                      />
-                                      <div
-                                        className="tpl-media-dropzone"
-                                        onClick={() => fileInputRef.current?.click()}
-                                      >
-                                        <i className="bi bi-cloud-arrow-up-fill fs-2 text-primary mb-1 d-block"></i>
-                                        <div className="fw-semibold small text-dark">
-                                          {mediaUploading ? 'Uploading to Server...' : `Click to Upload Sample ${headerType}`}
-                                        </div>
-                                        <div className="text-muted" style={{ fontSize: '0.72rem' }}>
-                                          {headerType === 'IMAGE' && 'Supported formats: .jpg, .png (Max 5MB)'}
-                                          {headerType === 'VIDEO' && 'Supported format: .mp4 (Up to 100MB)'}
-                                          {headerType === 'DOCUMENT' && 'Supported format: .pdf (Max 100MB)'}
-                                        </div>
-                                      </div>
-                                    </div>
-                                  )}
-                                </div>
-                              ) : (
-                                /* Direct Sample Media URL */
-                                <div>
-                                  <div className="input-group input-group-sm mb-1">
-                                    <span className="input-group-text bg-white"><i className="bi bi-link-45deg"></i></span>
-                                    <input
-                                      type="url"
-                                      className="form-control"
-                                      placeholder={`https://example.com/sample.${headerType === 'IMAGE' ? 'jpg' : headerType === 'VIDEO' ? 'mp4' : 'pdf'}`}
-                                      value={mediaPreviewUrl}
-                                      onChange={(e) => {
-                                        setMediaPreviewUrl(e.target.value);
-                                        setMediaFileName(e.target.value.split('/').pop() || 'sample_media');
-                                        setMediaFileSize('Web URL');
-                                      }}
-                                    />
-                                    {mediaPreviewUrl && (
-                                      <button
-                                        type="button"
-                                        className="btn btn-outline-secondary"
-                                        onClick={handleRemoveMedia}
-                                        title="Clear URL"
-                                      >
-                                        <i className="bi bi-x"></i>
-                                      </button>
-                                    )}
-                                  </div>
-                                  <div className="text-muted" style={{ fontSize: '0.7rem' }}>
-                                    Provide a publicly accessible HTTPS link containing sample {headerType.toLowerCase()} content.
-                                  </div>
-                                </div>
-                              )}
                             </div>
                           )}
                         </div>
@@ -2044,7 +1769,7 @@ export default function Templates() {
                           </button>
                           <button
                             type="submit"
-                            disabled={submitting || mediaUploading}
+                            disabled={submitting}
                             className="btn btn-success d-flex align-items-center gap-2"
                           >
                             {submitting ? (

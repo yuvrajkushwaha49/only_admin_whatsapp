@@ -1837,7 +1837,7 @@ async function uploadMediaForTemplateHeader(accessToken, sampleRef, format) {
   }
 
   if (!buffer || buffer.length === 0) {
-    const err = new Error(`Please upload a sample media file for your ${cleanFormat} header before submitting.`);
+    const err = new Error(`Unable to obtain sample media for Meta ${cleanFormat} header submission. Please try again.`);
     err.statusCode = 400;
     throw err;
   }
