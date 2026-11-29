@@ -37,8 +37,11 @@ export function normalizePhone(rawPhone, defaultCountryCode = '91') {
     if (!cleaned.startsWith(defaultCountryCode)) {
       cleaned = defaultCountryCode + cleaned;
     }
-  } else if (cleaned.length === 10) {
-    // 10 digits standard mobile number, prepend default country code
+  } else if (
+    cleaned.length === 10 ||
+    (defaultCountryCode !== '91' && cleaned.length >= 7 && cleaned.length <= 10)
+  ) {
+    // Standard local number without country code, prepend selected default country code
     cleaned = defaultCountryCode + cleaned;
   }
 

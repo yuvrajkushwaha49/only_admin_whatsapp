@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, Link, useOutletContext } from 'react-router-dom';
 import api from '../services/api';
 import AiwavoHeader from '../components/AiwavoHeader';
-import CountryPhoneInput from '../components/CountryPhoneInput';
+import CountryPhoneInput, { COUNTRY_CODES } from '../components/CountryPhoneInput';
 import MetaBillingCard from '../components/MetaBillingCard';
 import '../styles/dashboard.css';
 
@@ -69,6 +69,7 @@ export default function CampaignBuilder() {
   const [isImportingCsv, setIsImportingCsv] = useState(false);
   const [csvAppliedMessage, setCsvAppliedMessage] = useState(null);
   const [csvColumnMapping, setCsvColumnMapping] = useState({ phone: '', name: '', email: '', tag: '' });
+  const [csvDefaultCountryCode, setCsvDefaultCountryCode] = useState('91');
 
   // Helper date getters for scheduling
   const getTodayString = () => {
@@ -270,21 +271,21 @@ export default function CampaignBuilder() {
     }
   };
 
-  // Download CSV Template
+  // Download CSV Template (dummy numbers without country code)
   const handleDownloadCsvTemplate = () => {
     const headers = 'Phone,Name,Email,City,Tag\n';
     const sampleRows = [
-      '+919565763089,Yuvraj Kushwaha,yuvi@example.com,Lucknow,VIP',
-      '+918601467210,Rahul Sharma,rahul@example.com,Delhi,Customer',
-      '+919876543210,Pooja Verma,pooja@example.com,Mumbai,FestiveLead',
-      '+919123456780,Amit Patel,amit@example.com,Bangalore,Retail',
-      '+919988776655,Sneha Gupta,sneha@example.com,Pune,NewLead'
+      '9565763089,Yuvraj Kushwaha,yuvi@example.com,Lucknow,VIP',
+      '8601467210,Rahul Sharma,rahul@example.com,Delhi,Customer',
+      '9876543210,Pooja Verma,pooja@example.com,Mumbai,FestiveLead',
+      '9123456780,Amit Patel,amit@example.com,Bangalore,Retail',
+      '9988776655,Sneha Gupta,sneha@example.com,Pune,NewLead'
     ].join('\n');
     const blob = new Blob([headers + sampleRows], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'aiveexa_audience_template.csv';
+    a.download = 'audience_template.csv';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -317,34 +318,39 @@ export default function CampaignBuilder() {
   };
 
   // Phone normalizer for Indian & International numbers
-  const normalizePhoneNumber = (raw) => {
+  const normalizePhoneNumber = (raw, defaultCountryCode = csvDefaultCountryCode) => {
     if (!raw) return { isValid: false, phone: '', error: 'Empty phone number' };
     const cleaned = String(raw).replace(/[^\d+]/g, '');
     if (!cleaned) return { isValid: false, phone: '', error: 'Invalid characters in phone' };
 
+    const code = String(defaultCountryCode || '91').replace(/\D/g, '') || '91';
     let formatted = cleaned;
     if (formatted.startsWith('+')) {
       // E.164 already
     } else if (formatted.startsWith('00')) {
       formatted = '+' + formatted.slice(2);
-    } else if (formatted.length === 10 && /^[6-9]/.test(formatted)) {
-      formatted = '+91' + formatted;
-    } else if (formatted.length === 12 && formatted.startsWith('91')) {
-      formatted = '+' + formatted;
+    } else if (formatted.startsWith('0')) {
+      const stripped = formatted.slice(1);
+      formatted = stripped.startsWith(code) ? '+' + stripped : '+' + code + stripped;
+    } else if (
+      (code === '91' && formatted.length === 10 && /^[6-9]/.test(formatted)) ||
+      (code !== '91' && formatted.length >= 7 && formatted.length <= 10)
+    ) {
+      formatted = '+' + code + formatted;
     } else if (formatted.length >= 10 && formatted.length <= 15) {
       formatted = '+' + formatted;
     }
 
-    const isValid = /^\+[1-9]\d{9,14}$/.test(formatted);
+    const isValid = /^\+[1-9]\d{8,14}$/.test(formatted);
     return {
       isValid,
       phone: formatted,
-      error: isValid ? null : 'Invalid phone format (must be 10-15 digits E.164, e.g. +919565763089)'
+      error: isValid ? null : `Invalid phone format (must be 9-15 digits E.164, e.g. +${code}9565763089)`
     };
   };
 
   // Process raw CSV text into review rows & stats
-  const processCsvText = (text, fileName = 'contacts.csv') => {
+  const processCsvText = (text, fileName = 'contacts.csv', countryCodeOverride = csvDefaultCountryCode) => {
     setCsvRawText(text);
     setCsvFileName(fileName);
     setCsvAppliedMessage(null);
@@ -385,7 +391,7 @@ export default function CampaignBuilder() {
       const email = emailCol ? rowObj[emailCol] : '';
       const tag = tagCol ? rowObj[tagCol] : '';
 
-      const norm = normalizePhoneNumber(rawPhone);
+      const norm = normalizePhoneNumber(rawPhone, countryCodeOverride);
       let status = 'valid';
       let note = 'Ready for broadcast';
 
@@ -437,10 +443,10 @@ export default function CampaignBuilder() {
 
   const handleLoadDemoCsv = () => {
     const demoData = `Phone,Name,Email,City,Tag
-+919565763089,Yuvraj Kushwaha,yuvi@example.com,Lucknow,VIP
-+918601467210,Rahul Sharma,rahul@example.com,Delhi,Customer
-+919876543210,Pooja Patel,pooja@example.com,Mumbai,FestiveLead
-+919876543210,Pooja Duplicate,pooja.dup@example.com,Mumbai,FestiveLead
+9565763089,Yuvraj Kushwaha,yuvi@example.com,Lucknow,VIP
+8601467210,Rahul Sharma,rahul@example.com,Delhi,Customer
+9876543210,Pooja Patel,pooja@example.com,Mumbai,FestiveLead
+9876543210,Pooja Duplicate,pooja.dup@example.com,Mumbai,FestiveLead
 9811223344,Amit Verma,amit@example.com,Bangalore,Retail
 9988776655,Sneha Rao,sneha@example.com,Pune,NewLead
 12345,Invalid Entry,invalid@example.com,Goa,Test`;
@@ -473,7 +479,7 @@ export default function CampaignBuilder() {
           consent: 'consent'
         },
         consentSource: 'csv_campaign_audience_builder',
-        defaultCountryCode: '91'
+        defaultCountryCode: csvDefaultCountryCode || '91'
       });
 
       if (res.data?.success) {
@@ -1839,7 +1845,7 @@ export default function CampaignBuilder() {
                         Upload Audience CSV with Live Phone Validation & Review
                       </h6>
                       <p className="text-muted small mb-0">
-                        Upload your customer list in CSV format. We will automatically format phone numbers to E.164 (+91...), flag duplicates, and allow you to review all rows before attaching.
+                        Upload your customer list in CSV format. Numbers without a country code will automatically be formatted to E.164 (+{csvDefaultCountryCode}...).
                       </p>
                     </div>
                     <div className="d-flex align-items-center gap-2 flex-wrap">
@@ -1863,6 +1869,38 @@ export default function CampaignBuilder() {
                         Load Sample Demo Data
                       </button>
                     </div>
+                  </div>
+
+                  {/* Country Code Selection for CSV Numbers without Prefix */}
+                  <div className="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2 p-3 mb-3 rounded-3 border bg-light">
+                    <div>
+                      <div className="fw-semibold small text-dark d-flex align-items-center gap-1">
+                        <i className="bi bi-globe2 text-success"></i>
+                        Default Country Code (for numbers without prefix)
+                      </div>
+                      <div className="text-muted" style={{ fontSize: '0.78rem' }}>
+                        Applied automatically when CSV numbers don&apos;t include a country code (e.g., 9876543210 &rarr; +{csvDefaultCountryCode}9876543210).
+                      </div>
+                    </div>
+                    <select
+                      className="form-select form-select-sm fw-semibold"
+                      style={{ maxWidth: '220px' }}
+                      value={csvDefaultCountryCode}
+                      onChange={(e) => {
+                        const nextCode = e.target.value;
+                        setCsvDefaultCountryCode(nextCode);
+                        if (csvRawText) {
+                          processCsvText(csvRawText, csvFileName || 'contacts.csv', nextCode);
+                        }
+                      }}
+                      aria-label="Default Country Code"
+                    >
+                      {COUNTRY_CODES.map((c) => (
+                        <option key={c.code} value={c.code}>
+                          {c.label}
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
                   {/* Upload Zone */}
