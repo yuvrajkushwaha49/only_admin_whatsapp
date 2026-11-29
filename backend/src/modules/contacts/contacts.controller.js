@@ -108,6 +108,15 @@ export async function exportCount(req, res, next) {
   }
 }
 
+export async function bulkAction(req, res, next) {
+  try {
+    const data = await contactsService.bulkActionContacts(req.businessId, req.body, req.user);
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
+
 export default {
   list,
   details,
@@ -115,6 +124,7 @@ export default {
   create,
   updateConsent,
   remove,
+  bulkAction,
   tags,
   resolveByPhones,
   exportContactsFile,

@@ -1,85 +1,62 @@
-import { executeQuery, isUsingFallback, getMemoryStore } from '../../database/db.js';
+import { executeQuery, isUsingFallback, getMemoryStore, saveMemoryStore } from '../../database/db.js';
 import { normalizePhone } from '../../utils/phone.js';
 import ExcelJS from 'exceljs';
 import { encodeHashId, decodeHashId } from '../../utils/hashId.js';
 
-export async function listContacts(businessId, { page = 1, limit = 20, search = '', tag = '', status = '', optedIn = '' }, user = null) {
-  const offset = (Number(page) - 1) * Number(limit);
+function filterMemoryContacts(store, businessId, { search = '', tag = '', status = '', optedIn = '', groupId = '' }, user = null) {
+  let contacts = (store.contacts || []).filter(c => c.business_id === Number(businessId));
 
-  if (isUsingFallback()) {
-    const store = getMemoryStore();
-    let contacts = store.contacts.filter(c => c.business_id === Number(businessId));
-
-    // Role-based scoping: Agents only see assigned / allotted contacts
-    if (user?.role === 'agent') {
-      const agentConvCustomerPhones = new Set(
-        (store.whatsapp_conversations || [])
-          .filter(wc => wc.business_id === Number(businessId) && wc.assigned_user_id === user.id)
-          .map(wc => wc.customer_phone)
-      );
-      const agentConvContactIds = new Set(
-        (store.whatsapp_conversations || [])
-          .filter(wc => wc.business_id === Number(businessId) && wc.assigned_user_id === user.id && wc.contact_id)
-          .map(wc => wc.contact_id)
-      );
-      contacts = contacts.filter(c => 
-        c.assigned_user_id === user.id || 
-        agentConvContactIds.has(c.id) || 
-        agentConvCustomerPhones.has(c.phone)
-      );
-    }
-
-    if (search) {
-      const q = search.toLowerCase();
-      contacts = contacts.filter(c => (c.name && c.name.toLowerCase().includes(q)) || c.phone.includes(q) || (c.email && c.email.toLowerCase().includes(q)));
-    }
-    if (status) {
-      contacts = contacts.filter(c => c.status === status);
-    }
-    if (optedIn !== '') {
-      const boolVal = optedIn === 'true' || optedIn === '1' ? 1 : 0;
-      contacts = contacts.filter(c => Number(c.is_opted_in) === boolVal);
-    }
-
-    const total = contacts.length;
-    const paginated = contacts.slice(offset, offset + Number(limit)).map(c => {
-      // Find associated tags
-      const contactTagIds = store.contact_tags.filter(ct => ct.contact_id === c.id).map(ct => ct.tag_id);
-      const tags = store.tags.filter(t => contactTagIds.includes(t.id));
-      return { ...c, hash_id: encodeHashId(c.id), tags };
-    });
-
-    let allTenant = store.contacts.filter(c => c.business_id === Number(businessId));
-    if (user?.role === 'agent') {
-      const agentConvCustomerPhones = new Set(
-        (store.whatsapp_conversations || [])
-          .filter(wc => wc.business_id === Number(businessId) && wc.assigned_user_id === user.id)
-          .map(wc => wc.customer_phone)
-      );
-      const agentConvContactIds = new Set(
-        (store.whatsapp_conversations || [])
-          .filter(wc => wc.business_id === Number(businessId) && wc.assigned_user_id === user.id && wc.contact_id)
-          .map(wc => wc.contact_id)
-      );
-      allTenant = allTenant.filter(c => 
-        c.assigned_user_id === user.id || 
-        agentConvContactIds.has(c.id) || 
-        agentConvCustomerPhones.has(c.phone)
-      );
-    }
-    const stats = {
-      total: allTenant.length,
-      optedIn: allTenant.filter(c => Boolean(c.is_opted_in)).length,
-      unsubscribed: allTenant.filter(c => !Boolean(c.is_opted_in)).length,
-      suppressed: allTenant.filter(c => !Boolean(c.is_opted_in) || c.status !== 'active').length
-    };
-
-    return { contacts: paginated, stats, pagination: { total, page: Number(page), limit: Number(limit), totalPages: Math.ceil(total / Number(limit)) } };
+  if (user?.role === 'agent') {
+    const agentConvCustomerPhones = new Set(
+      (store.whatsapp_conversations || [])
+        .filter(wc => wc.business_id === Number(businessId) && wc.assigned_user_id === user.id)
+        .map(wc => wc.customer_phone)
+    );
+    const agentConvContactIds = new Set(
+      (store.whatsapp_conversations || [])
+        .filter(wc => wc.business_id === Number(businessId) && wc.assigned_user_id === user.id && wc.contact_id)
+        .map(wc => wc.contact_id)
+    );
+    contacts = contacts.filter(c =>
+      c.assigned_user_id === user.id ||
+      agentConvContactIds.has(c.id) ||
+      agentConvCustomerPhones.has(c.phone)
+    );
   }
 
-  // Real MySQL execution with strict tenant scoping
-  let whereClauses = ['c.business_id = ?'];
-  let params = [businessId];
+  if (search) {
+    const q = search.toLowerCase();
+    contacts = contacts.filter(c => (c.name && c.name.toLowerCase().includes(q)) || (c.phone && c.phone.includes(q)) || (c.email && c.email.toLowerCase().includes(q)));
+  }
+  if (status) {
+    contacts = contacts.filter(c => c.status === status);
+  }
+  if (optedIn !== '' && optedIn !== undefined) {
+    const boolVal = optedIn === 'true' || optedIn === '1' || optedIn === true ? 1 : 0;
+    contacts = contacts.filter(c => Number(c.is_opted_in) === boolVal);
+  }
+  if (tag) {
+    const tagRow = (store.tags || []).find(t => t.business_id === Number(businessId) && t.name === tag);
+    const allowedIds = tagRow
+      ? new Set((store.contact_tags || []).filter(ct => ct.tag_id === tagRow.id).map(ct => ct.contact_id))
+      : new Set();
+    contacts = contacts.filter(c => allowedIds.has(c.id));
+  }
+  if (groupId) {
+    const allowedIds = new Set(
+      (store.contact_group_members || [])
+        .filter(m => m.business_id === Number(businessId) && Number(m.group_id) === Number(groupId))
+        .map(m => m.contact_id)
+    );
+    contacts = contacts.filter(c => allowedIds.has(c.id));
+  }
+
+  return contacts;
+}
+
+function buildContactWhereSql(businessId, { search = '', tag = '', status = '', optedIn = '', groupId = '' }, user = null) {
+  const whereClauses = ['c.business_id = ?'];
+  const params = [businessId];
 
   if (user?.role === 'agent') {
     whereClauses.push(`(
@@ -104,9 +81,9 @@ export async function listContacts(businessId, { page = 1, limit = 20, search = 
     params.push(status);
   }
 
-  if (optedIn !== '') {
+  if (optedIn !== '' && optedIn !== undefined) {
     whereClauses.push('c.is_opted_in = ?');
-    params.push(optedIn === 'true' || optedIn === '1' ? 1 : 0);
+    params.push(optedIn === 'true' || optedIn === '1' || optedIn === true ? 1 : 0);
   }
 
   if (tag) {
@@ -114,7 +91,40 @@ export async function listContacts(businessId, { page = 1, limit = 20, search = 
     params.push(tag);
   }
 
-  const whereSql = whereClauses.join(' AND ');
+  if (groupId) {
+    whereClauses.push('EXISTS (SELECT 1 FROM contact_group_members cgm WHERE cgm.contact_id = c.id AND cgm.group_id = ? AND cgm.business_id = c.business_id)');
+    params.push(Number(groupId));
+  }
+
+  return { whereSql: whereClauses.join(' AND '), params };
+}
+
+export async function listContacts(businessId, { page = 1, limit = 20, search = '', tag = '', status = '', optedIn = '', groupId = '' }, user = null) {
+  const offset = (Number(page) - 1) * Number(limit);
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    const contacts = filterMemoryContacts(store, businessId, { search, tag, status, optedIn, groupId }, user);
+
+    const total = contacts.length;
+    const paginated = contacts.slice(offset, offset + Number(limit)).map(c => {
+      const contactTagIds = store.contact_tags.filter(ct => ct.contact_id === c.id).map(ct => ct.tag_id);
+      const tags = store.tags.filter(t => contactTagIds.includes(t.id));
+      return { ...c, hash_id: encodeHashId(c.id), tags };
+    });
+
+    const allTenant = filterMemoryContacts(store, businessId, {}, user);
+    const stats = {
+      total: allTenant.length,
+      optedIn: allTenant.filter(c => Boolean(c.is_opted_in)).length,
+      unsubscribed: allTenant.filter(c => !Boolean(c.is_opted_in)).length,
+      suppressed: allTenant.filter(c => !Boolean(c.is_opted_in) || c.status !== 'active').length
+    };
+
+    return { contacts: paginated, stats, pagination: { total, page: Number(page), limit: Number(limit), totalPages: Math.ceil(total / Number(limit)) } };
+  }
+
+  const { whereSql, params } = buildContactWhereSql(businessId, { search, tag, status, optedIn, groupId }, user);
 
   const countResult = await executeQuery(`SELECT COUNT(*) as total FROM contacts c WHERE ${whereSql}`, params);
   const total = countResult[0]?.total || 0;
@@ -837,6 +847,225 @@ export async function getExportCount(businessId, { groupId, tagId, status }, use
   return Number(result[0]?.count || 0);
 }
 
+export async function bulkActionContacts(businessId, payload = {}, user = null) {
+  const numBizId = Number(businessId);
+  const {
+    action,
+    contactIds = [],
+    selectAllMatching = false,
+    filters = {},
+    groupId = null,
+    tagIds = [],
+    tagNames = []
+  } = payload;
+
+  const allowedActions = ['add_to_group', 'remove_from_group', 'add_tags', 'delete'];
+  if (!allowedActions.includes(action)) {
+    const err = new Error('Invalid bulk action requested.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (action === 'delete' && !['owner', 'admin', 'superadmin'].includes(user?.role)) {
+    const err = new Error('Only owners or admins can bulk delete contacts.');
+    err.statusCode = 403;
+    throw err;
+  }
+
+  let targetIds = [];
+  if (selectAllMatching) {
+    if (isUsingFallback()) {
+      const store = getMemoryStore();
+      targetIds = filterMemoryContacts(store, numBizId, filters, user).map(c => Number(c.id));
+    } else {
+      const { whereSql, params } = buildContactWhereSql(numBizId, filters, user);
+      const rows = await executeQuery(`SELECT c.id FROM contacts c WHERE ${whereSql}`, params);
+      targetIds = rows.map(r => Number(r.id));
+    }
+  } else {
+    targetIds = Array.from(new Set((Array.isArray(contactIds) ? contactIds : []).map(Number).filter(n => !isNaN(n) && n > 0)));
+  }
+
+  if (targetIds.length === 0) {
+    const err = new Error('No matching contacts selected.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (action === 'add_to_group' || action === 'remove_from_group') {
+    const numGroupId = Number(groupId);
+    if (!numGroupId) {
+      const err = new Error('Please select a contact group.');
+      err.statusCode = 400;
+      throw err;
+    }
+
+    if (isUsingFallback()) {
+      const store = getMemoryStore();
+      if (!store.contact_groups) store.contact_groups = [];
+      if (!store.contact_group_members) store.contact_group_members = [];
+      const group = store.contact_groups.find(g => Number(g.id) === numGroupId && Number(g.business_id) === numBizId);
+      if (!group) {
+        const err = new Error('Contact group not found.');
+        err.statusCode = 404;
+        throw err;
+      }
+
+      if (action === 'add_to_group') {
+        const existingSet = new Set(
+          store.contact_group_members.filter(m => Number(m.group_id) === numGroupId).map(m => Number(m.contact_id))
+        );
+        targetIds.forEach(cid => {
+          if (!existingSet.has(cid)) {
+            store.contact_group_members.push({
+              id: (store.contact_group_members.length || 0) + 1,
+              business_id: numBizId,
+              group_id: numGroupId,
+              contact_id: cid,
+              created_at: new Date()
+            });
+          }
+        });
+      } else {
+        const removeSet = new Set(targetIds);
+        store.contact_group_members = store.contact_group_members.filter(
+          m => !(Number(m.group_id) === numGroupId && Number(m.business_id) === numBizId && removeSet.has(Number(m.contact_id)))
+        );
+      }
+      saveMemoryStore();
+      return { action, affectedCount: targetIds.length, groupId: numGroupId };
+    }
+
+    const groupRows = await executeQuery('SELECT id FROM contact_groups WHERE id = ? AND business_id = ? LIMIT 1', [numGroupId, numBizId]);
+    if (!groupRows?.[0]) {
+      const err = new Error('Contact group not found.');
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const placeholders = targetIds.map(() => '?').join(',');
+    const validRows = await executeQuery(
+      `SELECT id FROM contacts WHERE business_id = ? AND id IN (${placeholders})`,
+      [numBizId, ...targetIds]
+    );
+    const validIds = validRows.map(r => Number(r.id));
+
+    if (action === 'add_to_group') {
+      for (const cid of validIds) {
+        await executeQuery(
+          `INSERT IGNORE INTO contact_group_members (business_id, group_id, contact_id, created_at)
+           VALUES (?, ?, ?, NOW())`,
+          [numBizId, numGroupId, cid]
+        );
+      }
+    } else if (validIds.length > 0) {
+      const vPlaceholders = validIds.map(() => '?').join(',');
+      await executeQuery(
+        `DELETE FROM contact_group_members WHERE business_id = ? AND group_id = ? AND contact_id IN (${vPlaceholders})`,
+        [numBizId, numGroupId, ...validIds]
+      );
+    }
+    return { action, affectedCount: validIds.length, groupId: numGroupId };
+  }
+
+  if (action === 'add_tags') {
+    const cleanNames = Array.from(
+      new Set(
+        (Array.isArray(tagNames) ? tagNames : String(tagNames || '').split(','))
+          .map(t => String(t || '').trim())
+          .filter(Boolean)
+      )
+    );
+    const numTagIds = Array.from(new Set((Array.isArray(tagIds) ? tagIds : []).map(Number).filter(n => !isNaN(n) && n > 0)));
+
+    if (cleanNames.length === 0 && numTagIds.length === 0) {
+      const err = new Error('Please choose or enter at least one tag.');
+      err.statusCode = 400;
+      throw err;
+    }
+
+    if (isUsingFallback()) {
+      const store = getMemoryStore();
+      if (!store.tags) store.tags = [];
+      if (!store.contact_tags) store.contact_tags = [];
+      const resolvedTagIds = new Set(numTagIds);
+
+      cleanNames.forEach(tName => {
+        let existingTag = store.tags.find(t => Number(t.business_id) === numBizId && t.name.toLowerCase() === tName.toLowerCase());
+        if (!existingTag) {
+          existingTag = {
+            id: Math.max(0, ...store.tags.map(t => Number(t.id) || 0)) + 1,
+            business_id: numBizId,
+            name: tName,
+            color: '#059669',
+            created_at: new Date()
+          };
+          store.tags.push(existingTag);
+        }
+        resolvedTagIds.add(Number(existingTag.id));
+      });
+
+      targetIds.forEach(cid => {
+        resolvedTagIds.forEach(tid => {
+          const exists = store.contact_tags.some(ct => Number(ct.contact_id) === cid && Number(ct.tag_id) === tid);
+          if (!exists) {
+            store.contact_tags.push({
+              id: (store.contact_tags.length || 0) + 1,
+              contact_id: cid,
+              tag_id: tid
+            });
+          }
+        });
+      });
+      saveMemoryStore();
+      return { action, affectedCount: targetIds.length, tagCount: resolvedTagIds.size };
+    }
+
+    const resolvedTagIds = new Set(numTagIds);
+    for (const tName of cleanNames) {
+      const existing = await executeQuery('SELECT id FROM tags WHERE business_id = ? AND name = ? LIMIT 1', [numBizId, tName]);
+      if (existing?.[0]?.id) {
+        resolvedTagIds.add(Number(existing[0].id));
+      } else {
+        const ins = await executeQuery('INSERT INTO tags (business_id, name, color) VALUES (?, ?, ?)', [numBizId, tName, '#059669']);
+        resolvedTagIds.add(Number(ins.insertId));
+      }
+    }
+
+    const placeholders = targetIds.map(() => '?').join(',');
+    const validRows = await executeQuery(
+      `SELECT id FROM contacts WHERE business_id = ? AND id IN (${placeholders})`,
+      [numBizId, ...targetIds]
+    );
+    const validIds = validRows.map(r => Number(r.id));
+
+    for (const cid of validIds) {
+      for (const tid of resolvedTagIds) {
+        await executeQuery('INSERT IGNORE INTO contact_tags (contact_id, tag_id) VALUES (?, ?)', [cid, tid]);
+      }
+    }
+    return { action, affectedCount: validIds.length, tagCount: resolvedTagIds.size };
+  }
+
+  // Delete selected contacts
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    const removeSet = new Set(targetIds);
+    const before = (store.contacts || []).length;
+    store.contacts = (store.contacts || []).filter(c => !(Number(c.business_id) === numBizId && removeSet.has(Number(c.id))));
+    store.contact_tags = (store.contact_tags || []).filter(ct => !removeSet.has(Number(ct.contact_id)));
+    store.contact_group_members = (store.contact_group_members || []).filter(m => !removeSet.has(Number(m.contact_id)));
+    saveMemoryStore();
+    return { action, affectedCount: before - store.contacts.length };
+  }
+
+  const placeholders = targetIds.map(() => '?').join(',');
+  await executeQuery(`DELETE FROM contact_group_members WHERE business_id = ? AND contact_id IN (${placeholders})`, [numBizId, ...targetIds]);
+  await executeQuery(`DELETE FROM contact_tags WHERE contact_id IN (${placeholders})`, targetIds);
+  const delRes = await executeQuery(`DELETE FROM contacts WHERE business_id = ? AND id IN (${placeholders})`, [numBizId, ...targetIds]);
+  return { action, affectedCount: Number(delRes.affectedRows || targetIds.length) };
+}
+
 export default {
   listContacts,
   getContactDetails,
@@ -844,6 +1073,7 @@ export default {
   createContact,
   updateConsent,
   deleteContact,
+  bulkActionContacts,
   listTags,
   resolveContactsByPhones,
   exportContacts,

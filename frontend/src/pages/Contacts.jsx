@@ -5,6 +5,8 @@ import AiwavoHeader from '../components/AiwavoHeader';
 import CountryPhoneInput from '../components/CountryPhoneInput';
 import { useAuth } from '../hooks/useAuth';
 import { encodeHashId } from '../utils/hashId';
+import '../styles/dashboard.css';
+import '../styles/campaigns.css';
 
 export default function Contacts() {
   const { user, isSuperAdmin } = useAuth();
@@ -42,10 +44,21 @@ export default function Contacts() {
   const onToggleSidebar = outletContext?.onToggleSidebar;
   const [contacts, setContacts] = useState([]);
   const [tags, setTags] = useState([]);
+  const [groups, setGroups] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [selectedTag, setSelectedTag] = useState('');
+  const [selectedGroup, setSelectedGroup] = useState('');
   const [optedInFilter, setOptedInFilter] = useState('');
+
+  // Multi-select & Bulk Actions State
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [selectAllMatching, setSelectAllMatching] = useState(false);
+  const [bulkModal, setBulkModal] = useState(null); // 'add_to_group' | 'remove_from_group' | 'add_tags' | null
+  const [bulkGroupId, setBulkGroupId] = useState('');
+  const [bulkSelectedTagIds, setBulkSelectedTagIds] = useState([]);
+  const [bulkNewTagsText, setBulkNewTagsText] = useState('');
+  const [bulkSubmitting, setBulkSubmitting] = useState(false);
 
   // Contacts Pagination State
   const [contactsPage, setContactsPage] = useState(1);
@@ -85,24 +98,27 @@ export default function Contacts() {
   const [alsoDeleteContacts, setAlsoDeleteContacts] = useState(false);
   const [deletingJob, setDeletingJob] = useState(false);
 
-  // Reset contacts page when filters change
+  // Reset contacts page & selection when filters change
   useEffect(() => {
     setContactsPage(1);
-  }, [selectedTag, optedInFilter]);
+    setSelectedIds([]);
+    setSelectAllMatching(false);
+  }, [selectedTag, selectedGroup, optedInFilter]);
 
   // Fetch contacts whenever page, limit, or filters change
   useEffect(() => {
     fetchContacts();
-  }, [contactsPage, contactsLimit, selectedTag, optedInFilter]);
+  }, [contactsPage, contactsLimit, selectedTag, selectedGroup, optedInFilter]);
 
   // Fetch imported files whenever page or limit changes
   useEffect(() => {
     fetchImportJobs();
   }, [importPage, importLimit]);
 
-  // Fetch available tags once on mount
+  // Fetch available tags & groups once on mount
   useEffect(() => {
     fetchTags();
+    fetchGroups();
   }, []);
 
   const fetchContacts = async () => {
@@ -113,6 +129,7 @@ export default function Contacts() {
         limit: contactsLimit,
         search,
         tag: selectedTag,
+        groupId: selectedGroup,
         optedIn: optedInFilter
       };
       const res = await api.get('/contacts', { params });
@@ -158,6 +175,144 @@ export default function Contacts() {
       if (res.data?.success) setTags(res.data.data || []);
     } catch (err) {
       console.error('Failed to load tags', err);
+    }
+  };
+
+  const fetchGroups = async () => {
+    try {
+      const res = await api.get('/contact-groups');
+      if (res.data?.success && Array.isArray(res.data.data)) {
+        setGroups(res.data.data);
+      }
+    } catch (err) {
+      console.error('Failed to load contact groups', err);
+    }
+  };
+
+  const pageIds = contacts.map((c) => Number(c.id));
+  const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selectAllMatching || selectedIds.includes(id));
+
+  const toggleSelectContact = (contactId) => {
+    const id = Number(contactId);
+    if (selectAllMatching) {
+      setSelectAllMatching(false);
+      setSelectedIds(pageIds.filter((pid) => pid !== id));
+      return;
+    }
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const toggleSelectPage = () => {
+    if (allPageSelected) {
+      setSelectAllMatching(false);
+      setSelectedIds((prev) => prev.filter((id) => !pageIds.includes(id)));
+    } else {
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...pageIds])));
+    }
+  };
+
+  const clearSelection = () => {
+    setSelectedIds([]);
+    setSelectAllMatching(false);
+  };
+
+  const buildBulkPayloadBase = () => ({
+    contactIds: selectAllMatching ? [] : selectedIds,
+    selectAllMatching,
+    filters: {
+      search,
+      tag: selectedTag,
+      groupId: selectedGroup,
+      optedIn: optedInFilter
+    }
+  });
+
+  const handleBulkSubmit = async (e) => {
+    e.preventDefault();
+    if (!bulkModal || bulkSubmitting) return;
+
+    try {
+      setBulkSubmitting(true);
+      let payload = { ...buildBulkPayloadBase(), action: bulkModal };
+
+      if (bulkModal === 'add_to_group' || bulkModal === 'remove_from_group') {
+        if (!bulkGroupId) {
+          setFeedbackMsg({ type: 'warning', text: 'Please select a contact group.' });
+          setBulkSubmitting(false);
+          return;
+        }
+        payload.groupId = Number(bulkGroupId);
+      } else if (bulkModal === 'add_tags') {
+        const tagNames = bulkNewTagsText
+          .split(',')
+          .map((t) => t.trim())
+          .filter(Boolean);
+        if (bulkSelectedTagIds.length === 0 && tagNames.length === 0) {
+          setFeedbackMsg({ type: 'warning', text: 'Please select or enter at least one tag.' });
+          setBulkSubmitting(false);
+          return;
+        }
+        payload.tagIds = bulkSelectedTagIds;
+        payload.tagNames = tagNames;
+      }
+
+      const res = await api.post('/contacts/bulk', payload);
+      if (res.data?.success) {
+        const count = res.data.data?.affectedCount || (selectAllMatching ? contactsPagination.total : selectedIds.length);
+        const actionMsg =
+          bulkModal === 'add_to_group'
+            ? `Added ${count} contact(s) to group!`
+            : bulkModal === 'remove_from_group'
+              ? `Removed ${count} contact(s) from group!`
+              : `Tags added to ${count} contact(s)!`;
+        setFeedbackMsg({ type: 'success', text: actionMsg });
+        setBulkModal(null);
+        setBulkGroupId('');
+        setBulkSelectedTagIds([]);
+        setBulkNewTagsText('');
+        clearSelection();
+        fetchContacts();
+        fetchTags();
+        fetchGroups();
+      }
+    } catch (err) {
+      setFeedbackMsg({
+        type: 'danger',
+        text: err.response?.data?.error?.message || err.message || 'Bulk action failed.'
+      });
+    } finally {
+      setBulkSubmitting(false);
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    const targetCount = selectAllMatching ? contactsPagination.total : selectedIds.length;
+    if (targetCount === 0) return;
+    if (!window.confirm(`Permanently delete ${targetCount} selected contact(s)? This cannot be undone.`)) return;
+
+    try {
+      setBulkSubmitting(true);
+      const res = await api.post('/contacts/bulk', {
+        ...buildBulkPayloadBase(),
+        action: 'delete'
+      });
+      if (res.data?.success) {
+        setFeedbackMsg({
+          type: 'success',
+          text: `Deleted ${res.data.data?.affectedCount || targetCount} selected contact(s).`
+        });
+        clearSelection();
+        fetchContacts();
+      }
+    } catch (err) {
+      setFeedbackMsg({
+        type: 'danger',
+        text: err.response?.data?.error?.message || err.message || 'Failed to delete selected contacts.'
+      });
+    } finally {
+      setBulkSubmitting(false);
     }
   };
 
@@ -483,6 +638,19 @@ export default function Contacts() {
 
             <select
               className="cnt-select"
+              value={selectedGroup}
+              onChange={(e) => setSelectedGroup(e.target.value)}
+            >
+              <option value="">All Contact Groups</option>
+              {groups.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              className="cnt-select"
               value={optedInFilter}
               onChange={(e) => setOptedInFilter(e.target.value)}
             >
@@ -518,10 +686,112 @@ export default function Contacts() {
             </div>
           </div>
 
+          {/* Bulk Selection Action Bar matching attached design */}
+          {(selectedIds.length > 0 || selectAllMatching) && (
+            <div
+              className="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 mb-3 border rounded-3"
+              style={{ backgroundColor: '#f8fafc', borderColor: '#e2e8f0' }}
+            >
+              <div className="d-flex flex-wrap align-items-center gap-2">
+                <span className="small fw-semibold text-dark me-1">
+                  {selectAllMatching
+                    ? `All ${contactsPagination.total.toLocaleString()} matching selected`
+                    : `${selectedIds.length} selected`}
+                </span>
+                {!selectAllMatching && allPageSelected && contactsPagination.total > selectedIds.length && (
+                  <button
+                    type="button"
+                    className="btn btn-link btn-sm p-0 text-decoration-none fw-semibold me-2"
+                    style={{ color: '#059669', fontSize: '0.8rem' }}
+                    onClick={() => setSelectAllMatching(true)}
+                  >
+                    Select all {contactsPagination.total.toLocaleString()} matching
+                  </button>
+                )}
+
+                {!isAgent && (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-sm bg-white d-inline-flex align-items-center gap-1 fw-semibold"
+                      style={{ border: '1px solid #86efac', color: '#16a34a', borderRadius: '8px', fontSize: '0.82rem' }}
+                      onClick={() => {
+                        setBulkGroupId(groups[0]?.id ? String(groups[0].id) : '');
+                        setBulkModal('add_to_group');
+                      }}
+                    >
+                      <i className="bi bi-folder-plus"></i>
+                      <span>Add to group</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="btn btn-sm bg-white d-inline-flex align-items-center gap-1 fw-semibold"
+                      style={{ border: '1px solid #86efac', color: '#16a34a', borderRadius: '8px', fontSize: '0.82rem' }}
+                      onClick={() => {
+                        setBulkGroupId(groups[0]?.id ? String(groups[0].id) : '');
+                        setBulkModal('remove_from_group');
+                      }}
+                    >
+                      <i className="bi bi-folder-minus"></i>
+                      <span>Remove from group</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="btn btn-sm bg-white d-inline-flex align-items-center gap-1 fw-semibold"
+                      style={{ border: '1px solid #86efac', color: '#16a34a', borderRadius: '8px', fontSize: '0.82rem' }}
+                      onClick={() => {
+                        setBulkSelectedTagIds([]);
+                        setBulkNewTagsText('');
+                        setBulkModal('add_tags');
+                      }}
+                    >
+                      <i className="bi bi-tags"></i>
+                      <span>Add tags</span>
+                    </button>
+                  </>
+                )}
+
+                {canDelete && (
+                  <button
+                    type="button"
+                    disabled={bulkSubmitting}
+                    className="btn btn-sm bg-white d-inline-flex align-items-center gap-1 fw-semibold"
+                    style={{ border: '1px solid #fca5a5', color: '#dc2626', borderRadius: '8px', fontSize: '0.82rem' }}
+                    onClick={handleBulkDelete}
+                  >
+                    <i className="bi bi-trash3"></i>
+                    <span>Delete</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  className="btn btn-sm btn-link text-decoration-none fw-semibold d-inline-flex align-items-center gap-1"
+                  style={{ color: '#059669', fontSize: '0.82rem' }}
+                  onClick={clearSelection}
+                >
+                  <i className="bi bi-x-lg" style={{ fontSize: '0.72rem' }}></i>
+                  <span>Clear</span>
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="table-responsive">
             <table className="cnt-table">
               <thead>
                 <tr>
+                  <th style={{ width: '40px' }}>
+                    <input
+                      type="checkbox"
+                      className="form-check-input"
+                      checked={allPageSelected}
+                      onChange={toggleSelectPage}
+                      aria-label="Select all contacts on this page"
+                    />
+                  </th>
                   <th>Customer / Name</th>
                   <th>Phone (E.164)</th>
                   <th>Tags</th>
@@ -532,14 +802,14 @@ export default function Contacts() {
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan="5" className="text-center py-5">
+                    <td colSpan="6" className="text-center py-5">
                       <div className="spinner-border text-success" role="status"></div>
                       <div className="text-muted small mt-2">Loading contacts...</div>
                     </td>
                   </tr>
                 ) : contacts.length === 0 ? (
                   <tr>
-                    <td colSpan="5" className="text-center py-5 text-muted">
+                    <td colSpan="6" className="text-center py-5 text-muted">
                       No contacts found matching your search. Add contacts manually or upload a CSV / Excel file!
                     </td>
                   </tr>
@@ -547,9 +817,19 @@ export default function Contacts() {
                   contacts.map((c) => {
                     const isOptedIn = Boolean(c.is_opted_in);
                     const { letter, style: avatarStyle } = getAvatarStyle(c.name);
+                    const isChecked = selectAllMatching || selectedIds.includes(Number(c.id));
 
                     return (
-                      <tr key={c.id}>
+                      <tr key={c.id} className={isChecked ? 'table-success bg-opacity-10' : ''}>
+                        <td>
+                          <input
+                            type="checkbox"
+                            className="form-check-input"
+                            checked={isChecked}
+                            onChange={() => toggleSelectContact(c.id)}
+                            aria-label={`Select ${c.name || c.phone}`}
+                          />
+                        </td>
                         <td>
                           <div className="cnt-customer-col">
                             <div
@@ -1399,6 +1679,123 @@ export default function Contacts() {
                   </div>
                 </form>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* Bulk Group / Tags Action Modal */}
+        {bulkModal && (
+          <div className="resend-modal-backdrop" onClick={() => setBulkModal(null)}>
+            <div className="resend-modal-card" style={{ maxWidth: '480px' }} onClick={(e) => e.stopPropagation()}>
+              <div className="resend-modal-header">
+                <div className="d-flex align-items-center gap-3">
+                  <div className="resend-modal-header-icon">
+                    <i className={`bi ${bulkModal === 'add_tags' ? 'bi-tags-fill' : bulkModal === 'remove_from_group' ? 'bi-folder-minus' : 'bi-folder-plus'}`}></i>
+                  </div>
+                  <div>
+                    <h5 className="resend-modal-title">
+                      {bulkModal === 'add_to_group'
+                        ? 'Add Selected Contacts to Group'
+                        : bulkModal === 'remove_from_group'
+                          ? 'Remove Selected Contacts from Group'
+                          : 'Add Tags to Selected Contacts'}
+                    </h5>
+                    <p className="resend-modal-sub">
+                      Applying to {selectAllMatching ? `all ${contactsPagination.total} matching` : `${selectedIds.length} selected`} contact(s)
+                    </p>
+                  </div>
+                </div>
+                <button type="button" className="resend-modal-close-btn" onClick={() => setBulkModal(null)}>
+                  <i className="bi bi-x-lg"></i>
+                </button>
+              </div>
+
+              <form onSubmit={handleBulkSubmit}>
+                <div className="resend-modal-body">
+                  {(bulkModal === 'add_to_group' || bulkModal === 'remove_from_group') ? (
+                    <div>
+                      <label className="form-label small fw-bold">Select Contact Group</label>
+                      {groups.length === 0 ? (
+                        <div className="alert alert-warning small mb-0">
+                          No contact groups found yet. Create a group in <Link to="/contacts/groups" className="alert-link">Contact Groups</Link> first.
+                        </div>
+                      ) : (
+                        <select
+                          className="form-select"
+                          value={bulkGroupId}
+                          onChange={(e) => setBulkGroupId(e.target.value)}
+                          required
+                        >
+                          <option value="">Choose a group...</option>
+                          {groups.map((g) => (
+                            <option key={g.id} value={g.id}>
+                              {g.name} ({g.member_count || 0} members)
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+                  ) : (
+                    <div>
+                      {tags.length > 0 && (
+                        <div className="mb-3">
+                          <label className="form-label small fw-bold">Select Existing Tags</label>
+                          <div className="d-flex flex-wrap gap-2">
+                            {tags.map((t) => {
+                              const tId = Number(t.id);
+                              const active = bulkSelectedTagIds.includes(tId);
+                              return (
+                                <button
+                                  key={tId || t.name}
+                                  type="button"
+                                  onClick={() =>
+                                    setBulkSelectedTagIds((prev) =>
+                                      prev.includes(tId) ? prev.filter((id) => id !== tId) : [...prev, tId]
+                                    )
+                                  }
+                                  className={`btn btn-sm rounded-pill ${active ? 'btn-success text-white' : 'btn-outline-secondary'}`}
+                                  style={active ? { backgroundColor: '#059669', borderColor: '#059669' } : {}}
+                                >
+                                  <i className={`bi ${active ? 'bi-check2' : 'bi-tag'} me-1`}></i>
+                                  {t.name}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                      <div>
+                        <label className="form-label small fw-bold">Or Create &amp; Assign New Tags (comma separated)</label>
+                        <input
+                          type="text"
+                          className="form-control"
+                          placeholder="e.g. VIP, Doctor, SummerOffer"
+                          value={bulkNewTagsText}
+                          onChange={(e) => setBulkNewTagsText(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="d-flex justify-content-end gap-2 mt-4 pt-3 border-top">
+                    <button
+                      type="button"
+                      className="btn btn-outline-secondary px-3"
+                      style={{ borderRadius: '10px' }}
+                      onClick={() => setBulkModal(null)}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={bulkSubmitting || ((bulkModal === 'add_to_group' || bulkModal === 'remove_from_group') && groups.length === 0)}
+                      className="mc-hero-btn-create"
+                    >
+                      {bulkSubmitting ? 'Applying...' : 'Apply'}
+                    </button>
+                  </div>
+                </div>
+              </form>
             </div>
           </div>
         )}
