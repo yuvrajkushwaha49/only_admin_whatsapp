@@ -20,6 +20,11 @@ export default function Analytics() {
   const [messagesData, setMessagesData] = useState(null);
   const [templatesData, setTemplatesData] = useState(null);
 
+  // Campaign Send Activity Viewer
+  const [selectedActivityCampaign, setSelectedActivityCampaign] = useState('');
+  const [activityDetail, setActivityDetail] = useState(null);
+  const [loadingActivity, setLoadingActivity] = useState(false);
+
   const showToast = (type, text) => {
     setToastMsg({ type, text });
     setTimeout(() => setToastMsg(null), 4000);
@@ -94,9 +99,38 @@ export default function Analytics() {
     }
   };
 
-  const totalSent = Number(dashboardStats?.kpis?.messagesSent || 0);
-  const deliveryRate = Number(dashboardStats?.kpis?.deliveryRate || 0);
-  const readRate = Number(dashboardStats?.kpis?.readRate || 0);
+  const handleSelectActivityCampaign = async (hashId) => {
+    setSelectedActivityCampaign(hashId);
+    if (!hashId) {
+      setActivityDetail(null);
+      return;
+    }
+    try {
+      setLoadingActivity(true);
+      const res = await api.get(`/campaigns/${hashId}`);
+      if (res.data?.success && res.data.data) {
+        setActivityDetail(res.data.data);
+      } else {
+        setActivityDetail(null);
+      }
+    } catch (err) {
+      showToast('danger', err.response?.data?.message || 'Failed to load campaign send activity.');
+      setActivityDetail(null);
+    } finally {
+      setLoadingActivity(false);
+    }
+  };
+
+  const campSummary = campaignsData?.summary || {};
+  const totalCampaignsCount = Number(dashboardStats?.kpis?.totalCampaigns ?? campSummary.totalCampaigns ?? 0);
+  const totalRecipientsCount = Number(dashboardStats?.kpis?.totalRecipients ?? campSummary.totalRecipients ?? 0);
+  const totalSent = Number(dashboardStats?.kpis?.messagesSent ?? campSummary.totalSent ?? 0);
+  const totalDelivered = Number(dashboardStats?.kpis?.deliveredMessages ?? dashboardStats?.kpis?.delivered ?? campSummary.totalDelivered ?? 0);
+  const totalRead = Number(dashboardStats?.kpis?.readMessages ?? dashboardStats?.kpis?.read ?? campSummary.totalRead ?? 0);
+  const totalFailed = Number(dashboardStats?.kpis?.failedMessages ?? dashboardStats?.kpis?.failed ?? campSummary.totalFailed ?? 0);
+  const deliveryRate = Number(dashboardStats?.kpis?.deliveryRate ?? campSummary.avgDeliveryRate ?? 0);
+  const readRate = Number(dashboardStats?.kpis?.readRate ?? campSummary.avgReadRate ?? 0);
+  const campaignOptions = campaignsData?.campaigns || [];
 
   return (
     <div className="contact-groups-page pb-5">
@@ -149,6 +183,7 @@ export default function Analytics() {
               <option value="Last 7 Days">Last 7 Days</option>
               <option value="Last 30 Days">Last 30 Days</option>
               <option value="This Month">This Month</option>
+              <option value="All Time">All Time</option>
             </select>
 
             <button
@@ -180,36 +215,202 @@ export default function Analytics() {
           </div>
         </div>
 
-        {/* 3 Stats Cards Row (Exact match with Organize Your Contacts) */}
-        <div className="cg-stats-grid">
-          <div className="cg-stat-card">
-            <div className="cg-stat-icon-wrap cg-stat-icon-blue">
-              <i className="bi bi-send-fill"></i>
+        {/* Analytics 8-Card Summary & Campaign Send Activity Viewer */}
+        <div className="cg-card mb-4">
+          <div className="d-flex align-items-center justify-content-between mb-3">
+            <h2 className="cg-card-title mb-0">Analytics</h2>
+          </div>
+
+          <div className="anx-grid-8">
+            <div className="anx-kpi-card anx-kpi-purple">
+              <div className="anx-kpi-icon">
+                <i className="bi bi-megaphone"></i>
+              </div>
+              <div>
+                <div className="anx-kpi-val">{totalCampaignsCount.toLocaleString()}</div>
+                <div className="anx-kpi-label">Campaigns</div>
+              </div>
             </div>
-            <div>
-              <div className="cg-stat-label">Total Messages Sent</div>
-              <div className="cg-stat-value">{totalSent.toLocaleString()}</div>
+
+            <div className="anx-kpi-card anx-kpi-cyan">
+              <div className="anx-kpi-icon">
+                <i className="bi bi-people"></i>
+              </div>
+              <div>
+                <div className="anx-kpi-val">{totalRecipientsCount.toLocaleString()}</div>
+                <div className="anx-kpi-label">Recipients</div>
+              </div>
+            </div>
+
+            <div className="anx-kpi-card anx-kpi-indigo">
+              <div className="anx-kpi-icon">
+                <i className="bi bi-send"></i>
+              </div>
+              <div>
+                <div className="anx-kpi-val">{totalSent.toLocaleString()}</div>
+                <div className="anx-kpi-label">Sent</div>
+              </div>
+            </div>
+
+            <div className="anx-kpi-card anx-kpi-green">
+              <div className="anx-kpi-icon">
+                <i className="bi bi-check-circle"></i>
+              </div>
+              <div>
+                <div className="anx-kpi-val">{totalDelivered.toLocaleString()}</div>
+                <div className="anx-kpi-label">Delivered</div>
+              </div>
+            </div>
+
+            <div className="anx-kpi-card anx-kpi-blue">
+              <div className="anx-kpi-icon">
+                <i className="bi bi-eye"></i>
+              </div>
+              <div>
+                <div className="anx-kpi-val">{totalRead.toLocaleString()}</div>
+                <div className="anx-kpi-label">Read</div>
+              </div>
+            </div>
+
+            <div className="anx-kpi-card anx-kpi-red">
+              <div className="anx-kpi-icon">
+                <i className="bi bi-x-circle"></i>
+              </div>
+              <div>
+                <div className="anx-kpi-val">{totalFailed.toLocaleString()}</div>
+                <div className="anx-kpi-label">Failed</div>
+              </div>
+            </div>
+
+            <div className="anx-kpi-card anx-kpi-teal">
+              <div className="anx-kpi-icon">
+                <i className="bi bi-graph-up-arrow"></i>
+              </div>
+              <div>
+                <div className="anx-kpi-val">{deliveryRate}%</div>
+                <div className="anx-kpi-label">Delivery Rate</div>
+              </div>
+            </div>
+
+            <div className="anx-kpi-card anx-kpi-orange">
+              <div className="anx-kpi-icon">
+                <i className="bi bi-percent"></i>
+              </div>
+              <div>
+                <div className="anx-kpi-val">{readRate}%</div>
+                <div className="anx-kpi-label">Read Rate</div>
+              </div>
             </div>
           </div>
 
-          <div className="cg-stat-card">
-            <div className="cg-stat-icon-wrap cg-stat-icon-green">
-              <i className="bi bi-patch-check-fill"></i>
-            </div>
-            <div>
-              <div className="cg-stat-label">Delivery Success Rate</div>
-              <div className="cg-stat-value text-green">{deliveryRate}%</div>
-            </div>
-          </div>
+          {/* View a campaign's send activity selector */}
+          <div>
+            <label className="form-label small fw-semibold text-dark mb-2">
+              View a campaign&apos;s send activity
+            </label>
+            <div className="d-flex flex-wrap align-items-center gap-3">
+              <select
+                className="form-select anx-campaign-select"
+                value={selectedActivityCampaign}
+                onChange={(e) => handleSelectActivityCampaign(e.target.value)}
+              >
+                <option value="">Select a campaign</option>
+                {campaignOptions.map((c) => {
+                  const secureId = c.hash_id || String(c.id);
+                  return (
+                    <option key={c.id} value={secureId}>
+                      {c.name} ({c.sent || 0} sent)
+                    </option>
+                  );
+                })}
+              </select>
 
-          <div className="cg-stat-card">
-            <div className="cg-stat-icon-wrap cg-stat-icon-cyan">
-              <i className="bi bi-eye-fill"></i>
+              {activityDetail?.campaign && (
+                <Link
+                  to={`/campaigns/${activityDetail.campaign.hash_id || selectedActivityCampaign}`}
+                  className="btn btn-sm btn-outline-success fw-semibold d-inline-flex align-items-center gap-1"
+                  style={{ borderRadius: '8px' }}
+                >
+                  <span>Open Full Report</span>
+                  <i className="bi bi-box-arrow-up-right"></i>
+                </Link>
+              )}
             </div>
-            <div>
-              <div className="cg-stat-label">Read Engagement Rate</div>
-              <div className="cg-stat-value" style={{ color: '#0284c7' }}>{readRate}%</div>
-            </div>
+
+            {loadingActivity && (
+              <div className="text-muted small mt-3">
+                <span className="spinner-border spinner-border-sm text-success me-2"></span>
+                Loading campaign send activity...
+              </div>
+            )}
+
+            {!loadingActivity && activityDetail && (
+              <div className="mt-3 pt-3 border-top">
+                <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                  <div className="small fw-bold text-dark">
+                    {activityDetail.campaign?.name} — Send Activity ({(activityDetail.recipients || []).length} recipients)
+                  </div>
+                  <div className="d-flex flex-wrap gap-2 small">
+                    <span className="badge bg-light text-dark border">Sent: {activityDetail.campaign?.sent_count || 0}</span>
+                    <span className="badge bg-success-subtle text-success border border-success-subtle">Delivered: {activityDetail.campaign?.delivered_count || 0}</span>
+                    <span className="badge bg-primary-subtle text-primary border border-primary-subtle">Read: {activityDetail.campaign?.read_count || 0}</span>
+                    <span className="badge bg-danger-subtle text-danger border border-danger-subtle">Failed: {activityDetail.campaign?.failed_count || 0}</span>
+                  </div>
+                </div>
+
+                <div className="table-responsive" style={{ maxHeight: '320px', overflowY: 'auto' }}>
+                  <table className="table analytics-table align-middle mb-0">
+                    <thead>
+                      <tr>
+                        <th>Contact</th>
+                        <th>Phone</th>
+                        <th>Status</th>
+                        <th>Sent At</th>
+                        <th>Delivered At</th>
+                        <th>Read At</th>
+                        <th>Note / Error</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(activityDetail.recipients || []).length === 0 ? (
+                        <tr>
+                          <td colSpan="7" className="text-center py-4 text-muted small">
+                            No recipient logs recorded for this campaign yet.
+                          </td>
+                        </tr>
+                      ) : (
+                        (activityDetail.recipients || []).slice(0, 100).map((rec) => {
+                          const st = String(rec.status || 'pending').toLowerCase();
+                          const badgeCls =
+                            st === 'read' || st === 'delivered'
+                              ? 'completed'
+                              : st === 'failed'
+                                ? 'failed'
+                                : 'running';
+                          return (
+                            <tr key={rec.id || rec.phone}>
+                              <td className="fw-semibold text-dark">{rec.contact_name || rec.name || 'Customer'}</td>
+                              <td className="font-monospace small">{rec.phone}</td>
+                              <td>
+                                <span className={`analytics-badge-status ${badgeCls}`}>
+                                  {st.toUpperCase()}
+                                </span>
+                              </td>
+                              <td className="small text-muted">{rec.sent_at ? new Date(rec.sent_at).toLocaleString() : '—'}</td>
+                              <td className="small text-success">{rec.delivered_at ? new Date(rec.delivered_at).toLocaleString() : '—'}</td>
+                              <td className="small text-primary">{rec.read_at ? new Date(rec.read_at).toLocaleString() : '—'}</td>
+                              <td className="small text-danger" style={{ maxWidth: '220px' }}>
+                                {rec.error_message || rec.failed_reason || rec.skip_reason || '—'}
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 

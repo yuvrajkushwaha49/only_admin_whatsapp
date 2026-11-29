@@ -1,4 +1,5 @@
-import { executeQuery, isUsingFallback } from '../../database/db.js';
+import { executeQuery, isUsingFallback, getMemoryStore } from '../../database/db.js';
+import { encodeHashId } from '../../utils/hashId.js';
 
 /**
  * 1. Main Dashboard & Overview Analytics - 100% Direct from Database
@@ -47,6 +48,7 @@ export async function getDashboardStats(businessId, timeRange = 'Last 7 Days', u
 
   // 2. Campaign Aggregations directly from MySQL
   let totalCampaigns = 0;
+  let totalRecipients = 0;
   let campSent = 0;
   let campDelivered = 0;
   let campRead = 0;
@@ -56,6 +58,7 @@ export async function getDashboardStats(businessId, timeRange = 'Last 7 Days', u
     const campAggRows = await executeQuery(
       `SELECT 
         COUNT(*) as totalCampaigns,
+        COALESCE(SUM(total_recipients), 0) as totalRecipients,
         COALESCE(SUM(sent_count), 0) as totalSent,
         COALESCE(SUM(delivered_count), 0) as totalDelivered,
         COALESCE(SUM(read_count), 0) as totalRead,
@@ -66,6 +69,7 @@ export async function getDashboardStats(businessId, timeRange = 'Last 7 Days', u
     );
     const cStats = campAggRows?.[0];
     totalCampaigns = Number(cStats?.totalCampaigns || 0);
+    totalRecipients = Number(cStats?.totalRecipients || 0);
     campSent = Number(cStats?.totalSent || 0);
     campDelivered = Number(cStats?.totalDelivered || 0);
     campRead = Number(cStats?.totalRead || 0);
@@ -357,6 +361,7 @@ export async function getDashboardStats(businessId, timeRange = 'Last 7 Days', u
     totalContacts: allTimeContacts,
     newContacts: periodContacts,
     totalCampaigns,
+    totalRecipients,
     messagesSent: totalSent,
     messagesSentToday,
     deliveredMessages: totalDelivered,
@@ -411,7 +416,7 @@ export async function getDashboardStats(businessId, timeRange = 'Last 7 Days', u
  */
 export async function getCampaignAnalytics(businessId, query = {}) {
   const numBusinessId = Number(businessId);
-  const timeRange = query.timeRange || query.period || 'Last 7 Days';
+  const timeRange = typeof query === 'string' ? query : (query?.timeRange || query?.period || 'Last 7 Days');
   let dateFilter = '';
 
   if (timeRange === 'Today') {
@@ -425,46 +430,79 @@ export async function getCampaignAnalytics(businessId, query = {}) {
   }
 
   try {
-    const rows = await executeQuery(
-      `SELECT 
-        c.id, c.name, c.status, c.total_recipients,
-        c.sent_count, c.delivered_count, c.read_count, c.failed_count,
-        c.created_at,
-        t.name as template_name,
-        wa.display_name as account_name
-       FROM campaigns c
-       LEFT JOIN templates t ON c.template_id = t.id
-       LEFT JOIN whatsapp_accounts wa ON c.whatsapp_account_id = wa.id
-       WHERE c.business_id = ? ${dateFilter}
-       ORDER BY c.id DESC LIMIT 50`,
-      [numBusinessId]
-    );
+    let list = [];
+    if (isUsingFallback()) {
+      const store = getMemoryStore();
+      list = (store.campaigns || [])
+        .filter(c => Number(c.business_id) === numBusinessId)
+        .sort((a, b) => Number(b.id) - Number(a.id))
+        .slice(0, 100)
+        .map(c => {
+          const sent = Number(c.sent_count || 0);
+          const del = Number(c.delivered_count || 0);
+          const read = Number(c.read_count || 0);
+          const failed = Number(c.failed_count || 0);
+          return {
+            id: c.id,
+            hash_id: encodeHashId(c.id),
+            name: c.name || `Campaign #${c.id}`,
+            status: c.status || 'completed',
+            totalRecipients: Number(c.total_recipients || sent || 0),
+            sent,
+            delivered: del,
+            read,
+            failed,
+            deliveryRate: sent > 0 ? Number(((del / sent) * 100).toFixed(1)) : 0,
+            readRate: del > 0 ? Number(((read / del) * 100).toFixed(1)) : 0,
+            templateName: '',
+            accountName: '',
+            createdAt: c.created_at
+          };
+        });
+    } else {
+      const rows = await executeQuery(
+        `SELECT 
+          c.id, c.name, c.status, c.total_recipients,
+          c.sent_count, c.delivered_count, c.read_count, c.failed_count,
+          c.created_at,
+          t.name as template_name,
+          wa.display_name as account_name
+         FROM campaigns c
+         LEFT JOIN templates t ON c.template_id = t.id
+         LEFT JOIN whatsapp_accounts wa ON c.whatsapp_account_id = wa.id
+         WHERE c.business_id = ? ${dateFilter}
+         ORDER BY c.id DESC LIMIT 100`,
+        [numBusinessId]
+      );
 
-    const list = (rows || []).map(c => {
-      const sent = Number(c.sent_count || 0);
-      const del = Number(c.delivered_count || 0);
-      const read = Number(c.read_count || 0);
-      const failed = Number(c.failed_count || 0);
-      const deliveryRate = sent > 0 ? Number(((del / sent) * 100).toFixed(1)) : 0;
-      const readRate = del > 0 ? Number(((read / del) * 100).toFixed(1)) : 0;
+      list = (rows || []).map(c => {
+        const sent = Number(c.sent_count || 0);
+        const del = Number(c.delivered_count || 0);
+        const read = Number(c.read_count || 0);
+        const failed = Number(c.failed_count || 0);
+        const deliveryRate = sent > 0 ? Number(((del / sent) * 100).toFixed(1)) : 0;
+        const readRate = del > 0 ? Number(((read / del) * 100).toFixed(1)) : 0;
 
-      return {
-        id: c.id,
-        name: c.name || `Campaign #${c.id}`,
-        status: c.status || 'completed',
-        totalRecipients: Number(c.total_recipients || sent || 0),
-        sent,
-        delivered: del,
-        read,
-        failed,
-        deliveryRate,
-        readRate,
-        templateName: c.template_name || '',
-        accountName: c.account_name || '',
-        createdAt: c.created_at
-      };
-    });
+        return {
+          id: c.id,
+          hash_id: encodeHashId(c.id),
+          name: c.name || `Campaign #${c.id}`,
+          status: c.status || 'completed',
+          totalRecipients: Number(c.total_recipients || sent || 0),
+          sent,
+          delivered: del,
+          read,
+          failed,
+          deliveryRate,
+          readRate,
+          templateName: c.template_name || '',
+          accountName: c.account_name || '',
+          createdAt: c.created_at
+        };
+      });
+    }
 
+    const totalRecipients = list.reduce((acc, c) => acc + c.totalRecipients, 0);
     const totalSent = list.reduce((acc, c) => acc + c.sent, 0);
     const totalDelivered = list.reduce((acc, c) => acc + c.delivered, 0);
     const totalRead = list.reduce((acc, c) => acc + c.read, 0);
@@ -474,6 +512,7 @@ export async function getCampaignAnalytics(businessId, query = {}) {
       campaigns: list,
       summary: {
         totalCampaigns: list.length,
+        totalRecipients,
         totalSent,
         totalDelivered,
         totalRead,
@@ -493,7 +532,7 @@ export async function getCampaignAnalytics(businessId, query = {}) {
  */
 export async function getMessageAnalytics(businessId, query = {}) {
   const numBusinessId = Number(businessId);
-  const timeRange = query.timeRange || query.period || 'Last 7 Days';
+  const timeRange = typeof query === 'string' ? query : (query?.timeRange || query?.period || 'Last 7 Days');
   let dateFilter = '';
 
   if (timeRange === 'Today') {
