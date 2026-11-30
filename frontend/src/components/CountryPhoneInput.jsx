@@ -160,20 +160,29 @@ export default function CountryPhoneInput({
           <i className="bi bi-whatsapp text-success"></i>
         </span>
       )}
-      <select
-        className="form-select bg-light fw-medium text-dark"
-        style={{ maxWidth: size === 'sm' ? '155px' : '180px', flex: '0 0 auto' }}
-        value={onlyIndia ? '91' : selectedCode}
-        onChange={(e) => handleCountryChange(e.target.value)}
-        disabled={disabled}
-        aria-label="Country code"
-      >
-        {availableCodes.map((c) => (
-          <option key={c.code} value={c.code}>
-            {c.label}
-          </option>
-        ))}
-      </select>
+      {onlyIndia ? (
+        <span
+          className="input-group-text bg-light fw-medium text-dark"
+          style={{ whiteSpace: 'nowrap' }}
+        >
+          India (+91)
+        </span>
+      ) : (
+        <select
+          className="form-select bg-light fw-medium text-dark"
+          style={{ maxWidth: size === 'sm' ? '155px' : '180px', flex: '0 0 auto' }}
+          value={selectedCode}
+          onChange={(e) => handleCountryChange(e.target.value)}
+          disabled={disabled}
+          aria-label="Country code"
+        >
+          {availableCodes.map((c) => (
+            <option key={c.code} value={c.code}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+      )}
       <input
         type="tel"
         className="form-control"
