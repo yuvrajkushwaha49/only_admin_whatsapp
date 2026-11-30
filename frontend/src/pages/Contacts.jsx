@@ -110,17 +110,29 @@ export default function Contacts() {
     setContactsPage(1);
     setSelectedIds([]);
     setSelectAllMatching(false);
-  }, [selectedTag, selectedGroup, optedInFilter]);
+  }, [selectedTag, selectedGroup]);
 
   // Fetch contacts whenever page, limit, or filters change
   useEffect(() => {
     fetchContacts();
-  }, [contactsPage, contactsLimit, selectedTag, selectedGroup, optedInFilter]);
+  }, [contactsPage, contactsLimit, selectedTag, selectedGroup]);
 
-  // Fetch imported files whenever page or limit changes
+  // Debounced live search when typing in "Search name or phone"
+  const isFirstSearchRender = useRef(true);
   useEffect(() => {
-    fetchImportJobs();
-  }, [importPage, importLimit]);
+    if (isFirstSearchRender.current) {
+      isFirstSearchRender.current = false;
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (contactsPage !== 1) {
+        setContactsPage(1);
+      } else {
+        fetchContacts();
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
 
   // Fetch available tags & groups once on mount
   useEffect(() => {
@@ -556,6 +568,19 @@ export default function Contacts() {
     };
   };
 
+  const formatContactDate = (val) => {
+    if (!val) return '—';
+    const d = new Date(val);
+    if (isNaN(d.getTime())) return '—';
+    const day = d.toLocaleDateString('en-GB', { day: '2-digit' });
+    const month = d.toLocaleDateString('en-US', { month: 'short' });
+    const year = d.getFullYear();
+    const time = d
+      .toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true })
+      .toUpperCase();
+    return `${day} ${month}, ${year}, ${time}`;
+  };
+
   return (
     <div>
       <AiwavoHeader
@@ -564,147 +589,58 @@ export default function Contacts() {
         onToggleSidebar={onToggleSidebar}
       />
 
-      <div className="cnt-page-container">
+      <div className="cg2-viewport">
         {/* Feedback Alert */}
         {feedbackMsg.text && (
-          <div className={`alert alert-${feedbackMsg.type} alert-dismissible fade show mb-4 shadow-sm`} role="alert">
-            <div className="d-flex align-items-center gap-2">
-              <i className={`bi ${feedbackMsg.type === 'success' ? 'bi-check-circle-fill' : 'bi-exclamation-triangle-fill'} fs-5`}></i>
+          <div className={`alert alert-${feedbackMsg.type} alert-dismissible fade show mb-3 shadow-sm`} role="alert">
+            <div className="d-flex align-items-center gap-2 small">
+              <i className={`bi ${feedbackMsg.type === 'success' ? 'bi-check-circle-fill text-success' : 'bi-exclamation-triangle-fill'} fs-5`}></i>
               <div>{feedbackMsg.text}</div>
             </div>
             <button type="button" className="btn-close" onClick={() => setFeedbackMsg({ type: '', text: '' })}></button>
           </div>
         )}
 
-        {/* 1. Manage Your Contacts Hero Banner */}
-        <div className="cnt-hero-banner">
-          <div className="cnt-hero-left">
-            <div className="cnt-hero-icon">
-              <i className="bi bi-people-fill"></i>
+        {/* Main All Contacts Card Matching Reference Design */}
+        <div className="cnt-v2-card">
+          {/* Card Header */}
+          <div className="cnt-v2-header">
+            <div className="d-flex align-items-baseline gap-2 flex-wrap">
+              <h1 className="cnt-v2-title">All Contacts</h1>
+              <span className="cnt-v2-count">
+                {contactsPagination.total.toLocaleString()} {contactsPagination.total === 1 ? 'contact' : 'contacts'}
+              </span>
             </div>
-            <div>
-              <h1 className="cnt-hero-title">Manage Your Contacts</h1>
-              <p className="cnt-hero-subtitle">
-                Add, import and manage your verified WhatsApp contacts with consent records.
-              </p>
-            </div>
-          </div>
-
-          <div className="cnt-hero-actions">
-            {!isAgent && (
-              <>
-                <Link to="/contacts/groups" className="cnt-hero-btn-green-outline" title="Manage Contact Groups">
-                  <i className="bi bi-folder-fill"></i>
-                  <span>Contact Groups</span>
-                </Link>
-
-                <Link to="/imports" className="cnt-hero-btn-outline" title="Bulk Import Contacts from CSV / Excel">
-                  <i className="bi bi-file-earmark-arrow-up"></i>
-                  <span>Import CSV / Excel</span>
-                </Link>
-              </>
-            )}
 
             <button
               type="button"
               onClick={handleOpenAddModal}
-              className="cnt-hero-btn-green-solid"
+              className="cnt-v2-add-btn"
               title="Add Single Contact"
             >
-              <i className="bi bi-person-plus-fill"></i>
+              <i className="bi bi-plus-lg"></i>
               <span>Add Contact</span>
             </button>
           </div>
-        </div>
 
-        {/* 2. Four KPI Metric Cards */}
-        <div className="cnt-kpi-grid">
-          {/* Card 1: Total Contacts */}
-          <div className="cnt-kpi-card">
-            <div className="cnt-kpi-icon-circle" style={{ background: '#ecfdf5', color: '#10b981' }}>
-              <i className="bi bi-people-fill"></i>
-            </div>
-            <div className="cnt-kpi-info">
-              <div className="cnt-kpi-val-row">
-                <span className="cnt-kpi-value">{totalContacts.toLocaleString()}</span>
-                <span className="cnt-kpi-trend">Live</span>
-              </div>
-              <span className="cnt-kpi-label">Total Contacts</span>
-            </div>
-          </div>
-
-          {/* Card 2: Opted-in Contacts */}
-          <div className="cnt-kpi-card">
-            <div className="cnt-kpi-icon-circle" style={{ background: '#ecfdf5', color: '#10b981' }}>
-              <i className="bi bi-people-fill"></i>
-            </div>
-            <div className="cnt-kpi-info">
-              <div className="cnt-kpi-val-row">
-                <span className="cnt-kpi-value">{optedInCount.toLocaleString()}</span>
-              </div>
-              <span className="cnt-kpi-label">Opted-in Contacts</span>
-            </div>
-          </div>
-
-          {/* Card 3: Unsubscribed */}
-          <div className="cnt-kpi-card">
-            <div className="cnt-kpi-icon-circle" style={{ background: '#eff6ff', color: '#3b82f6' }}>
-              <i className="bi bi-person-slash"></i>
-            </div>
-            <div className="cnt-kpi-info">
-              <div className="cnt-kpi-val-row">
-                <span className="cnt-kpi-value">{unsubscribedCount.toLocaleString()}</span>
-              </div>
-              <span className="cnt-kpi-label">Unsubscribed</span>
-            </div>
-          </div>
-
-          {/* Card 4: Suppressed (Do Not Contact) */}
-          <div className="cnt-kpi-card">
-            <div className="cnt-kpi-icon-circle" style={{ background: '#fef2f2', color: '#ef4444' }}>
-              <i className="bi bi-shield-x"></i>
-            </div>
-            <div className="cnt-kpi-info">
-              <div className="cnt-kpi-val-row">
-                <span className="cnt-kpi-value">{suppressedCount.toLocaleString()}</span>
-              </div>
-              <span className="cnt-kpi-label">Suppressed (Do Not Contact)</span>
-            </div>
-          </div>
-        </div>
-
-        {/* 3. Search and Filter Bar */}
-        <div className="cnt-search-card">
-          <form onSubmit={handleSearchSubmit} className="cnt-filter-form">
-            <div className="cnt-search-input-wrap">
+          {/* Inline Search + All Groups + All Tags Filters */}
+          <form onSubmit={handleSearchSubmit} className="cnt-v2-filter-row">
+            <div className="cnt-v2-search-box">
               <i className="bi bi-search text-muted"></i>
               <input
                 type="text"
-                placeholder="Search by phone, customer name, or email..."
+                placeholder="Search name or phone"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
 
             <select
-              className="cnt-select"
-              value={selectedTag}
-              onChange={(e) => setSelectedTag(e.target.value)}
-            >
-              <option value="">All Segment Tags</option>
-              {tags.map((t) => (
-                <option key={t.id || t.name} value={t.name}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-
-            <select
-              className="cnt-select"
+              className="cnt-v2-select"
               value={selectedGroup}
               onChange={(e) => setSelectedGroup(e.target.value)}
             >
-              <option value="">All Contact Groups</option>
+              <option value="">All Groups</option>
               {groups.map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.name}
@@ -713,43 +649,20 @@ export default function Contacts() {
             </select>
 
             <select
-              className="cnt-select"
-              value={optedInFilter}
-              onChange={(e) => setOptedInFilter(e.target.value)}
+              className="cnt-v2-select"
+              value={selectedTag}
+              onChange={(e) => setSelectedTag(e.target.value)}
             >
-              <option value="">All Consent Status</option>
-              <option value="true">Opted In Only</option>
-              <option value="false">Unsubscribed Only</option>
+              <option value="">All Tags</option>
+              {tags.map((t) => (
+                <option key={t.id || t.name} value={t.name}>
+                  {t.name}
+                </option>
+              ))}
             </select>
-
-            <button type="submit" className="cnt-btn-filter">
-              <i className="bi bi-funnel-fill"></i>
-              <span>Filter</span>
-            </button>
           </form>
-        </div>
 
-        {/* 4. Contacts Data Table Card with Pagination */}
-        <div className="cnt-table-card mb-4">
-          <div className="cnt-table-header-row">
-            <div>
-              <h5 className="cnt-table-title">Contacts Directory ({contactsPagination.total.toLocaleString()})</h5>
-              <span className="cnt-table-subtext">Verified contacts strictly scoped to your workspace</span>
-            </div>
-            <div className="d-flex align-items-center gap-2">
-              <button
-                type="button"
-                onClick={fetchContacts}
-                className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
-                title="Refresh contacts"
-              >
-                <i className="bi bi-arrow-clockwise"></i>
-                <span className="d-none d-sm-inline">Refresh</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Bulk Selection Action Bar matching attached design */}
+          {/* Bulk Selection Action Bar */}
           {(selectedIds.length > 0 || selectAllMatching) && (
             <div
               className="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 mb-3 border rounded-3"
@@ -842,8 +755,9 @@ export default function Contacts() {
             </div>
           )}
 
+          {/* Clean Contacts Table */}
           <div className="table-responsive">
-            <table className="cnt-table">
+            <table className="table cnt-v2-table align-middle mb-0">
               <thead>
                 <tr>
                   <th style={{ width: '40px' }}>
@@ -855,32 +769,37 @@ export default function Contacts() {
                       aria-label="Select all contacts on this page"
                     />
                   </th>
-                  <th>Customer / Name</th>
-                  <th>Phone (E.164)</th>
+                  <th>Name</th>
+                  <th>Phone</th>
+                  <th>Groups</th>
                   <th>Tags</th>
-                  <th>Marketing Eligibility</th>
-                  <th className="text-end">Actions</th>
+                  <th>Subscription</th>
+                  <th>Created</th>
+                  <th className="text-center">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan="6" className="text-center py-5">
-                      <div className="spinner-border text-success" role="status"></div>
-                      <div className="text-muted small mt-2">Loading contacts...</div>
+                    <td colSpan="8" className="text-center py-5 text-muted">
+                      <div className="spinner-border spinner-border-sm text-success me-2" role="status"></div>
+                      <span>Loading contacts...</span>
                     </td>
                   </tr>
                 ) : contacts.length === 0 ? (
                   <tr>
-                    <td colSpan="6" className="text-center py-5 text-muted">
-                      No contacts found matching your search. Add contacts manually or upload a CSV / Excel file!
+                    <td colSpan="8" className="text-center py-5 text-muted small">
+                      No contacts found matching your search. Add contacts manually or import from CSV!
                     </td>
                   </tr>
                 ) : (
                   contacts.map((c) => {
-                    const isOptedIn = Boolean(c.is_opted_in);
-                    const { letter, style: avatarStyle } = getAvatarStyle(c.name);
+                    const isOptedIn = Boolean(c.is_opted_in) && c.status === 'active';
                     const isChecked = selectAllMatching || selectedIds.includes(Number(c.id));
+                    const contactGroupNames = (Array.isArray(c.groupIds) ? c.groupIds : [])
+                      .map((gId) => groups.find((g) => Number(g.id) === Number(gId))?.name)
+                      .filter(Boolean);
+                    const cleanPhoneDisplay = String(c.phone || '').replace(/^\+?91(?=\d{10}$)/, '');
 
                     return (
                       <tr key={c.id} className={isChecked ? 'table-success bg-opacity-10' : ''}>
@@ -894,87 +813,57 @@ export default function Contacts() {
                           />
                         </td>
                         <td>
-                          <div className="cnt-customer-col">
-                            <div
-                              className="cnt-avatar-circle"
-                              style={{ backgroundColor: avatarStyle.bg, color: avatarStyle.text }}
-                            >
-                              {letter}
-                            </div>
-                            <div>
-                              <div className="cnt-customer-name">
-                                {c.name || 'Anonymous Customer'}
-                              </div>
-                              <div className="cnt-customer-email">
-                                {c.email || 'No email provided'}
-                              </div>
-                            </div>
-                          </div>
+                          <Link
+                            to={`/contacts/${c.hash_id || encodeHashId(c.id)}`}
+                            className="cnt-v2-name-link"
+                          >
+                            {c.name || cleanPhoneDisplay || 'Contact'}
+                          </Link>
+                        </td>
+                        <td className="cnt-v2-phone-cell">
+                          {cleanPhoneDisplay || '—'}
                         </td>
                         <td>
-                          <span className="cnt-phone-val">
-                            +{String(c.phone || '').replace(/^\+/, '')}
-                          </span>
-                        </td>
-                        <td>
-                          <div className="d-flex flex-wrap gap-1">
-                            {c.tags && c.tags.length > 0 ? (
-                              c.tags.map((t) => (
-                                <span
-                                  key={t.id || t.name}
-                                  className="badge"
-                                  style={{
-                                    backgroundColor: `${t.color || '#0d6efd'}20`,
-                                    color: t.color || '#0d6efd',
-                                    fontWeight: 600,
-                                    borderRadius: '6px'
-                                  }}
-                                >
-                                  {t.name}
+                          {contactGroupNames.length > 0 ? (
+                            <div className="d-flex flex-wrap gap-1">
+                              {contactGroupNames.map((gName, idx) => (
+                                <span key={idx} className="cnt-v2-pill is-green">
+                                  {gName}
                                 </span>
-                              ))
-                            ) : (
-                              <span className="text-muted small">No tags</span>
-                            )}
-                          </div>
-                        </td>
-                        <td>
-                          {isOptedIn && c.status === 'active' ? (
-                            <span className="cnt-eligibility-eligible">
-                              <i className="bi bi-circle-fill" style={{ fontSize: '7px' }}></i>
-                              Eligible for Broadcast
-                            </span>
+                              ))}
+                            </div>
                           ) : (
-                            <span className="cnt-eligibility-suppressed">
-                              <i className="bi bi-circle-fill" style={{ fontSize: '7px' }}></i>
-                              Suppressed (No Send)
-                            </span>
+                            <span className="text-muted">&mdash;</span>
                           )}
                         </td>
-                        <td className="text-end">
-                          <div className="cnt-actions-wrap">
-                            <Link
-                              to={`/inbox?contactId=${c.id}&phone=${encodeURIComponent(c.phone || '')}&name=${encodeURIComponent(c.name || '')}`}
-                              className="cnt-btn-chat"
-                              title="Open in WhatsApp Inbox & Send Template"
-                            >
-                              <i className="bi bi-whatsapp"></i>
-                              <span>Template / Chat</span>
-                            </Link>
-
-                            <Link
-                              to={`/contacts/${c.hash_id || encodeHashId(c.id)}`}
-                              className="cnt-btn-view"
-                              title="View Contact Profile & History"
-                            >
-                              <i className="bi bi-eye"></i>
-                            </Link>
-
+                        <td>
+                          {c.tags && c.tags.length > 0 ? (
+                            <div className="d-flex flex-wrap gap-1">
+                              {c.tags.map((t) => (
+                                <span key={t.id || t.name} className="cnt-v2-pill is-slate">
+                                  {t.name}
+                                </span>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="text-muted">&mdash;</span>
+                          )}
+                        </td>
+                        <td>
+                          <span className={`cnt-v2-pill ${isOptedIn ? 'is-green' : 'is-amber'}`}>
+                            {isOptedIn ? 'Subscribed' : 'Unsubscribed'}
+                          </span>
+                        </td>
+                        <td className="cnt-v2-date-cell">
+                          {formatContactDate(c.created_at)}
+                        </td>
+                        <td>
+                          <div className="cnt-v2-actions">
                             {!isAgent && (
                               <button
                                 type="button"
                                 onClick={() => handleOpenEditModal(c)}
-                                className="cnt-btn-edit"
+                                className="cnt-v2-icon-btn is-green"
                                 title="Edit Contact"
                               >
                                 <i className="bi bi-pencil"></i>
@@ -983,18 +872,18 @@ export default function Contacts() {
 
                             <button
                               type="button"
-                              onClick={() => handleToggleConsent(c.id, isOptedIn)}
-                              className={isOptedIn ? 'cnt-btn-optout' : 'cnt-btn-optin'}
-                              title={isOptedIn ? 'Mark as Unsubscribed' : 'Restore Consent'}
+                              onClick={() => handleToggleConsent(c.id, Boolean(c.is_opted_in))}
+                              className={`cnt-v2-icon-btn ${isOptedIn ? 'is-orange' : 'is-green'}`}
+                              title={isOptedIn ? 'Unsubscribe (Opt-Out)' : 'Resubscribe (Opt-In)'}
                             >
-                              {isOptedIn ? 'Opt-Out' : 'Opt-In'}
+                              <i className={`bi ${isOptedIn ? 'bi-ban' : 'bi-check-circle'}`}></i>
                             </button>
 
                             {canDelete && (
                               <button
                                 type="button"
                                 onClick={() => handleDelete(c.id)}
-                                className="cnt-btn-delete"
+                                className="cnt-v2-icon-btn is-red"
                                 title="Delete Contact"
                               >
                                 <i className="bi bi-trash3"></i>
@@ -1010,321 +899,63 @@ export default function Contacts() {
             </table>
           </div>
 
-          {/* Contacts Pagination Footer */}
-          <div className="cnt-pagination-footer">
-            <div className="cnt-pagination-left">
-              <span>
-                Showing <strong>{contactsStart}</strong> to <strong>{contactsEnd}</strong> of <strong>{contactsPagination.total.toLocaleString()}</strong> contacts
-              </span>
-              <div className="d-flex align-items-center gap-1 ms-2">
-                <label className="small text-muted mb-0">Rows:</label>
-                <select
-                  className="cnt-pagination-select"
-                  value={contactsLimit}
-                  onChange={(e) => {
-                    setContactsLimit(Number(e.target.value));
-                    setContactsPage(1);
-                  }}
-                >
-                  <option value={10}>10</option>
-                  <option value={20}>20</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
+          {/* Pagination Footer */}
+          {contactsPagination.total > 0 && (
+            <div className="cnt-v2-pagination-wrap">
+              <div className="small text-muted">
+                Showing <strong>{contactsStart}</strong> to <strong>{contactsEnd}</strong> of <strong>{contactsPagination.total.toLocaleString()}</strong>
               </div>
-            </div>
-
-            <div className="cnt-pagination-buttons">
-              <button
-                type="button"
-                className="cnt-btn-page"
-                disabled={contactsPage <= 1}
-                onClick={() => setContactsPage(p => Math.max(1, p - 1))}
-                title="Previous Page"
-              >
-                <i className="bi bi-chevron-left me-1"></i> Prev
-              </button>
-
-              {getPageNumbers(contactsPagination.page, contactsPagination.totalPages).map(p => (
+              <div className="d-flex align-items-center gap-1">
                 <button
-                  key={p}
                   type="button"
-                  className={`cnt-btn-page ${p === contactsPagination.page ? 'active' : ''}`}
-                  onClick={() => setContactsPage(p)}
+                  className="cg2-page-btn"
+                  disabled={contactsPage <= 1}
+                  onClick={() => setContactsPage(1)}
+                  title="First Page"
                 >
-                  {p}
+                  &laquo;
                 </button>
-              ))}
-
-              <button
-                type="button"
-                className="cnt-btn-page"
-                disabled={contactsPage >= contactsPagination.totalPages}
-                onClick={() => setContactsPage(p => Math.min(contactsPagination.totalPages, p + 1))}
-                title="Next Page"
-              >
-                Next <i className="bi bi-chevron-right ms-1"></i>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* 5. Imported Excel & CSV Files Section with Pagination (Hidden for Support Agents) */}
-        {!isAgent && (
-          <div className="cnt-table-card mb-4">
-            <div className="cnt-table-header-row">
-            <div className="d-flex align-items-center gap-3">
-              <div
-                style={{
-                  width: '40px',
-                  height: '40px',
-                  borderRadius: '10px',
-                  background: '#ecfdf5',
-                  color: '#059669',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: '1.25rem'
-                }}
-              >
-                <i className="bi bi-file-earmark-spreadsheet-fill"></i>
-              </div>
-              <div>
-                <h5 className="cnt-table-title">Imported Excel & CSV Files ({importPagination.total.toLocaleString()})</h5>
-                <span className="cnt-table-subtext">Background ingestion history, batch tags, audit logs, and rollback controls</span>
-              </div>
-            </div>
-
-            <div className="d-flex align-items-center gap-2">
-              <button
-                type="button"
-                onClick={fetchImportJobs}
-                className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
-                title="Refresh Imports History"
-              >
-                <i className="bi bi-arrow-clockwise"></i>
-                <span className="d-none d-sm-inline">Refresh</span>
-              </button>
-
-              <Link
-                to="/imports"
-                className="btn btn-sm btn-success d-inline-flex align-items-center gap-1 fw-semibold px-3"
-                title="Upload New Excel or CSV File"
-              >
-                <i className="bi bi-cloud-arrow-up-fill"></i>
-                <span>Upload Excel / CSV</span>
-              </Link>
-            </div>
-          </div>
-
-          <div className="table-responsive">
-            <table className="cnt-table align-middle">
-              <thead>
-                <tr>
-                  <th>File Name</th>
-                  <th>Format</th>
-                  <th>Batch Tag</th>
-                  <th>Total Rows</th>
-                  <th>Imported / Updated</th>
-                  <th>Failed / Ineligible</th>
-                  <th>Status</th>
-                  <th>Upload Date</th>
-                  <th className="text-end">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {importLoading ? (
-                  <tr>
-                    <td colSpan="9" className="text-center py-5">
-                      <div className="spinner-border text-success" role="status"></div>
-                      <div className="text-muted small mt-2">Loading import history...</div>
-                    </td>
-                  </tr>
-                ) : importJobs.length === 0 ? (
-                  <tr>
-                    <td colSpan="9" className="text-center py-5 text-muted">
-                      No Excel or CSV files imported yet. Click <strong>"Upload Excel / CSV"</strong> above to ingest up to 100,000 contacts.
-                    </td>
-                  </tr>
-                ) : (
-                  importJobs.map((job) => {
-                    const isXlsx = job.file_type === 'xlsx' || (job.file_name && job.file_name.endsWith('.xlsx'));
-                    return (
-                      <tr key={job.id}>
-                        <td>
-                          <div className="d-flex align-items-center gap-2">
-                            <i className={`bi ${isXlsx ? 'bi-file-earmark-excel-fill text-success' : 'bi-file-earmark-text-fill text-primary'} fs-5`}></i>
-                            <div>
-                              <div className="fw-bold text-dark">{job.file_name}</div>
-                              <div className="text-muted small">Job #{job.id}</div>
-                            </div>
-                          </div>
-                        </td>
-                        <td>
-                          <span className={`badge ${isXlsx ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-primary-subtle text-primary border border-primary-subtle'} uppercase`}>
-                            {job.file_type ? job.file_type.toUpperCase() : (isXlsx ? 'XLSX' : 'CSV')}
-                          </span>
-                        </td>
-                        <td>
-                          {job.options?.batchTag ? (
-                            <span className="badge bg-primary-subtle text-primary border border-primary-subtle d-inline-flex align-items-center gap-1">
-                              <i className="bi bi-tag-fill" style={{ fontSize: '10px' }}></i>
-                              <span>{job.options.batchTag}</span>
-                            </span>
-                          ) : (
-                            <span className="text-muted small fst-italic">No tag</span>
-                          )}
-                        </td>
-                        <td>
-                          <strong>{Number(job.total_rows || 0).toLocaleString()}</strong>
-                        </td>
-                        <td>
-                          <span className="text-success fw-bold">
-                            {Number(job.successful_rows || 0).toLocaleString()}
-                          </span>
-                        </td>
-                        <td>
-                          {Number(job.failed_rows || 0) > 0 ? (
-                            <span className="text-danger fw-bold">
-                              {Number(job.failed_rows).toLocaleString()}
-                            </span>
-                          ) : (
-                            <span className="text-muted small">0</span>
-                          )}
-                        </td>
-                        <td>
-                          {job.status === 'processing' ? (
-                            <span className="badge bg-primary d-inline-flex align-items-center gap-1">
-                              <span className="spinner-border spinner-border-sm" style={{ width: '10px', height: '10px' }} role="status"></span>
-                              Processing ({job.processed_rows || 0}/{job.total_rows || 0})
-                            </span>
-                          ) : job.status === 'pending' ? (
-                            <span className="badge bg-secondary d-inline-flex align-items-center gap-1">
-                              <i className="bi bi-clock"></i> Queued
-                            </span>
-                          ) : job.status === 'completed' ? (
-                            <span className="badge bg-success">
-                              <i className="bi bi-check-circle me-1"></i> Completed
-                            </span>
-                          ) : job.status === 'cancelled' ? (
-                            <span className="badge bg-secondary">Cancelled</span>
-                          ) : (
-                            <span className="badge bg-danger">
-                              <i className="bi bi-x-circle me-1"></i> Failed
-                            </span>
-                          )}
-                        </td>
-                        <td className="text-muted small">
-                          {job.created_at ? new Date(job.created_at).toLocaleString() : 'N/A'}
-                        </td>
-                        <td className="text-end">
-                          <div className="d-flex align-items-center justify-content-end gap-1">
-                            {/* Change Tag button */}
-                            <button
-                              type="button"
-                              onClick={() => handleOpenEditTag(job)}
-                              className="btn btn-sm btn-outline-secondary p-1 px-2"
-                              title="Change / Assign Tag to this Import"
-                            >
-                              <i className="bi bi-tag-fill me-1"></i>
-                              <span className="small">Tag</span>
-                            </button>
-
-                            {/* Error report button if failures exist */}
-                            {Number(job.failed_rows || 0) > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => handleDownloadErrorReport(job.id)}
-                                className="btn btn-sm btn-outline-danger p-1 px-2"
-                                title="Download Ineligible / Error Rows CSV"
-                              >
-                                <i className="bi bi-download me-1"></i>
-                                <span className="small">Errors</span>
-                              </button>
-                            )}
-
-                            {/* Delete import button (Only Owner / Super Admin) */}
-                            {canDelete && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setDeleteTargetJob(job);
-                                  setAlsoDeleteContacts(false);
-                                }}
-                                className="btn btn-sm btn-outline-danger p-1 px-2"
-                                title="Delete Import Job & Rollback Contacts"
-                              >
-                                <i className="bi bi-trash3"></i>
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Imported Files Pagination Footer */}
-          <div className="cnt-pagination-footer">
-            <div className="cnt-pagination-left">
-              <span>
-                Showing <strong>{importsStart}</strong> to <strong>{importsEnd}</strong> of <strong>{importPagination.total.toLocaleString()}</strong> files
-              </span>
-              <div className="d-flex align-items-center gap-1 ms-2">
-                <label className="small text-muted mb-0">Rows:</label>
-                <select
-                  className="cnt-pagination-select"
-                  value={importLimit}
-                  onChange={(e) => {
-                    setImportLimit(Number(e.target.value));
-                    setImportPage(1);
-                  }}
-                >
-                  <option value={5}>5</option>
-                  <option value={10}>10</option>
-                  <option value={25}>25</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="cnt-pagination-buttons">
-              <button
-                type="button"
-                className="cnt-btn-page"
-                disabled={importPage <= 1}
-                onClick={() => setImportPage(p => Math.max(1, p - 1))}
-                title="Previous Page"
-              >
-                <i className="bi bi-chevron-left me-1"></i> Prev
-              </button>
-
-              {getPageNumbers(importPagination.page, importPagination.totalPages).map(p => (
                 <button
-                  key={p}
                   type="button"
-                  className={`cnt-btn-page ${p === importPagination.page ? 'active' : ''}`}
-                  onClick={() => setImportPage(p)}
+                  className="cg2-page-btn"
+                  disabled={contactsPage <= 1}
+                  onClick={() => setContactsPage((p) => Math.max(1, p - 1))}
+                  title="Previous Page"
                 >
-                  {p}
+                  &lsaquo;
                 </button>
-              ))}
-
-              <button
-                type="button"
-                className="cnt-btn-page"
-                disabled={importPage >= importPagination.totalPages}
-                onClick={() => setImportPage(p => Math.min(importPagination.totalPages, p + 1))}
-                title="Next Page"
-              >
-                Next <i className="bi bi-chevron-right ms-1"></i>
-              </button>
+                {getPageNumbers(contactsPagination.page, contactsPagination.totalPages).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    className={`cg2-page-btn ${p === contactsPagination.page ? 'active' : ''}`}
+                    onClick={() => setContactsPage(p)}
+                  >
+                    {p}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="cg2-page-btn"
+                  disabled={contactsPage >= contactsPagination.totalPages}
+                  onClick={() => setContactsPage((p) => Math.min(contactsPagination.totalPages, p + 1))}
+                  title="Next Page"
+                >
+                  &rsaquo;
+                </button>
+                <button
+                  type="button"
+                  className="cg2-page-btn"
+                  disabled={contactsPage >= contactsPagination.totalPages}
+                  onClick={() => setContactsPage(contactsPagination.totalPages)}
+                  title="Last Page"
+                >
+                  &raquo;
+                </button>
+              </div>
             </div>
-          </div>
+          )}
         </div>
-        )}
 
         {/* Change Past Import Tag Modal */}
         {editTagTargetJob && (
