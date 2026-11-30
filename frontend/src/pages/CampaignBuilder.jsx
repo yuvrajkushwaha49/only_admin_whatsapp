@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, Link, useOutletContext } from 'react-router-dom';
 import api from '../services/api';
 import AiwavoHeader from '../components/AiwavoHeader';
-import CountryPhoneInput, { COUNTRY_CODES } from '../components/CountryPhoneInput';
+import CountryPhoneInput from '../components/CountryPhoneInput';
 import TemplateMediaSelector from '../components/TemplateMediaSelector';
 import { encodeHashId } from '../utils/hashId';
 import '../styles/dashboard.css';
@@ -73,7 +73,7 @@ export default function CampaignBuilder() {
   const [isImportingCsv, setIsImportingCsv] = useState(false);
   const [csvAppliedMessage, setCsvAppliedMessage] = useState(null);
   const [csvColumnMapping, setCsvColumnMapping] = useState({ phone: '', name: '', email: '', tag: '' });
-  const [csvDefaultCountryCode, setCsvDefaultCountryCode] = useState('91');
+  const csvDefaultCountryCode = '91';
 
   // Helper date getters for scheduling
   const getTodayString = () => {
@@ -1922,7 +1922,7 @@ export default function CampaignBuilder() {
                   </div>
                 </div>
 
-                {/* Country Code Selection for CSV Numbers without Prefix */}
+                {/* Default Country Code (Fixed to India +91) */}
                 <div className="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2 p-3 mb-3 rounded-3 border bg-light">
                   <div>
                     <div className="fw-semibold small text-dark d-flex align-items-center gap-1">
@@ -1930,28 +1930,17 @@ export default function CampaignBuilder() {
                       Default Country Code (for numbers without prefix)
                     </div>
                     <div className="text-muted" style={{ fontSize: '0.78rem' }}>
-                      Applied automatically when CSV numbers don&apos;t include a country code (e.g., 9876543210 &rarr; +{csvDefaultCountryCode}9876543210).
+                      Applied automatically when CSV numbers don&apos;t include a country code (e.g., 9876543210 &rarr; +919876543210).
                     </div>
                   </div>
-                  <select
-                    className="form-select form-select-sm fw-semibold"
+                  <input
+                    type="text"
+                    readOnly
+                    className="form-control form-control-sm fw-semibold bg-white text-dark"
                     style={{ maxWidth: '220px' }}
-                    value={csvDefaultCountryCode}
-                    onChange={(e) => {
-                      const nextCode = e.target.value;
-                      setCsvDefaultCountryCode(nextCode);
-                      if (csvRawText) {
-                        processCsvText(csvRawText, csvFileName || 'contacts.csv', nextCode);
-                      }
-                    }}
+                    value="India (+91)"
                     aria-label="Default Country Code"
-                  >
-                    {COUNTRY_CODES.map((c) => (
-                      <option key={c.code} value={c.code}>
-                        {c.label}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
 
                 {/* Upload Zone */}
