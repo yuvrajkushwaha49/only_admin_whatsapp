@@ -1,5 +1,5 @@
 import React from 'react';
-import { Outlet, Link } from 'react-router-dom';
+import { Outlet } from 'react-router-dom';
 import iconImg from '../assets/icon.png';
 import '../styles/login.css';
 
@@ -27,25 +27,18 @@ export default function AuthLayout() {
           </div>
         </div>
 
-        {/* Subtle Footer Links */}
+        {/* Subtle Footer Copyright */}
         <div className="auth-footer-links">
-          <div className="mb-1">
-            <Link to="/privacy">Privacy Policy</Link>
-            <span className="auth-footer-divider">•</span>
-            <Link to="/terms">Terms of Service</Link>
-          </div>
-          <div>
-            &copy; {new Date().getFullYear()}{' '}
-            <a
-              href="https://www.techskymedia.co.in/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="fw-semibold"
-            >
-              Techsky Media
-            </a>
-            . All rights reserved.
-          </div>
+          &copy; {new Date().getFullYear()}{' '}
+          <a
+            href="https://www.techskymedia.co.in/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="fw-semibold"
+          >
+            Techsky Media
+          </a>
+          . All rights reserved. Cloud API Compliant.
         </div>
       </div>
     </div>

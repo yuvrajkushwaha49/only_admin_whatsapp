@@ -77,6 +77,15 @@ export default function TermsOfService() {
             <Link to="/privacy" className="btn btn-sm btn-outline-secondary fw-medium">
               Privacy Policy
             </Link>
+            <a
+              href="https://www.whatsapp.com/legal/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-sm btn-outline-success fw-medium d-inline-flex align-items-center gap-1"
+            >
+              <span>WhatsApp Legal</span>
+              <i className="bi bi-box-arrow-up-right" style={{ fontSize: '0.72rem' }}></i>
+            </a>
             <Link to="/login" className="btn btn-sm btn-primary fw-medium px-3">
               Log In
             </Link>
@@ -498,14 +507,23 @@ export default function TermsOfService() {
             </a>
             . All rights reserved. Cloud API Compliant.
           </div>
-          <div className="d-flex align-items-center justify-content-center gap-3">
+          <div className="d-flex flex-wrap align-items-center justify-content-center gap-3">
             <Link to="/privacy" className="text-decoration-none text-muted fw-medium">
               Privacy Policy
             </Link>
             <span>•</span>
             <Link to="/terms" className="text-decoration-none text-muted fw-medium">
-              Terms of Service
+              Terms &amp; Conditions
             </Link>
+            <span>•</span>
+            <a
+              href="https://www.whatsapp.com/legal/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-decoration-none text-muted fw-medium"
+            >
+              WhatsApp Legal <i className="bi bi-box-arrow-up-right" style={{ fontSize: '0.7rem' }}></i>
+            </a>
             <span>•</span>
             <a href="mailto:support@aiveexa.com" className="text-decoration-none text-muted">
               support@aiveexa.com

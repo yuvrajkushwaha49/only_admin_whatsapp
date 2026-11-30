@@ -673,6 +673,26 @@ export default function Login({ initialView = 'login' }) {
           </Link>
         </div>
       )}
+
+      <div className="auth-card-legal">
+        <Link to="/terms" className="auth-legal-link">
+          Terms &amp; Conditions
+        </Link>
+        <span className="auth-footer-divider">•</span>
+        <Link to="/privacy" className="auth-legal-link">
+          Privacy Policy
+        </Link>
+        <span className="auth-footer-divider">•</span>
+        <a
+          href="https://www.whatsapp.com/legal/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="auth-legal-link"
+        >
+          <span>WhatsApp Legal</span>
+          <i className="bi bi-box-arrow-up-right" style={{ fontSize: '0.68rem' }}></i>
+        </a>
+      </div>
     </div>
   );
 }
