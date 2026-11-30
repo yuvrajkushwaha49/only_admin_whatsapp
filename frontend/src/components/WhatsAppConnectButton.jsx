@@ -5,7 +5,13 @@ import api from '../services/api';
  * WhatsAppConnectButton — Official Meta WhatsApp Embedded Signup Flow
  * Launches Facebook Login for Business with WhatsApp Configuration ID
  */
-export default function WhatsAppConnectButton({ onSuccess, onError, className = '', buttonText = 'Continue with Facebook' }) {
+export default function WhatsAppConnectButton({
+  onSuccess,
+  onError,
+  className = '',
+  buttonText = 'Continue with Facebook',
+  variant = 'blue'
+}) {
   const [loading, setLoading] = useState(false);
   const [fbConfig, setFbConfig] = useState(null);
   const [fbSdkReady, setFbSdkReady] = useState(false);
@@ -181,14 +187,16 @@ export default function WhatsAppConnectButton({ onSuccess, onError, className = 
     }
   };
 
+  const isEmerald = variant === 'emerald';
+
   return (
     <button
       type="button"
-      className={`btn btn-primary d-inline-flex align-items-center gap-2 fw-semibold shadow-sm ${className}`}
+      className={`btn d-inline-flex align-items-center gap-2 fw-semibold shadow-sm ${isEmerald ? 'text-white' : 'btn-primary'} ${className}`}
       style={{
-        backgroundColor: '#1877F2',
-        borderColor: '#1877F2',
-        padding: '9px 18px',
+        backgroundColor: isEmerald ? '#1cc861' : '#1877F2',
+        borderColor: isEmerald ? '#1cc861' : '#1877F2',
+        padding: '10px 20px',
         borderRadius: '8px'
       }}
       onClick={handleLaunchSignup}

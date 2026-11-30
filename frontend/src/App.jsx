@@ -19,6 +19,7 @@ import Tags from './pages/Tags';
 import TagDetail from './pages/TagDetail';
 import WhatsAppAccounts from './pages/WhatsAppAccounts';
 import WhatsAppAccountDetail from './pages/WhatsAppAccountDetail';
+import WhatsAppConnect from './pages/WhatsAppConnect';
 import Webhooks from './pages/Webhooks';
 import Templates from './pages/Templates';
 import TemplateDetail from './pages/TemplateDetail';
@@ -155,6 +156,14 @@ export default function App() {
         <Route
           path="/contacts/tags"
           element={<Navigate to="/tags" replace />}
+        />
+        <Route
+          path="/connect"
+          element={
+            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
+              <WhatsAppConnect />
+            </ProtectedRoute>
+          }
         />
         <Route
           path="/whatsapp"

@@ -5472,4 +5472,150 @@
   color: #dc2626;
 }
 
+/* =========================================================
+   WhatsApp Connect Page (Matching Reference Screenshot)
+   ========================================================= */
+
+.wa-conn-viewport {
+  max-width: 1440px;
+  margin: 0 auto;
+}
+
+.wa-conn-card {
+  background: #ffffff;
+  border: 1px solid #e5eaf2;
+  border-radius: 14px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+  overflow: hidden;
+}
+
+.wa-conn-tabs {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 0.75rem 1.75rem 0;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.wa-conn-tab-btn {
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: 0.65rem 0.2rem 0.75rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #16a34a;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+  margin-bottom: -1px;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.wa-conn-tab-btn:hover {
+  color: #15803d;
+}
+
+.wa-conn-tab-btn.active {
+  color: #16a34a;
+  border-bottom-color: #1cc861;
+}
+
+.wa-conn-body {
+  padding: 1.5rem 1.75rem 1.85rem;
+}
+
+.wa-conn-heading {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #111827;
+}
+
+.wa-conn-badge {
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 0.25rem 0.65rem;
+  border-radius: 6px;
+}
+
+.wa-conn-badge.configured {
+  background: #1cc861;
+  color: #ffffff;
+}
+
+.wa-conn-badge.pending {
+  background: #fef3c7;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+
+.wa-conn-desc {
+  font-size: 0.92rem;
+  color: #64748b;
+  line-height: 1.58;
+  margin: 0;
+}
+
+.wa-conn-guide-card {
+  background: #ffffff;
+  border: 1px solid #e5eaf2;
+  border-radius: 14px;
+  padding: 1.5rem 1.5rem 1.6rem;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+}
+
+.wa-conn-guide-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.9rem;
+  font-size: 1.05rem;
+}
+
+.wa-conn-guide-title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #111827;
+  margin: 0;
+}
+
+.wa-conn-guide-text {
+  font-size: 0.84rem;
+  color: #475569;
+  line-height: 1.58;
+  margin-bottom: 1.1rem;
+}
+
+.wa-conn-guide-section {
+  margin-bottom: 1.05rem;
+}
+
+.wa-conn-guide-section h3 {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #111827;
+  margin: 0 0 0.25rem 0;
+}
+
+.wa-conn-guide-section p {
+  font-size: 0.82rem;
+  color: #475569;
+  line-height: 1.55;
+  margin: 0;
+}
+
+.wa-conn-callout {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-left: 3.5px solid #1cc861;
+  border-radius: 8px;
+  padding: 0.85rem 1rem;
+  font-size: 0.82rem;
+  color: #334155;
+  line-height: 1.52;
+  margin-top: 1.2rem;
+}
+
+
 

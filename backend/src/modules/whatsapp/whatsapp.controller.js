@@ -72,6 +72,15 @@ export async function verifyAccount(req, res, next) {
   }
 }
 
+export async function registerAccountPin(req, res, next) {
+  try {
+    const result = await whatsappService.registerAccountPin(req.businessId, req.params.id, req.body?.pin);
+    res.json({ success: true, message: 'Phone number registered with 6-digit PIN successfully!', data: result });
+  } catch (error) {
+    next(error);
+  }
+}
+
 export async function disconnectAccount(req, res, next) {
   try {
     const result = await whatsappService.disconnectAccount(req.businessId, req.params.id);
@@ -506,6 +515,7 @@ export default {
   checkTemplateStatus,
   deleteTemplate,
   sendTestMessage,
+  registerAccountPin,
   testWebhookPing,
   getWebhookStatus,
   detectMetaAccount,

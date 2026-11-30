@@ -25,6 +25,7 @@ router.post('/connect', requireRole(['owner', 'admin', 'marketer']), whatsappCon
 router.get('/accounts', whatsappController.listAccounts);
 router.get('/accounts/:id', whatsappController.getAccount);
 router.post('/accounts/:id/verify', requireRole(['owner', 'admin', 'marketer']), whatsappController.verifyAccount);
+router.post('/accounts/:id/register-pin', requireRole(['owner', 'admin', 'marketer']), whatsappController.registerAccountPin);
 router.post('/accounts/:id/reconnect', requireRole(['owner', 'admin', 'marketer']), whatsappController.verifyAccount);
 router.post('/accounts/:id/primary', requireRole(['owner', 'admin', 'marketer']), whatsappController.setPrimaryAccount);
 router.post('/accounts/:id/update-token', requireRole(['owner', 'admin', 'marketer']), whatsappController.updateAccountToken);

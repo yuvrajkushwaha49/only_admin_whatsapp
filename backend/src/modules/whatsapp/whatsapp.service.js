@@ -468,6 +468,55 @@ export async function verifyAccount(businessId, accountId) {
 }
 
 /**
+ * Register a connected WhatsApp Phone Number with Meta using a 6-digit 2FA PIN
+ */
+export async function registerAccountPin(businessId, accountId, pin) {
+  const numBusinessId = Number(businessId);
+  const numAccountId = resolveAccountId(accountId);
+  const cleanPin = String(pin || '').trim();
+  if (!/^\d{6}$/.test(cleanPin)) {
+    const err = new Error('Please enter a valid 6-digit numeric PIN');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  let account = null;
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    account = store.whatsapp_accounts?.find(a => a.id === numAccountId && a.business_id === numBusinessId);
+  } else {
+    const rows = await executeQuery(
+      'SELECT * FROM whatsapp_accounts WHERE id = ? AND business_id = ? LIMIT 1',
+      [numAccountId, numBusinessId]
+    );
+    account = rows?.[0] || null;
+  }
+
+  if (!account) {
+    const err = new Error('WhatsApp Account not found');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const token = decryptToken(account.access_token_encrypted) || process.env.META_ACCESS_TOKEN || process.env.WHATSAPP_TOKEN;
+  if (!token || (typeof token === 'string' && token.includes(':'))) {
+    const err = new Error('WhatsApp access token missing or invalid for this account. Please reconnect.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const client = new MetaCloudApiClient(token, account.phone_number_id, account.waba_id);
+  const regResult = await client.registerPhoneNumber(account.phone_number_id, cleanPin, { throwOnError: true });
+
+  return {
+    registered: true,
+    phoneNumber: account.phone_number,
+    phoneNumberId: account.phone_number_id,
+    result: regResult
+  };
+}
+
+/**
  * Send Test WhatsApp Message (Direct In-Software Meta Test Messenger)
  * Sends hello_world template or custom text message to verify connectivity
  */
@@ -3337,6 +3386,7 @@ export default {
   checkTemplateStatus,
   deleteTemplate,
   sendTestMessage,
+  registerAccountPin,
   testWebhookPing,
   detectMetaAccount,
   autoConnectMetaAccount,
