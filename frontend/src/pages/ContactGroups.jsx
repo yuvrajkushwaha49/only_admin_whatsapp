@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import api from '../services/api';
 import AiwavoHeader from '../components/AiwavoHeader';
@@ -6,47 +6,47 @@ import { useAuth } from '../hooks/useAuth';
 import { encodeHashId } from '../utils/hashId';
 import '../styles/dashboard.css';
 
-const PRESET_COLORS = [
-  '#0d6efd', // Blue
-  '#198754', // Green
-  '#6f42c1', // Purple
-  '#fd7e14', // Orange
-  '#d63384', // Pink
-  '#20c997', // Teal
-  '#ffc107', // Yellow
-  '#0dcaf0'  // Cyan
-];
-
 export default function ContactGroups() {
   const { user, isSuperAdmin } = useAuth();
-  const canDelete = Boolean((isSuperAdmin && isSuperAdmin()) || user?.role === 'superadmin' || user?.role === 'owner');
+  const roleLower = (user?.role || '').toLowerCase();
+  const canDelete = Boolean((isSuperAdmin && isSuperAdmin()) || ['superadmin', 'owner', 'admin'].includes(roleLower));
   const outletContext = useOutletContext();
   const onToggleSidebar = outletContext?.onToggleSidebar;
+
   const [groups, setGroups] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
   const [toastMsg, setToastMsg] = useState(null);
 
-  // Create / Edit Modal State
-  const [showModal, setShowModal] = useState(false);
+  // Quick-add input bar at top
+  const [newGroupName, setNewGroupName] = useState('');
+  const [creating, setCreating] = useState(false);
+
+  // Main table pagination
+  const [groupPage, setGroupPage] = useState(1);
+  const groupsPerPage = 10;
+
+  // Edit group modal
   const [editingGroup, setEditingGroup] = useState(null);
-  const [formData, setFormData] = useState({
-    name: '',
-    description: '',
-    color: '#0d6efd'
-  });
+  const [editName, setEditName] = useState('');
   const [saving, setSaving] = useState(false);
 
-  // Delete Confirm Modal State
+  // Delete Confirm Modal
   const [deletingGroup, setDeletingGroup] = useState(null);
 
-  // Group Details Modal / View Members Modal
+  // Manage Group Members Modal
   const [activeGroupDetail, setActiveGroupDetail] = useState(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const [isManageExpanded, setIsManageExpanded] = useState(false);
+  const [memberSearch, setMemberSearch] = useState('');
+  const [selectedMemberIds, setSelectedMemberIds] = useState([]);
+  const [memberPage, setMemberPage] = useState(1);
+  const [memberPageSize, setMemberPageSize] = useState(25);
+  const [removingBulk, setRemovingBulk] = useState(false);
 
-  // Add Contacts to Group Modal
+  // Add Contacts Sub-Modal inside Manage flow
   const [showAddMembersModal, setShowAddMembersModal] = useState(false);
   const [availableContacts, setAvailableContacts] = useState([]);
+  const [contactSearch, setContactSearch] = useState('');
   const [selectedContactIds, setSelectedContactIds] = useState([]);
   const [loadingContacts, setLoadingContacts] = useState(false);
   const [addingMembers, setAddingMembers] = useState(false);
@@ -75,45 +75,51 @@ export default function ContactGroups() {
     }
   };
 
-  const openCreateModal = () => {
-    setEditingGroup(null);
-    setFormData({ name: '', description: '', color: '#0d6efd' });
-    setShowModal(true);
+  // Create group directly from inline bar
+  const handleQuickAddGroup = async (e) => {
+    e.preventDefault();
+    const trimmed = newGroupName.trim();
+    if (!trimmed) return;
+
+    try {
+      setCreating(true);
+      const res = await api.post('/contact-groups', { name: trimmed });
+      if (res.data?.success) {
+        setNewGroupName('');
+        setGroupPage(1);
+        showToast('success', `Group "${trimmed}" created successfully!`);
+        fetchGroups();
+      }
+    } catch (err) {
+      showToast('danger', err.response?.data?.message || 'Failed to create contact group');
+    } finally {
+      setCreating(false);
+    }
   };
 
   const openEditModal = (group) => {
     setEditingGroup(group);
-    setFormData({
-      name: group.name,
-      description: group.description || '',
-      color: group.color || '#0d6efd'
-    });
-    setShowModal(true);
+    setEditName(group.name || '');
   };
 
-  const handleSaveGroup = async (e) => {
+  const handleUpdateGroup = async (e) => {
     e.preventDefault();
-    if (!formData.name.trim()) return;
+    const trimmed = editName.trim();
+    if (!editingGroup || !trimmed) return;
 
     try {
       setSaving(true);
-      if (editingGroup) {
-        const res = await api.put(`/contact-groups/${editingGroup.id}`, formData);
-        if (res.data?.success) {
-          showToast('success', 'Contact group updated successfully!');
-          setShowModal(false);
-          fetchGroups();
+      const res = await api.put(`/contact-groups/${editingGroup.id}`, { name: trimmed });
+      if (res.data?.success) {
+        showToast('success', 'Contact group updated successfully!');
+        if (activeGroupDetail?.group?.id === editingGroup.id) {
+          setActiveGroupDetail(prev => prev ? { ...prev, group: { ...prev.group, name: trimmed } } : null);
         }
-      } else {
-        const res = await api.post('/contact-groups', formData);
-        if (res.data?.success) {
-          showToast('success', 'Contact group created successfully!');
-          setShowModal(false);
-          fetchGroups();
-        }
+        setEditingGroup(null);
+        fetchGroups();
       }
     } catch (err) {
-      showToast('danger', err.response?.data?.message || 'Failed to save group');
+      showToast('danger', err.response?.data?.message || 'Failed to update group');
     } finally {
       setSaving(false);
     }
@@ -126,11 +132,11 @@ export default function ContactGroups() {
       const res = await api.delete(`/contact-groups/${deletingGroup.id}`);
       if (res.data?.success) {
         showToast('success', `Group "${deletingGroup.name}" deleted successfully.`);
-        setDeletingGroup(null);
-        fetchGroups();
         if (activeGroupDetail?.group?.id === deletingGroup.id) {
           setActiveGroupDetail(null);
         }
+        setDeletingGroup(null);
+        fetchGroups();
       }
     } catch (err) {
       showToast('danger', err.response?.data?.message || 'Failed to delete group');
@@ -142,28 +148,43 @@ export default function ContactGroups() {
   const openGroupDetail = async (groupId) => {
     try {
       setLoadingDetail(true);
+      setMemberSearch('');
+      setSelectedMemberIds([]);
+      setMemberPage(1);
+      setIsManageExpanded(false);
+      setActiveGroupDetail({ group: { id: groupId, name: '' }, members: [] });
+
       const res = await api.get(`/contact-groups/${groupId}`);
       if (res.data?.success) {
         setActiveGroupDetail(res.data.data);
       }
     } catch (err) {
+      setActiveGroupDetail(null);
       showToast('danger', 'Failed to load group members');
     } finally {
       setLoadingDetail(false);
     }
   };
 
-  const handleRemoveMember = async (groupId, contactId, contactName) => {
-    if (!window.confirm(`Remove ${contactName || 'this contact'} from the group?`)) return;
+  const handleBulkRemoveMembers = async () => {
+    if (!activeGroupDetail?.group?.id || selectedMemberIds.length === 0) return;
+    if (!window.confirm(`Remove ${selectedMemberIds.length} selected contact(s) from "${activeGroupDetail.group.name}"?`)) return;
+
     try {
-      const res = await api.delete(`/contact-groups/${groupId}/members/${contactId}`);
+      setRemovingBulk(true);
+      const res = await api.post(`/contact-groups/${activeGroupDetail.group.id}/members/remove`, {
+        contactIds: selectedMemberIds
+      });
       if (res.data?.success) {
-        showToast('success', 'Contact removed from group.');
+        showToast('success', `${selectedMemberIds.length} contact(s) removed from group.`);
+        setSelectedMemberIds([]);
         setActiveGroupDetail(res.data.data);
         fetchGroups();
       }
     } catch (err) {
-      showToast('danger', err.response?.data?.message || 'Failed to remove member');
+      showToast('danger', err.response?.data?.message || 'Failed to remove selected members');
+    } finally {
+      setRemovingBulk(false);
     }
   };
 
@@ -171,9 +192,10 @@ export default function ContactGroups() {
     if (!activeGroupDetail?.group) return;
     try {
       setLoadingContacts(true);
+      setContactSearch('');
       setSelectedContactIds([]);
       setShowAddMembersModal(true);
-      const res = await api.get('/contacts?limit=100');
+      const res = await api.get('/contacts?limit=500');
       if (res.data?.success) {
         const currentMemberIds = (activeGroupDetail.members || []).map(m => m.id);
         const unassigned = (res.data.contacts || []).filter(c => !currentMemberIds.includes(c.id));
@@ -206,283 +228,225 @@ export default function ContactGroups() {
     }
   };
 
-  const filteredGroups = groups.filter(g =>
-    g.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (g.description && g.description.toLowerCase().includes(searchTerm.toLowerCase()))
-  );
+  // Paginated groups
+  const totalGroupPages = Math.max(1, Math.ceil(groups.length / groupsPerPage));
+  const safeGroupPage = Math.min(groupPage, totalGroupPages);
+  const paginatedGroups = useMemo(() => {
+    const start = (safeGroupPage - 1) * groupsPerPage;
+    return groups.slice(start, start + groupsPerPage);
+  }, [groups, safeGroupPage]);
+
+  // Filtered & paginated modal members
+  const allMembers = activeGroupDetail?.members || [];
+  const filteredMembers = useMemo(() => {
+    const q = memberSearch.trim().toLowerCase();
+    if (!q) return allMembers;
+    return allMembers.filter(m =>
+      (m.name && m.name.toLowerCase().includes(q)) ||
+      (m.phone && String(m.phone).toLowerCase().includes(q)) ||
+      (m.other_groups && m.other_groups.toLowerCase().includes(q))
+    );
+  }, [allMembers, memberSearch]);
+
+  const totalMemberPages = Math.max(1, Math.ceil(filteredMembers.length / memberPageSize));
+  const safeMemberPage = Math.min(memberPage, totalMemberPages);
+  const paginatedMembers = useMemo(() => {
+    const start = (safeMemberPage - 1) * memberPageSize;
+    return filteredMembers.slice(start, start + memberPageSize);
+  }, [filteredMembers, safeMemberPage, memberPageSize]);
+
+  const allVisibleMembersSelected =
+    paginatedMembers.length > 0 &&
+    paginatedMembers.every(m => selectedMemberIds.includes(m.id));
+
+  const toggleSelectAllVisibleMembers = () => {
+    const visibleIds = paginatedMembers.map(m => m.id);
+    if (allVisibleMembersSelected) {
+      setSelectedMemberIds(prev => prev.filter(id => !visibleIds.includes(id)));
+    } else {
+      setSelectedMemberIds(prev => Array.from(new Set([...prev, ...visibleIds])));
+    }
+  };
+
+  // Filtered available contacts for + Add contacts modal
+  const filteredAvailableContacts = useMemo(() => {
+    const q = contactSearch.trim().toLowerCase();
+    if (!q) return availableContacts;
+    return availableContacts.filter(c =>
+      (c.name && c.name.toLowerCase().includes(q)) ||
+      (c.phone && String(c.phone).toLowerCase().includes(q))
+    );
+  }, [availableContacts, contactSearch]);
+
+  const renderPageNumbers = (currentPage, totalPages, onPageChange) => {
+    const pages = [];
+    for (let i = 1; i <= totalPages; i++) {
+      pages.push(i);
+    }
+    return (
+      <>
+        <button
+          type="button"
+          className="cg2-page-btn"
+          disabled={currentPage <= 1}
+          onClick={() => onPageChange(1)}
+          title="First page"
+        >
+          &laquo;
+        </button>
+        <button
+          type="button"
+          className="cg2-page-btn"
+          disabled={currentPage <= 1}
+          onClick={() => onPageChange(currentPage - 1)}
+          title="Previous page"
+        >
+          &lsaquo;
+        </button>
+
+        {pages.map(p => (
+          <button
+            key={p}
+            type="button"
+            className={`cg2-page-btn ${p === currentPage ? 'active' : ''}`}
+            onClick={() => onPageChange(p)}
+          >
+            {p}
+          </button>
+        ))}
+
+        <button
+          type="button"
+          className="cg2-page-btn"
+          disabled={currentPage >= totalPages}
+          onClick={() => onPageChange(currentPage + 1)}
+          title="Next page"
+        >
+          &rsaquo;
+        </button>
+        <button
+          type="button"
+          className="cg2-page-btn"
+          disabled={currentPage >= totalPages}
+          onClick={() => onPageChange(totalPages)}
+          title="Last page"
+        >
+          &raquo;
+        </button>
+      </>
+    );
+  };
 
   return (
-    <div className="contact-groups-page pb-5">
-      {/* Toast Alert */}
-      {toastMsg && (
-        <div
-          className={`alert alert-${toastMsg.type} alert-dismissible fade show shadow-sm position-fixed top-0 end-0 m-3 z-3`}
-          role="alert"
-          style={{ maxWidth: '420px', zIndex: 1080 }}
-        >
-          <div className="d-flex align-items-center gap-2">
-            <i className={`bi ${toastMsg.type === 'success' ? 'bi-check-circle-fill' : 'bi-info-circle-fill'}`}></i>
-            <span>{toastMsg.text}</span>
-          </div>
-          <button type="button" className="btn-close" onClick={() => setToastMsg(null)}></button>
-        </div>
-      )}
-
-      {/* Top Header */}
+    <div>
       <AiwavoHeader
-        title="Contacts"
-        subtitle="Organize contacts into targeted groups for bulk WhatsApp broadcasts and automations"
+        title="Contact Groups"
+        subtitle="Organize contacts into targeted groups for bulk WhatsApp broadcasts"
         onToggleSidebar={onToggleSidebar}
       />
 
-      <div className="cg-page-container">
-        {/* Top Hero Banner */}
-        <div className="cg-hero-banner">
-          <div className="cg-hero-left">
-            <div className="cg-hero-icon">
-              <i className="bi bi-people-fill"></i>
-            </div>
-            <div>
-              <h1 className="cg-hero-title">Organize Your Contacts</h1>
-              <p className="cg-hero-subtitle">
-                Create and manage targeted contact groups for bulk WhatsApp broadcasts and automations.
-              </p>
-            </div>
+      <div className="cg2-viewport">
+        {toastMsg && (
+          <div
+            className={`alert alert-${toastMsg.type} alert-dismissible fade show shadow-sm d-flex align-items-center gap-2 mb-3`}
+            role="alert"
+          >
+            <i className={`bi ${toastMsg.type === 'success' ? 'bi-check-circle-fill text-success' : 'bi-info-circle-fill text-danger'} fs-5`}></i>
+            <span className="small">{toastMsg.text}</span>
+            <button type="button" className="btn-close" onClick={() => setToastMsg(null)}></button>
           </div>
-          <div className="cg-hero-actions">
+        )}
+
+        {/* Main Contact Groups Card matching Reference Screenshot 1 */}
+        <div className="cg2-card">
+          <h1 className="cg2-title">Contact Groups</h1>
+
+          {/* Inline Create Bar */}
+          <form onSubmit={handleQuickAddGroup} className="cg2-create-bar">
+            <input
+              type="text"
+              className="cg2-create-input"
+              placeholder="New group name"
+              value={newGroupName}
+              onChange={(e) => setNewGroupName(e.target.value)}
+              disabled={creating}
+            />
             <button
-              type="button"
-              onClick={fetchGroups}
-              className="cg-hero-btn-refresh"
-              title="Refresh groups list"
+              type="submit"
+              className="cg2-btn-green"
+              disabled={creating || !newGroupName.trim()}
             >
-              <i className="bi bi-arrow-clockwise"></i>
-              <span>Refresh</span>
+              {creating ? (
+                <span className="spinner-border spinner-border-sm" role="status"></span>
+              ) : (
+                <i className="bi bi-plus-lg"></i>
+              )}
+              <span>Add</span>
             </button>
-            <button
-              type="button"
-              onClick={openCreateModal}
-              className="cg-hero-btn-create"
-            >
-              <i className="bi bi-plus-lg"></i>
-              <span>Create New Group</span>
-            </button>
-          </div>
-        </div>
+          </form>
 
-        {/* 3 Stats Cards Row */}
-        <div className="cg-stats-grid">
-          <div className="cg-stat-card">
-            <div className="cg-stat-icon-wrap cg-stat-icon-blue">
-              <i className="bi bi-folder-fill"></i>
-            </div>
-            <div>
-              <div className="cg-stat-label">Total Groups</div>
-              <div className="cg-stat-value">{groups.length}</div>
-            </div>
-          </div>
-
-          <div className="cg-stat-card">
-            <div className="cg-stat-icon-wrap cg-stat-icon-green">
-              <i className="bi bi-people-fill"></i>
-            </div>
-            <div>
-              <div className="cg-stat-label">Total Group Members</div>
-              <div className="cg-stat-value">
-                {groups.reduce((acc, g) => acc + (g.member_count || 0), 0)}
-              </div>
-            </div>
-          </div>
-
-          <div className="cg-stat-card">
-            <div className="cg-stat-icon-wrap cg-stat-icon-cyan">
-              <i className="bi bi-send-fill"></i>
-            </div>
-            <div>
-              <div className="cg-stat-label">Broadcast Ready</div>
-              <div className="cg-stat-value text-green">100%</div>
-            </div>
-          </div>
-        </div>
-
-        {/* Groups Grid with Search Bar */}
-        <div className="cg-card">
-          <div className="cg-card-header">
-            <h2 className="cg-card-title">All Contact Groups ({filteredGroups.length})</h2>
-
-            <div className="cg-search-box">
-              <i className="bi bi-search cg-search-icon"></i>
-              <input
-                type="text"
-                className="cg-search-input"
-                placeholder="Search groups..."
-                value={searchTerm}
-                onChange={e => setSearchTerm(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div>
-            {loading ? (
-              <div className="text-center py-5">
-                <div className="spinner-border text-success" role="status"></div>
-                <div className="text-muted small mt-2">Loading contact groups...</div>
-              </div>
-            ) : filteredGroups.length === 0 ? (
-              <div className="text-center py-5 text-muted">
-                <i className="bi bi-folder2-open fs-1 text-secondary d-block mb-2"></i>
-                <h5>No Contact Groups Found</h5>
-                <p className="small mb-3">Group your contacts to easily target them in marketing campaigns.</p>
-                <button onClick={openCreateModal} className="cg-hero-btn-create">
-                  <i className="bi bi-plus-lg me-1"></i> Create Your First Group
-                </button>
-              </div>
-            ) : (
-              <div className="cg-groups-grid">
-                {filteredGroups.map(group => (
-                  <div key={group.id} className="cg-group-item-card">
-                    <div className="cg-group-top">
-                      <div className="cg-group-avatar">
-                        <i className="bi bi-people-fill"></i>
-                      </div>
-                      <div className="cg-group-info">
-                        <div className="cg-group-name-row">
-                          <h3 className="cg-group-name text-truncate" title={group.name}>
-                            {group.name}
-                          </h3>
-                          <span className="cg-group-badge">
-                            <i className="bi bi-person-fill"></i>
-                            <span>{group.member_count || 0} {group.member_count === 1 ? 'Contact' : 'Contacts'}</span>
-                          </span>
-                        </div>
-                        <p className="cg-group-desc">
-                          {group.description || 'No description provided.'}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="cg-group-bottom">
-                      <button
-                        type="button"
-                        onClick={() => openGroupDetail(group.id)}
-                        className="cg-btn-manage"
-                      >
-                        <i className="bi bi-people"></i>
-                        <span>Manage ({group.member_count || 0})</span>
-                      </button>
-
-                      <div className="cg-group-actions-right">
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(group)}
-                          className="cg-btn-edit"
-                          title="Edit Group"
-                        >
-                          <i className="bi bi-pencil"></i>
-                        </button>
-                        {canDelete && (
-                          <button
-                            type="button"
-                            onClick={() => setDeletingGroup(group)}
-                            className="cg-btn-delete"
-                            title="Delete Group"
-                          >
-                            <i className="bi bi-trash3"></i>
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-
-      {/* Selected Group Drawer / Detail Section */}
-      {activeGroupDetail && (
-        <div className="cg-card">
-          <div className="d-flex justify-content-between align-items-center mb-3">
-            <div className="d-flex align-items-center gap-2">
-              <span
-                className="rounded-circle d-inline-block"
-                style={{ width: '14px', height: '14px', backgroundColor: activeGroupDetail.group.color || '#00a859' }}
-              ></span>
-              <h3 className="cg-card-title mb-0">
-                {activeGroupDetail.group.name} ({activeGroupDetail.members.length} Members)
-              </h3>
-            </div>
-            <div className="d-flex align-items-center gap-2">
-              <button
-                type="button"
-                onClick={openAddMembersModal}
-                className="cg-hero-btn-create py-2 px-3"
-              >
-                <i className="bi bi-person-plus-fill"></i>
-                <span>Add Contacts to Group</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveGroupDetail(null)}
-                className="btn-close"
-                title="Close member view"
-              ></button>
-            </div>
-          </div>
-
+          {/* Groups Table */}
           <div className="table-responsive">
-            <table className="table cf-table mb-0 align-middle">
+            <table className="cg2-table">
               <thead>
                 <tr>
-                  <th>Contact Name</th>
-                  <th>Phone Number</th>
-                  <th>Email</th>
-                  <th>Consent Status</th>
-                  <th>Joined Group At</th>
-                  <th className="text-end">Action</th>
+                  <th style={{ width: '65%' }}>Name</th>
+                  <th style={{ width: '15%' }}>Contacts</th>
+                  <th style={{ width: '20%' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {activeGroupDetail.members.length === 0 ? (
+                {loading ? (
                   <tr>
-                    <td colSpan="6" className="text-center py-4 text-muted">
-                      No contacts in this group yet. Click <strong>"Add Contacts to Group"</strong> above to assign contacts!
+                    <td colSpan="3" className="text-center py-5 text-muted">
+                      <div className="spinner-border spinner-border-sm text-success me-2" role="status"></div>
+                      <span>Loading contact groups...</span>
+                    </td>
+                  </tr>
+                ) : groups.length === 0 ? (
+                  <tr>
+                    <td colSpan="3" className="text-center py-5 text-muted">
+                      No contact groups yet. Enter a group name above and click <strong>+ Add</strong>.
                     </td>
                   </tr>
                 ) : (
-                  activeGroupDetail.members.map(member => (
-                    <tr key={member.id}>
+                  paginatedGroups.map((group) => (
+                    <tr key={group.id}>
                       <td>
-                        <Link to={`/contacts/${member.hash_id || encodeHashId(member.id)}`} className="fw-semibold text-dark text-decoration-none">
-                          {member.name || 'Anonymous Customer'}
-                        </Link>
+                        <span className="cg2-group-name-text">{group.name}</span>
                       </td>
+                      <td>{group.member_count || 0}</td>
                       <td>
-                        <code className="text-dark fw-bold">{member.phone}</code>
-                      </td>
-                      <td className="small text-muted">{member.email || '-'}</td>
-                      <td>
-                        {member.is_opted_in ? (
-                          <span className="badge bg-success-subtle text-success border border-success-subtle">
-                            Opted In
-                          </span>
-                        ) : (
-                          <span className="badge bg-secondary-subtle text-secondary border">
-                            Opted Out
-                          </span>
-                        )}
-                      </td>
-                      <td className="small text-muted">
-                        {member.joined_at ? new Date(member.joined_at).toLocaleDateString() : 'N/A'}
-                      </td>
-                      <td className="text-end">
-                        <button
-                          onClick={() => handleRemoveMember(activeGroupDetail.group.id, member.id, member.name)}
-                          className="btn btn-sm btn-outline-danger py-0 px-2"
-                          title="Remove from group"
-                        >
-                          <i className="bi bi-x-lg"></i>
-                        </button>
+                        <div className="cg2-actions-cell">
+                          <button
+                            type="button"
+                            onClick={() => openGroupDetail(group.id)}
+                            className="cg2-icon-btn cg2-icon-green"
+                            title="Manage group members"
+                          >
+                            <i className="bi bi-people"></i>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(group)}
+                            className="cg2-icon-btn cg2-icon-green"
+                            title="Edit group"
+                          >
+                            <i className="bi bi-pencil"></i>
+                          </button>
+
+                          {canDelete && (
+                            <button
+                              type="button"
+                              onClick={() => setDeletingGroup(group)}
+                              className="cg2-icon-btn cg2-icon-red"
+                              title="Delete group"
+                            >
+                              <i className="bi bi-trash3"></i>
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -490,84 +454,243 @@ export default function ContactGroups() {
               </tbody>
             </table>
           </div>
+
+          {/* Centered Pagination */}
+          {!loading && groups.length > 0 && (
+            <div className="cg2-pagination-bar">
+              {renderPageNumbers(safeGroupPage, totalGroupPages, setGroupPage)}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Manage "<Group Name>" Modal matching Reference Screenshot 2 */}
+      {activeGroupDetail && (
+        <div
+          className="cg2-modal-backdrop"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !showAddMembersModal) {
+              setActiveGroupDetail(null);
+            }
+          }}
+        >
+          <div className={`cg2-modal-card ${isManageExpanded ? 'expanded' : ''}`}>
+            {/* Header */}
+            <div className="cg2-modal-header">
+              <h2 className="cg2-modal-title">
+                Manage &ldquo;{activeGroupDetail.group?.name || 'Group'}&rdquo;
+              </h2>
+              <div className="cg2-modal-header-actions">
+                <button
+                  type="button"
+                  className="cg2-modal-icon-btn"
+                  onClick={() => setIsManageExpanded(prev => !prev)}
+                  title={isManageExpanded ? 'Restore size' : 'Expand modal'}
+                >
+                  <i className={`bi ${isManageExpanded ? 'bi-fullscreen-exit' : 'bi-fullscreen'}`}></i>
+                </button>
+                <button
+                  type="button"
+                  className="cg2-modal-icon-btn"
+                  onClick={() => setActiveGroupDetail(null)}
+                  title="Close"
+                >
+                  <i className="bi bi-x-lg"></i>
+                </button>
+              </div>
+            </div>
+
+            {/* Toolbar */}
+            <div className="cg2-modal-toolbar">
+              <div className="d-flex align-items-center gap-2 flex-wrap flex-grow-1">
+                <div className="cg2-modal-search-wrap">
+                  <i className="bi bi-search cg2-modal-search-icon"></i>
+                  <input
+                    type="text"
+                    className="cg2-modal-search-input"
+                    placeholder="Search in this group"
+                    value={memberSearch}
+                    onChange={(e) => {
+                      setMemberSearch(e.target.value);
+                      setMemberPage(1);
+                    }}
+                  />
+                </div>
+
+                {selectedMemberIds.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={removingBulk}
+                    onClick={handleBulkRemoveMembers}
+                    className="btn btn-sm btn-outline-danger fw-semibold"
+                    style={{ borderRadius: '9px', height: '38px' }}
+                  >
+                    <i className="bi bi-trash3 me-1"></i>
+                    <span>{removingBulk ? 'Removing...' : `Remove (${selectedMemberIds.length})`}</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="d-flex align-items-center gap-3">
+                <span className="text-muted small fw-medium">
+                  {filteredMembers.length} {filteredMembers.length === 1 ? 'member' : 'members'}
+                </span>
+                <button
+                  type="button"
+                  onClick={openAddMembersModal}
+                  className="cg2-btn-green"
+                  style={{ height: '38px', padding: '0 1rem', fontSize: '0.86rem' }}
+                >
+                  <i className="bi bi-plus-lg"></i>
+                  <span>Add contacts</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Members Table */}
+            <div className="cg2-modal-body">
+              <div className="table-responsive">
+                <table className="cg2-table">
+                  <thead>
+                    <tr>
+                      <th style={{ width: '44px' }}>
+                        <input
+                          type="checkbox"
+                          className="cg2-checkbox"
+                          checked={allVisibleMembersSelected}
+                          onChange={toggleSelectAllVisibleMembers}
+                          aria-label="Select all visible members"
+                        />
+                      </th>
+                      <th style={{ width: '32%' }}>Name</th>
+                      <th style={{ width: '30%' }}>Phone</th>
+                      <th>Other groups</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {loadingDetail ? (
+                      <tr>
+                        <td colSpan="4" className="text-center py-5 text-muted">
+                          <div className="spinner-border spinner-border-sm text-success me-2" role="status"></div>
+                          <span>Loading members...</span>
+                        </td>
+                      </tr>
+                    ) : paginatedMembers.length === 0 ? (
+                      <tr>
+                        <td colSpan="4" className="text-center py-5 text-muted">
+                          {allMembers.length === 0
+                            ? 'No members in this group yet. Click "+ Add contacts" above to add members.'
+                            : 'No members match your search.'}
+                        </td>
+                      </tr>
+                    ) : (
+                      paginatedMembers.map((member) => {
+                        const checked = selectedMemberIds.includes(member.id);
+                        return (
+                          <tr key={member.id}>
+                            <td>
+                              <input
+                                type="checkbox"
+                                className="cg2-checkbox"
+                                checked={checked}
+                                onChange={() => {
+                                  setSelectedMemberIds(prev =>
+                                    prev.includes(member.id)
+                                      ? prev.filter(x => x !== member.id)
+                                      : [...prev, member.id]
+                                  );
+                                }}
+                                aria-label={`Select ${member.name || member.phone}`}
+                              />
+                            </td>
+                            <td>
+                              <Link
+                                to={`/contacts/${member.hash_id || encodeHashId(member.id)}`}
+                                className="text-decoration-none fw-medium text-dark"
+                              >
+                                {member.name || 'Customer'}
+                              </Link>
+                            </td>
+                            <td>{member.phone}</td>
+                            <td className="text-muted">
+                              {member.other_groups && member.other_groups.trim()
+                                ? member.other_groups
+                                : '—'}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Footer Pagination & Page Size */}
+            <div className="cg2-modal-footer">
+              <div className="d-flex align-items-center justify-content-center flex-wrap gap-1">
+                {renderPageNumbers(safeMemberPage, totalMemberPages, setMemberPage)}
+                <select
+                  className="cg2-page-size-select"
+                  value={memberPageSize}
+                  onChange={(e) => {
+                    setMemberPageSize(Number(e.target.value));
+                    setMemberPage(1);
+                  }}
+                  aria-label="Members per page"
+                >
+                  <option value={10}>10</option>
+                  <option value={25}>25</option>
+                  <option value={50}>50</option>
+                  <option value={100}>100</option>
+                </select>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
-      {/* Create / Edit Group Modal */}
-      {showModal && (
-        <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
+      {/* Edit Group Name Modal */}
+      {editingGroup && (
+        <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(15, 23, 42, 0.45)', zIndex: 1070 }}>
           <div className="modal-dialog modal-dialog-centered">
-            <div className="modal-content border-0 shadow">
-              <form onSubmit={handleSaveGroup}>
-                <div className="modal-header">
-                  <h5 className="modal-title fw-bold">
-                    {editingGroup ? 'Edit Contact Group' : 'Create New Contact Group'}
-                  </h5>
+            <div className="modal-content border-0 shadow" style={{ borderRadius: '14px' }}>
+              <form onSubmit={handleUpdateGroup}>
+                <div className="modal-header border-bottom-0 pb-1">
+                  <h5 className="modal-title fw-bold">Edit Contact Group</h5>
                   <button
                     type="button"
                     className="btn-close"
-                    onClick={() => setShowModal(false)}
+                    onClick={() => setEditingGroup(null)}
                   ></button>
                 </div>
-                <div className="modal-body">
-                  <div className="mb-3">
-                    <label className="form-label small fw-semibold">Group Name *</label>
-                    <input
-                      type="text"
-                      className="form-control"
-                      placeholder="e.g. VIP Customers, Diwali Sale Leads, Wholesale"
-                      value={formData.name}
-                      onChange={e => setFormData({ ...formData, name: e.target.value })}
-                      required
-                    />
-                  </div>
-                  <div className="mb-3">
-                    <label className="form-label small fw-semibold">Description</label>
-                    <textarea
-                      className="form-control"
-                      rows="2"
-                      placeholder="Brief note about the purpose of this group"
-                      value={formData.description}
-                      onChange={e => setFormData({ ...formData, description: e.target.value })}
-                    ></textarea>
-                  </div>
-                  <div className="mb-3">
-                    <label className="form-label small fw-semibold">Group Color Tag</label>
-                    <div className="d-flex align-items-center gap-2 flex-wrap">
-                      {PRESET_COLORS.map(c => (
-                        <button
-                          key={c}
-                          type="button"
-                          className="rounded-circle border-0 d-inline-block"
-                          style={{
-                            width: '28px',
-                            height: '28px',
-                            backgroundColor: c,
-                            outline: formData.color === c ? '3px solid #000' : 'none',
-                            outlineOffset: '2px',
-                            cursor: 'pointer'
-                          }}
-                          onClick={() => setFormData({ ...formData, color: c })}
-                        ></button>
-                      ))}
-                    </div>
-                  </div>
+                <div className="modal-body pt-2">
+                  <label className="form-label small fw-semibold text-dark">Group Name *</label>
+                  <input
+                    type="text"
+                    className="cg2-create-input w-100"
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    required
+                    autoFocus
+                  />
                 </div>
-                <div className="modal-footer">
+                <div className="modal-footer border-top-0 pt-1">
                   <button
                     type="button"
-                    className="btn btn-outline-secondary"
-                    onClick={() => setShowModal(false)}
+                    className="btn btn-light fw-semibold"
+                    style={{ borderRadius: '9px' }}
+                    onClick={() => setEditingGroup(null)}
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    disabled={saving}
-                    className="btn btn-cf-primary d-flex align-items-center gap-1"
+                    disabled={saving || !editName.trim()}
+                    className="cg2-btn-green"
+                    style={{ height: '38px' }}
                   >
-                    <i className="bi bi-save"></i>
-                    <span>{saving ? 'Saving...' : (editingGroup ? 'Update Group' : 'Create Group')}</span>
+                    <span>{saving ? 'Saving...' : 'Save Changes'}</span>
                   </button>
                 </div>
               </form>
@@ -578,10 +701,10 @@ export default function ContactGroups() {
 
       {/* Delete Confirmation Modal */}
       {deletingGroup && (
-        <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
+        <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(15, 23, 42, 0.45)', zIndex: 1070 }}>
           <div className="modal-dialog modal-dialog-centered">
-            <div className="modal-content border-0 shadow">
-              <div className="modal-header">
+            <div className="modal-content border-0 shadow" style={{ borderRadius: '14px' }}>
+              <div className="modal-header border-bottom-0">
                 <h5 className="modal-title fw-bold text-danger">Delete Contact Group</h5>
                 <button
                   type="button"
@@ -589,19 +712,20 @@ export default function ContactGroups() {
                   onClick={() => setDeletingGroup(null)}
                 ></button>
               </div>
-              <div className="modal-body">
+              <div className="modal-body pt-0">
                 <p className="text-muted mb-2">
-                  Are you sure you want to delete the group <strong>"{deletingGroup.name}"</strong>?
+                  Are you sure you want to delete the group <strong>&ldquo;{deletingGroup.name}&rdquo;</strong>?
                 </p>
                 <div className="small text-danger">
                   <i className="bi bi-exclamation-triangle-fill me-1"></i>
                   The group itself will be removed. Contacts belonging to this group will <strong>not</strong> be deleted from your database.
                 </div>
               </div>
-              <div className="modal-footer">
+              <div className="modal-footer border-top-0">
                 <button
                   type="button"
-                  className="btn btn-outline-secondary"
+                  className="btn btn-light fw-semibold"
+                  style={{ borderRadius: '9px' }}
                   onClick={() => setDeletingGroup(null)}
                 >
                   Cancel
@@ -610,7 +734,8 @@ export default function ContactGroups() {
                   type="button"
                   disabled={saving}
                   onClick={handleDeleteGroup}
-                  className="btn btn-danger"
+                  className="btn btn-danger fw-semibold"
+                  style={{ borderRadius: '9px' }}
                 >
                   {saving ? 'Deleting...' : 'Confirm Delete'}
                 </button>
@@ -620,14 +745,14 @@ export default function ContactGroups() {
         </div>
       )}
 
-      {/* Add Contacts Modal */}
+      {/* Add Contacts to Group Modal */}
       {showAddMembersModal && (
-        <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
+        <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(15, 23, 42, 0.5)', zIndex: 1080 }}>
           <div className="modal-dialog modal-dialog-centered modal-lg">
-            <div className="modal-content border-0 shadow">
+            <div className="modal-content border-0 shadow" style={{ borderRadius: '14px' }}>
               <div className="modal-header">
                 <h5 className="modal-title fw-bold">
-                  Add Contacts to "{activeGroupDetail?.group?.name}"
+                  Add contacts to &ldquo;{activeGroupDetail?.group?.name}&rdquo;
                 </h5>
                 <button
                   type="button"
@@ -647,51 +772,84 @@ export default function ContactGroups() {
                   </div>
                 ) : (
                   <div>
-                    <div className="d-flex justify-content-between align-items-center mb-2">
-                      <span className="small text-muted">Select contacts to assign:</span>
+                    <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                      <div className="cg2-modal-search-wrap" style={{ maxWidth: '300px' }}>
+                        <i className="bi bi-search cg2-modal-search-icon"></i>
+                        <input
+                          type="text"
+                          className="cg2-modal-search-input"
+                          placeholder="Search contacts..."
+                          value={contactSearch}
+                          onChange={(e) => setContactSearch(e.target.value)}
+                        />
+                      </div>
                       <button
                         type="button"
-                        className="btn btn-xs btn-link text-decoration-none"
+                        className="btn btn-sm btn-link text-success fw-semibold text-decoration-none"
                         onClick={() => {
-                          if (selectedContactIds.length === availableContacts.length) {
-                            setSelectedContactIds([]);
+                          const allIds = filteredAvailableContacts.map(c => c.id);
+                          const allChecked = allIds.length > 0 && allIds.every(id => selectedContactIds.includes(id));
+                          if (allChecked) {
+                            setSelectedContactIds(prev => prev.filter(id => !allIds.includes(id)));
                           } else {
-                            setSelectedContactIds(availableContacts.map(c => c.id));
+                            setSelectedContactIds(prev => Array.from(new Set([...prev, ...allIds])));
                           }
                         }}
                       >
-                        {selectedContactIds.length === availableContacts.length ? 'Deselect All' : 'Select All'}
+                        {filteredAvailableContacts.length > 0 && filteredAvailableContacts.every(c => selectedContactIds.includes(c.id))
+                          ? 'Deselect All'
+                          : 'Select All'}
                       </button>
                     </div>
 
-                    <div style={{ maxHeight: '320px', overflowY: 'auto' }} className="border rounded p-2">
-                      {availableContacts.map(c => (
-                        <div
-                          key={c.id}
-                          className="d-flex align-items-center justify-content-between p-2 border-bottom cursor-pointer hover-bg-light"
-                          onClick={() => {
-                            setSelectedContactIds(prev =>
-                              prev.includes(c.id) ? prev.filter(x => x !== c.id) : [...prev, c.id]
-                            );
-                          }}
-                        >
-                          <div className="d-flex align-items-center gap-2">
-                            <input
-                              type="checkbox"
-                              className="form-check-input mt-0"
-                              checked={selectedContactIds.includes(c.id)}
-                              onChange={() => {}}
-                            />
-                            <div>
-                              <div className="fw-semibold text-dark">{c.name || 'Anonymous Customer'}</div>
-                              <div className="small text-muted">{c.phone}</div>
-                            </div>
-                          </div>
-                          <span className={`badge ${c.is_opted_in ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary'}`}>
-                            {c.is_opted_in ? 'Opted In' : 'Opted Out'}
-                          </span>
-                        </div>
-                      ))}
+                    <div style={{ maxHeight: '340px', overflowY: 'auto' }} className="border rounded-3">
+                      <table className="cg2-table">
+                        <thead>
+                          <tr>
+                            <th style={{ width: '44px' }}></th>
+                            <th>Name</th>
+                            <th>Phone</th>
+                            <th>Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {filteredAvailableContacts.length === 0 ? (
+                            <tr>
+                              <td colSpan="4" className="text-center py-4 text-muted small">
+                                No matching contacts found.
+                              </td>
+                            </tr>
+                          ) : (
+                            filteredAvailableContacts.map(c => (
+                              <tr
+                                key={c.id}
+                                style={{ cursor: 'pointer' }}
+                                onClick={() => {
+                                  setSelectedContactIds(prev =>
+                                    prev.includes(c.id) ? prev.filter(x => x !== c.id) : [...prev, c.id]
+                                  );
+                                }}
+                              >
+                                <td>
+                                  <input
+                                    type="checkbox"
+                                    className="cg2-checkbox"
+                                    checked={selectedContactIds.includes(c.id)}
+                                    onChange={() => {}}
+                                  />
+                                </td>
+                                <td className="fw-medium text-dark">{c.name || 'Customer'}</td>
+                                <td>{c.phone}</td>
+                                <td>
+                                  <span className={`badge ${c.is_opted_in ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary'}`}>
+                                    {c.is_opted_in ? 'Opted In' : 'Opted Out'}
+                                  </span>
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
                     </div>
                   </div>
                 )}
@@ -699,7 +857,8 @@ export default function ContactGroups() {
               <div className="modal-footer">
                 <button
                   type="button"
-                  className="btn btn-outline-secondary"
+                  className="btn btn-light fw-semibold"
+                  style={{ borderRadius: '9px' }}
                   onClick={() => setShowAddMembersModal(false)}
                 >
                   Cancel
@@ -708,7 +867,8 @@ export default function ContactGroups() {
                   type="button"
                   disabled={addingMembers || selectedContactIds.length === 0}
                   onClick={handleAddMembersSubmit}
-                  className="btn btn-success d-flex align-items-center gap-1"
+                  className="cg2-btn-green"
+                  style={{ height: '38px' }}
                 >
                   <i className="bi bi-check-lg"></i>
                   <span>{addingMembers ? 'Adding...' : `Add Selected (${selectedContactIds.length})`}</span>
@@ -718,8 +878,6 @@ export default function ContactGroups() {
           </div>
         </div>
       )}
-      </div>
     </div>
   );
 }
-

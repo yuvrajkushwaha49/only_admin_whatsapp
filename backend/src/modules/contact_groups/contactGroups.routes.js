@@ -15,6 +15,7 @@ router.delete('/:id', requireRole(['owner', 'admin']), contactGroupsController.r
 
 // Group membership actions
 router.post('/:id/members', requireRole(['owner', 'admin', 'marketer']), contactGroupsController.addMembers);
+router.post('/:id/members/remove', requireRole(['owner', 'admin', 'marketer']), contactGroupsController.removeMembers);
 router.delete('/:id/members/:contactId', requireRole(['owner', 'admin', 'marketer']), contactGroupsController.removeMember);
 
 export default router;

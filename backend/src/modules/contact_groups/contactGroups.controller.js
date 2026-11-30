@@ -63,6 +63,15 @@ export async function removeMember(req, res, next) {
   }
 }
 
+export async function removeMembers(req, res, next) {
+  try {
+    const data = await contactGroupsService.removeMembers(req.businessId, req.params.id, req.body);
+    res.json({ success: true, message: 'Members removed successfully', data });
+  } catch (error) {
+    next(error);
+  }
+}
+
 export default {
   list,
   details,
@@ -70,6 +79,7 @@ export default {
   update,
   remove,
   addMembers,
-  removeMember
+  removeMember,
+  removeMembers
 };
 

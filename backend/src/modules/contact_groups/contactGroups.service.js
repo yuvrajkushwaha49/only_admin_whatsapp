@@ -40,7 +40,20 @@ export async function getGroup(businessId, groupId) {
       throw err;
     }
     const memberIds = (store.contact_group_members || []).filter(m => m.group_id === numGroupId).map(m => m.contact_id);
-    const members = (store.contacts || []).filter(c => memberIds.includes(c.id));
+    const members = (store.contacts || [])
+      .filter(c => memberIds.includes(c.id))
+      .map(c => {
+        const otherGroupIds = (store.contact_group_members || [])
+          .filter(m => m.contact_id === c.id && m.group_id !== numGroupId && m.business_id === numBizId)
+          .map(m => m.group_id);
+        const otherGroupNames = (store.contact_groups || [])
+          .filter(g => otherGroupIds.includes(g.id) && g.business_id === numBizId)
+          .map(g => g.name);
+        return {
+          ...c,
+          other_groups: otherGroupNames.join(', ')
+        };
+      });
     return { group: { ...group, member_count: members.length }, members };
   }
 
@@ -60,12 +73,18 @@ export async function getGroup(businessId, groupId) {
   }
 
   const members = await executeQuery(
-    `SELECT c.id, c.name, c.phone, c.email, c.status, c.is_opted_in, m.created_at as joined_at
+    `SELECT c.id, c.name, c.phone, c.email, c.status, c.is_opted_in, m.created_at as joined_at,
+      (
+        SELECT GROUP_CONCAT(DISTINCT g2.name ORDER BY g2.name ASC SEPARATOR ', ')
+        FROM contact_group_members m2
+        JOIN contact_groups g2 ON m2.group_id = g2.id
+        WHERE m2.contact_id = c.id AND m2.business_id = ? AND m2.group_id != ?
+      ) as other_groups
      FROM contact_group_members m
      JOIN contacts c ON m.contact_id = c.id
      WHERE m.group_id = ? AND m.business_id = ?
      ORDER BY m.created_at DESC`,
-    [numGroupId, numBizId]
+    [numBizId, numGroupId, numGroupId, numBizId]
   );
 
   return { group: { ...groups[0], member_count: Number(groups[0].member_count || 0) }, members };
@@ -211,9 +230,45 @@ export async function removeMember(businessId, groupId, contactId) {
   const numGroupId = Number(groupId);
   const numContactId = Number(contactId);
 
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    store.contact_group_members = (store.contact_group_members || []).filter(
+      m => !(m.business_id === numBizId && m.group_id === numGroupId && m.contact_id === numContactId)
+    );
+    return getGroup(numBizId, numGroupId);
+  }
+
   await executeQuery(
     `DELETE FROM contact_group_members WHERE business_id = ? AND group_id = ? AND contact_id = ?`,
     [numBizId, numGroupId, numContactId]
+  );
+
+  return getGroup(numBizId, numGroupId);
+}
+
+export async function removeMembers(businessId, groupId, { contactIds = [] }) {
+  const numBizId = Number(businessId);
+  const numGroupId = Number(groupId);
+  const ids = (Array.isArray(contactIds) ? contactIds : [])
+    .map(id => Number(id))
+    .filter(id => Number.isFinite(id) && id > 0);
+
+  if (ids.length === 0) {
+    return getGroup(numBizId, numGroupId);
+  }
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    store.contact_group_members = (store.contact_group_members || []).filter(
+      m => !(m.business_id === numBizId && m.group_id === numGroupId && ids.includes(Number(m.contact_id)))
+    );
+    return getGroup(numBizId, numGroupId);
+  }
+
+  const placeholders = ids.map(() => '?').join(', ');
+  await executeQuery(
+    `DELETE FROM contact_group_members WHERE business_id = ? AND group_id = ? AND contact_id IN (${placeholders})`,
+    [numBizId, numGroupId, ...ids]
   );
 
   return getGroup(numBizId, numGroupId);
@@ -226,6 +281,7 @@ export default {
   updateGroup,
   deleteGroup,
   addMembers,
-  removeMember
+  removeMember,
+  removeMembers
 };
 
