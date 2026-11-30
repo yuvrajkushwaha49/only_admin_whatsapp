@@ -50,10 +50,10 @@ export default function Navbar({ onToggleSidebar, sidebarOpen }) {
         <Link to="/dashboard" className="aiveexa-brand-link">
           <img
             src={iconImg}
-            alt="DRT Life Sciences"
+            alt="WhatsApp DRT"
             className="aiveexa-brand-icon"
           />
-          <span className="aiveexa-brand-title">DRT Life Sciences</span>
+          <span className="aiveexa-brand-title">WhatsApp DRT</span>
         </Link>
 
         <button
