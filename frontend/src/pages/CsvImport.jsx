@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useOutletContext } from 'react-router-dom';
+import * as XLSX from 'xlsx';
 import api from '../services/api';
 import AiwavoHeader from '../components/AiwavoHeader';
 import { useAuth } from '../hooks/useAuth';
@@ -179,6 +180,12 @@ export default function CsvImport() {
   const [availableGroups, setAvailableGroups] = useState([]);
   const [newGroupName, setNewGroupName] = useState('');
   const [showNewGroupInput, setShowNewGroupInput] = useState(false);
+
+  // Step 2 Review Table State (2-Step Workflow)
+  const [reviewRows, setReviewRows] = useState([]);
+  const [reviewPage, setReviewPage] = useState(1);
+  const reviewPerPage = 10;
+  const [confirmingImport, setConfirmingImport] = useState(false);
 
   // Step 1 Interactive Combobox & Tags Dropdown States
   const [groupInputText, setGroupInputText] = useState('');
@@ -362,36 +369,212 @@ export default function CsvImport() {
     return true;
   };
 
+  const normalizeIndianPhone10 = (rawVal) => {
+    const digits = String(rawVal ?? '').replace(/\D/g, '');
+    if (!digits) return '';
+    if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2);
+    if (digits.length === 11 && digits.startsWith('0')) return digits.slice(1);
+    return digits;
+  };
+
+  const fetchExistingPhonesSet = async () => {
+    const set = new Set();
+    try {
+      const res = await api.get('/contacts', { params: { page: 1, limit: 5000 } });
+      const list = res.data?.contacts || [];
+      list.forEach((c) => {
+        const p10 = normalizeIndianPhone10(c.phone);
+        if (p10) set.add(p10);
+      });
+    } catch (_) {}
+    return set;
+  };
+
   const uploadAndPreviewFile = async (targetFile) => {
     setError('');
+    setSuccessMsg('');
     setLoading(true);
     try {
-      const formData = new FormData();
-      formData.append('file', targetFile);
+      const buf = await targetFile.arrayBuffer();
+      const workbook = XLSX.read(buf, { type: 'array', raw: false });
+      const firstSheetName = workbook.SheetNames?.[0];
+      if (!firstSheetName) {
+        setError('Uploaded file appears to be empty.');
+        setLoading(false);
+        return;
+      }
 
-      const res = await api.post('/imports/upload-preview', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' }
+      const sheet = workbook.Sheets[firstSheetName];
+      const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+      if (!matrix || matrix.length < 2) {
+        setError('Your file must contain a header row (name, phone) and at least one contact row.');
+        setLoading(false);
+        return;
+      }
+
+      const rawHeaders = matrix[0].map((h) => String(h ?? '').trim());
+      const lowerHeaders = rawHeaders.map((h) => h.toLowerCase());
+      const nameIdx = lowerHeaders.findIndex((h) => h === 'name' || h === 'full name' || h === 'customer name');
+      const phoneIdx = lowerHeaders.findIndex((h) => h === 'phone' || h === 'mobile' || h === 'whatsapp' || h === 'phone number');
+
+      if (phoneIdx === -1) {
+        setError('Missing required column "phone". Ensure row 1 headers are spelled: name and phone.');
+        setLoading(false);
+        return;
+      }
+
+      const existingSet = await fetchExistingPhonesSet();
+      const seenInFile = new Set();
+      const parsed = [];
+
+      const maxRows = Math.min(matrix.length, 20001);
+      for (let i = 1; i < maxRows; i++) {
+        const rowArr = matrix[i] || [];
+        const hasAny = rowArr.some((v) => String(v ?? '').trim() !== '');
+        if (!hasAny) continue;
+
+        const nameVal = nameIdx !== -1 ? String(rowArr[nameIdx] ?? '').trim() : '';
+        const rawPhoneVal = String(rowArr[phoneIdx] ?? '').trim();
+        const phone10 = normalizeIndianPhone10(rawPhoneVal);
+
+        let status = 'valid';
+        let reason = '—';
+
+        if (!/^[6-9]\d{9}$/.test(phone10)) {
+          status = 'invalid';
+          reason = 'Phone must be a 10-digit Indian mobile starting 6–9.';
+        } else if (existingSet.has(phone10)) {
+          status = 'duplicate_existing';
+          reason = 'A contact with this phone number already exists in your company.';
+        } else if (seenInFile.has(phone10)) {
+          status = 'duplicate_file';
+          reason = 'Duplicate phone number appears earlier in this file.';
+        } else {
+          seenInFile.add(phone10);
+        }
+
+        parsed.push({
+          uid: `${i + 1}-${phone10 || rawPhoneVal}-${Math.random().toString(36).slice(2, 7)}`,
+          rowNum: i + 1,
+          name: nameVal,
+          rawPhone: rawPhoneVal,
+          displayPhone: phone10 || rawPhoneVal || '—',
+          phone10,
+          status,
+          reason
+        });
+      }
+
+      if (parsed.length === 0) {
+        setError('No contact rows found in the uploaded file.');
+        setLoading(false);
+        return;
+      }
+
+      setReviewRows(parsed);
+      setReviewPage(1);
+      setStep(2);
+    } catch (err) {
+      setError(err.message || 'Failed to read file. Please verify it is a valid Excel or CSV file.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleRemoveReviewRow = (uid) => {
+    setReviewRows((prev) => prev.filter((r) => r.uid !== uid));
+  };
+
+  const handleStartOver = () => {
+    setStep(1);
+    setFile(null);
+    setFileKey('');
+    setFileName('');
+    setCsvText('');
+    setReviewRows([]);
+    setReviewPage(1);
+    setError('');
+  };
+
+  const validReviewRows = useMemo(
+    () => reviewRows.filter((r) => r.status === 'valid'),
+    [reviewRows]
+  );
+  const duplicateReviewCount = useMemo(
+    () => reviewRows.filter((r) => r.status === 'duplicate_existing' || r.status === 'duplicate_file').length,
+    [reviewRows]
+  );
+  const invalidReviewCount = useMemo(
+    () => reviewRows.filter((r) => r.status === 'invalid').length,
+    [reviewRows]
+  );
+
+  const totalReviewPages = Math.max(1, Math.ceil(reviewRows.length / reviewPerPage));
+  const safeReviewPage = Math.min(reviewPage, totalReviewPages);
+  const paginatedReviewRows = useMemo(() => {
+    const start = (safeReviewPage - 1) * reviewPerPage;
+    return reviewRows.slice(start, start + reviewPerPage);
+  }, [reviewRows, safeReviewPage]);
+
+  const handleConfirmTwoStepImport = async () => {
+    if (validReviewRows.length === 0) {
+      setError('No valid rows remaining to import.');
+      return;
+    }
+
+    setError('');
+    setConfirmingImport(true);
+
+    try {
+      let finalGroupId = selectedGroupId ? Number(selectedGroupId) : null;
+
+      if (showNewGroupInput && newGroupName.trim()) {
+        const gRes = await api.post('/contact-groups', {
+          name: newGroupName.trim(),
+          description: `Auto-created during import of ${fileName || 'contacts'}`
+        });
+        if (gRes.data?.success && gRes.data.data) {
+          finalGroupId = gRes.data.data.id;
+        }
+      }
+
+      const escapeCsv = (val) => {
+        const str = String(val ?? '');
+        return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+      };
+
+      const csvLines = ['name,phone'];
+      validReviewRows.forEach((r) => {
+        csvLines.push(`${escapeCsv(r.name)},${escapeCsv(r.phone10 || r.rawPhone)}`);
+      });
+
+      const res = await api.post('/imports/execute', {
+        csvText: csvLines.join('\n'),
+        fileName: fileName || 'contacts_import.csv',
+        columnMapping: { name: 'name', phone: 'phone' },
+        batchTag: batchTag.trim(),
+        groupId: finalGroupId,
+        consentSource: 'excel_csv_batch',
+        defaultCountryCode: '91'
       });
 
       if (res.data?.success) {
-        const d = res.data.data;
-        setFileKey(d.fileKey);
-        setHeaders(d.headers);
-        setSampleRows(d.sampleRows);
-        setTotalEstimatedRows(d.totalEstimatedRows);
-        setColumnMapping({
-          phone: d.mappingSuggestions.phone || d.headers[0] || '',
-          name: d.mappingSuggestions.name || '',
-          email: d.mappingSuggestions.email || '',
-          tag: d.mappingSuggestions.tag || '',
-          consent: d.mappingSuggestions.consent || ''
-        });
-        setStep(2);
+        const importedCount = validReviewRows.length;
+        handleStartOver();
+        setSelectedGroupId('');
+        setGroupInputText('');
+        setNewGroupName('');
+        setShowNewGroupInput(false);
+        setBatchTag('');
+        setSuccessMsg(`Import confirmed! ${importedCount} valid contact${importedCount === 1 ? '' : 's'} queued/imported successfully.`);
+        fetchHistory();
+        fetchGroups();
+        fetchTags();
       }
     } catch (err) {
-      setError(err.response?.data?.error?.message || 'Failed to analyze file. Please ensure the file is valid.');
+      setError(err.response?.data?.error?.message || err.message || 'Failed to import contacts.');
     } finally {
-      setLoading(false);
+      setConfirmingImport(false);
     }
   };
 
@@ -697,39 +880,6 @@ export default function CsvImport() {
             <i className="bi bi-check-circle-fill me-2"></i>
             {successMsg}
             <button type="button" className="btn-close" onClick={() => setSuccessMsg('')}></button>
-          </div>
-        )}
-
-        {/* Stepper shown during Step 2 & Step 3 */}
-        {step > 1 && (
-          <div className="em-stepper-wrap mb-4">
-            <div className="em-stepper-line">
-              <div
-                className="em-stepper-line-progress"
-                style={{ width: step === 2 ? '50%' : '100%' }}
-              ></div>
-            </div>
-
-            <div className="em-step-item">
-              <div className="em-step-circle completed">
-                <i className="bi bi-check-lg"></i>
-              </div>
-              <div className="em-step-label">Upload File</div>
-            </div>
-
-            <div className="em-step-item">
-              <div className={`em-step-circle ${step === 2 ? 'active' : 'completed'}`}>
-                {step > 2 ? <i className="bi bi-check-lg"></i> : '2'}
-              </div>
-              <div className={`em-step-label ${step === 2 ? 'active' : ''}`}>Column Mapping &amp; Options</div>
-            </div>
-
-            <div className="em-step-item">
-              <div className={`em-step-circle ${step === 3 ? 'active' : ''}`}>
-                3
-              </div>
-              <div className={`em-step-label ${step === 3 ? 'active' : ''}`}>Live Progress &amp; Results</div>
-            </div>
           </div>
         )}
 
@@ -1104,432 +1254,213 @@ export default function CsvImport() {
           </div>
         )}
 
-        {/* Step 2: Column Mapping & Options */}
+        {/* Step 2: Review & Confirm Import (2-Step Workflow Matching Reference Image) */}
         {step === 2 && (
-          <div className="em-card">
-            <div className="em-card-header">
-              <div>
-                <h2 className="em-card-title">Step 2: Map File Headers & Assign Audience Attributes</h2>
-                <div className="text-muted small mt-1">
-                  {totalEstimatedRows > 0 ? `~${totalEstimatedRows.toLocaleString()} rows detected in file` : 'Preview generated'} &bull; {sampleRows.length} sample rows analyzed
-                </div>
-              </div>
-              <span className="badge bg-light text-dark border px-3 py-2">
-                <i className={`bi ${fileType === 'xlsx' ? 'bi-file-earmark-excel text-success' : 'bi-file-earmark-text text-primary'} me-1`}></i>
-                {fileName || 'File'}
-              </span>
-            </div>
+          <div className="row g-4 align-items-start mb-4">
+            {/* Left Column: Preview & Confirm Table Card */}
+            <div className="col-12 col-lg-8">
+              <div className="imp-v2-card">
+                <h1 className="imp-v2-title">Import Contacts</h1>
 
-            {/* Column Mapping Grid */}
-            <div className="row g-3 mb-4">
-              <div className="col-12 col-md-6 col-lg-4">
-                <label className="form-label fw-bold text-dark small">
-                  Phone Column <span className="text-danger">*</span>
-                </label>
-                <select
-                  className="form-select border-success rounded-3 shadow-none"
-                  value={columnMapping.phone}
-                  onChange={(e) => setColumnMapping({ ...columnMapping, phone: e.target.value })}
-                  required
-                >
-                  <option value="">-- Select Phone Column --</option>
-                  {headers.map(h => <option key={h} value={h}>{h}</option>)}
-                </select>
-                <div className="form-text small text-muted">Mandatory for WhatsApp sending</div>
-              </div>
-
-              <div className="col-12 col-md-6 col-lg-4">
-                <label className="form-label fw-bold text-dark small">Name Column</label>
-                <select
-                  className="form-select rounded-3 shadow-none"
-                  value={columnMapping.name}
-                  onChange={(e) => setColumnMapping({ ...columnMapping, name: e.target.value })}
-                >
-                  <option value="">-- None / Skip --</option>
-                  {headers.map(h => <option key={h} value={h}>{h}</option>)}
-                </select>
-                <div className="form-text small text-muted">Used for template variable substitution</div>
-              </div>
-
-              <div className="col-12 col-md-6 col-lg-4">
-                <label className="form-label fw-bold text-dark small">Email Column</label>
-                <select
-                  className="form-select rounded-3 shadow-none"
-                  value={columnMapping.email}
-                  onChange={(e) => setColumnMapping({ ...columnMapping, email: e.target.value })}
-                >
-                  <option value="">-- None / Skip --</option>
-                  {headers.map(h => <option key={h} value={h}>{h}</option>)}
-                </select>
-                <div className="form-text small text-muted">Secondary contact identifier</div>
-              </div>
-
-              <div className="col-12 col-md-6 col-lg-6">
-                <label className="form-label fw-bold text-dark small">Segment Tag Column (Optional)</label>
-                <select
-                  className="form-select rounded-3 shadow-none"
-                  value={columnMapping.tag}
-                  onChange={(e) => setColumnMapping({ ...columnMapping, tag: e.target.value })}
-                >
-                  <option value="">-- None / Skip (Use Batch Tag Below) --</option>
-                  {headers.map(h => <option key={h} value={h}>{h}</option>)}
-                </select>
-                <div className="form-text small text-muted">Reads tags dynamically per row from file</div>
-              </div>
-
-              <div className="col-12 col-md-6 col-lg-6">
-                <label className="form-label fw-bold text-dark small">Consent / Opt-In Column (Optional)</label>
-                <select
-                  className="form-select rounded-3 shadow-none"
-                  value={columnMapping.consent || ''}
-                  onChange={(e) => setColumnMapping({ ...columnMapping, consent: e.target.value })}
-                >
-                  <option value="">-- Auto Opt-In All (Recommended) --</option>
-                  {headers.map(h => <option key={h} value={h}>{h}</option>)}
-                </select>
-                <div className="form-text small text-muted">Keep as Auto Opt-In unless file has explicit Yes/No column</div>
-              </div>
-            </div>
-
-            {/* Audience Assignment: Contact Groups */}
-            <div className="p-3 bg-light rounded-3 border mb-4">
-              <div className="d-flex align-items-center justify-content-between mb-2">
-                <div className="d-flex align-items-center gap-2">
-                  <div className="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center" style={{ width: '28px', height: '28px', fontSize: '0.85rem' }}>
-                    <i className="bi bi-people-fill"></i>
-                  </div>
-                  <div>
-                    <label className="form-label fw-bold text-dark small mb-0">
-                      Assign to Contact Group (Audience List)
-                    </label>
-                    <div className="text-muted" style={{ fontSize: '0.78rem' }}>
-                      Import hone wale sabhi contacts ko is group me add kar diya jayega (Broadcast campaigns target karne ke liye).
-                    </div>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowNewGroupInput(!showNewGroupInput)}
-                  className="btn btn-sm btn-outline-primary"
-                >
-                  {showNewGroupInput ? 'Select Existing Group' : '+ Create New Group'}
-                </button>
-              </div>
-
-              {showNewGroupInput ? (
-                <div className="input-group input-group-sm">
-                  <span className="input-group-text bg-white"><i className="bi bi-plus-circle text-primary"></i></span>
-                  <input
-                    type="text"
-                    className="form-control"
-                    placeholder="Enter new group name (e.g., Diwali VIP Audience 2026)..."
-                    value={newGroupName}
-                    onChange={(e) => setNewGroupName(e.target.value)}
-                  />
-                </div>
-              ) : (
-                <select
-                  className="form-select form-select-sm rounded-3 shadow-none"
-                  value={selectedGroupId}
-                  onChange={(e) => setSelectedGroupId(e.target.value)}
-                >
-                  <option value="">-- None / Do not assign to a group --</option>
-                  {availableGroups.map(g => (
-                    <option key={g.id} value={g.id}>
-                      {g.name} ({g.member_count || 0} existing contacts)
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-
-            {/* Batch Tag Input for Entire Import */}
-            <div className="p-3 bg-light rounded-3 border mb-4">
-              <div className="d-flex align-items-center justify-content-between mb-2">
-                <div className="d-flex align-items-center gap-2">
-                  <div className="rounded-circle bg-success text-white d-flex align-items-center justify-content-center" style={{ width: '28px', height: '28px', fontSize: '0.85rem' }}>
-                    <i className="bi bi-tags-fill"></i>
-                  </div>
-                  <div>
-                    <label className="form-label fw-bold text-dark small mb-0">
-                      Assign Tag(s) to Entire File Import
-                    </label>
-                    <div className="text-muted" style={{ fontSize: '0.78rem' }}>
-                      Pure file ke sabhi contacts ko ek sath ye tag assign ho jayega (e.g. VIP Customer, Lead 2026).
-                    </div>
-                  </div>
-                </div>
-                <span className="badge bg-white text-secondary border small">Batch Tagging</span>
-              </div>
-
-              <div className="input-group input-group-sm mb-2">
-                <span className="input-group-text bg-white text-muted"><i className="bi bi-tag"></i></span>
-                <input
-                  type="text"
-                  className="form-control"
-                  placeholder="e.g. Diwali Festival 2026, VIP Customer, New Leads..."
-                  value={batchTag}
-                  onChange={(e) => setBatchTag(e.target.value)}
-                />
-                {batchTag && (
-                  <button
-                    type="button"
-                    className="btn btn-outline-secondary"
-                    onClick={() => setBatchTag('')}
-                  >
-                    <i className="bi bi-x"></i>
-                  </button>
-                )}
-              </div>
-
-              {availableTags && availableTags.length > 0 && (
-                <div className="d-flex align-items-center flex-wrap gap-1 mt-1">
-                  <span className="text-muted small me-1" style={{ fontSize: '0.75rem' }}>Quick select:</span>
-                  {availableTags.map(t => {
-                    const isSelected = batchTag.includes(t.name);
-                    return (
-                      <button
-                        key={t.id || t.name}
-                        type="button"
-                        className={`btn btn-sm py-0 px-2 rounded-pill ${isSelected ? 'btn-success text-white' : 'btn-outline-secondary bg-white'}`}
-                        style={{ fontSize: '0.75rem' }}
-                        onClick={() => {
-                          if (!batchTag) {
-                            setBatchTag(t.name);
-                          } else if (!batchTag.includes(t.name)) {
-                            setBatchTag(`${batchTag}, ${t.name}`);
-                          }
-                        }}
-                      >
-                        {isSelected ? '✓ ' : '+ '}{t.name}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            {/* Compliance Confirmation Checkbox */}
-            <div className="p-3 bg-light rounded-3 border mb-4">
-              <div className="d-flex align-items-center gap-2 mb-1">
-                <i className="bi bi-shield-check text-success fs-5"></i>
-                <span className="fw-bold text-dark">Verifiable WhatsApp Consent Check</span>
-              </div>
-              <p className="text-muted small mb-2">
-                Under WhatsApp Business Platform policies, marketing broadcasts may only be sent to customers who explicitly opted in. 
-                Any row where consent is explicitly rejected or whose previous unsubscribe record exists in your workspace will be automatically protected and skipped.
-              </p>
-              <div className="form-check">
-                <input 
-                  className="form-check-input" 
-                  type="checkbox" 
-                  id="consentCheckConfirm" 
-                  defaultChecked 
-                  required 
-                />
-                <label className="form-check-label small fw-semibold" htmlFor="consentCheckConfirm">
-                  I confirm that our business holds auditable marketing opt-in records for these imported customers.
-                </label>
-              </div>
-            </div>
-
-            <div className="d-flex justify-content-between align-items-center">
-              <button
-                type="button"
-                onClick={() => setStep(1)}
-                className="btn btn-outline-secondary rounded-3 px-4 fw-semibold"
-              >
-                ← Back
-              </button>
-              <button 
-                type="button"
-                onClick={handleCreateImportJob} 
-                disabled={loading} 
-                className="em-btn-next"
-              >
-                {loading ? (
-                  <>
-                    <span className="spinner-border spinner-border-sm me-2" role="status"></span>
-                    <span>Starting Background Worker...</span>
-                  </>
-                ) : (
-                  <>
-                    <i className="bi bi-cloud-arrow-up"></i>
-                    <span>Queue Background Import & Verify</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Step 3: Live Progress & Results */}
-        {step === 3 && importResult && (
-          <div className="em-card">
-            <div className="em-card-header">
-              {importResult.status === 'processing' || importResult.status === 'pending' ? (
-                <h2 className="em-card-title text-primary d-flex align-items-center gap-2">
-                  <span className="spinner-border spinner-border-sm text-primary" role="status"></span>
-                  {importResult.status === 'pending' ? 'Import Queued in Background...' : 'Import Processing in Background...'}
-                </h2>
-              ) : importResult.status === 'failed' ? (
-                <h2 className="em-card-title text-danger d-flex align-items-center gap-2">
-                  <i className="bi bi-x-circle-fill"></i>
-                  Import Failed
-                </h2>
-              ) : importResult.status === 'cancelled' ? (
-                <h2 className="em-card-title text-secondary d-flex align-items-center gap-2">
-                  <i className="bi bi-slash-circle"></i>
-                  Import Cancelled
-                </h2>
-              ) : (
-                <h2 className="em-card-title text-success d-flex align-items-center gap-2">
-                  <i className="bi bi-check-circle-fill"></i>
-                  Import Completed Successfully
-                </h2>
-              )}
-
-              <div className="d-flex align-items-center gap-2">
-                {importResult.status === 'failed' && (
-                  <button
-                    type="button"
-                    onClick={() => handleRetryJob(importResult.id || importResult.jobId)}
-                    className="btn btn-sm btn-outline-danger"
-                  >
-                    <i className="bi bi-arrow-repeat me-1"></i> Retry Import
-                  </button>
-                )}
-                {(importResult.status === 'processing' || importResult.status === 'pending') && (
-                  <button
-                    type="button"
-                    onClick={() => handleCancelJob(importResult.id || importResult.jobId)}
-                    className="btn btn-sm btn-outline-secondary"
-                  >
-                    <i className="bi bi-x-circle me-1"></i> Cancel
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Background Live Progress Bar */}
-            {(importResult.status === 'processing' || importResult.status === 'pending') && (
-              <div className="mb-4 p-3 bg-light rounded-3 border">
-                <div className="d-flex justify-content-between align-items-center mb-2">
-                  <span className="fw-semibold text-dark small">
-                    Processing Contacts in Batches of 500: {importResult.processed_rows || importResult.processedRows || 0} / {importResult.total_rows || importResult.totalRows || 0} rows
+                {/* Summary Count Pills */}
+                <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
+                  <span className="imp-v2-stat-pill is-green">
+                    {validReviewRows.length} valid
                   </span>
-                  <span className="badge bg-primary text-white">
-                    {Math.min(100, Math.round(((importResult.processed_rows || importResult.processedRows || 0) / (importResult.total_rows || importResult.totalRows || 1)) * 100))}%
+                  <span className="imp-v2-stat-pill is-orange">
+                    {duplicateReviewCount} duplicate
+                  </span>
+                  <span className="imp-v2-stat-pill is-red">
+                    {invalidReviewCount} invalid
                   </span>
                 </div>
-                <div className="progress" style={{ height: '10px', borderRadius: '6px' }}>
-                  <div
-                    className="progress-bar progress-bar-striped progress-bar-animated bg-success"
-                    role="progressbar"
-                    style={{
-                      width: `${Math.min(100, Math.round(((importResult.processed_rows || importResult.processedRows || 0) / (importResult.total_rows || importResult.totalRows || 1)) * 100))}%`
-                    }}
-                  ></div>
-                </div>
-                <div className="text-muted small mt-2 d-flex align-items-center gap-1">
-                  <i className="bi bi-info-circle text-primary"></i>
-                  <span>Aap is page par reh sakte hain ya doosre tab par jaa sakte hain — contacts background me aaram se securely save ho rahe hain. Browser band hone par bhi processing continue rahegi.</span>
-                </div>
-              </div>
-            )}
-            
-            <div className="row g-3 text-center mb-4">
-              <div className="col-4">
-                <div className="p-3 border rounded-3 bg-light">
-                  <div className="text-muted small">Total Rows</div>
-                  <div className="fs-3 fw-bold text-dark">{importResult.total_rows || importResult.totalRows || 0}</div>
-                </div>
-              </div>
-              <div className="col-4">
-                <div className="p-3 border rounded-3 bg-success-subtle">
-                  <div className="text-success small fw-semibold">Imported / Updated</div>
-                  <div className="fs-3 fw-bold text-success">{importResult.successful_rows ?? importResult.successful ?? 0}</div>
-                </div>
-              </div>
-              <div className="col-4">
-                <div className="p-3 border rounded-3 bg-danger-subtle">
-                  <div className="text-danger small fw-semibold">Failed / Ineligible</div>
-                  <div className="fs-3 fw-bold text-danger">{importResult.failed_rows ?? importResult.failed ?? 0}</div>
-                </div>
-              </div>
-            </div>
 
-            {/* Error Report Download & Audit Table */}
-            {((importResult.failed_rows || importResult.failed || 0) > 0 || (importResult.rowReports && importResult.rowReports.length > 0)) && (
-              <div className="mt-4 p-3 bg-light rounded-3 border">
-                <div className="d-flex align-items-center justify-content-between mb-3">
-                  <div className="d-flex align-items-center gap-2">
-                    <i className="bi bi-exclamation-triangle-fill text-warning fs-5"></i>
-                    <div>
-                      <h6 className="fw-bold text-dark mb-0">Audit Report: Skipped & Ineligible Rows</h6>
-                      <div className="text-muted small">Review records that were duplicate or missing compliance</div>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleDownloadErrorReport()}
-                    className="btn btn-sm btn-outline-danger d-inline-flex align-items-center gap-1"
-                  >
-                    <i className="bi bi-download"></i>
-                    <span>Download Error Report (CSV)</span>
-                  </button>
-                </div>
-
-                {importResult.rowReports && importResult.rowReports.length > 0 && (
-                  <div className="table-responsive bg-white rounded-2 border">
-                    <table className="table table-sm cf-table mb-0">
-                      <thead>
+                {/* Review Table */}
+                <div className="table-responsive">
+                  <table className="table imp-v2-review-table align-middle mb-0">
+                    <thead>
+                      <tr>
+                        <th style={{ width: '60px' }}>Row</th>
+                        <th>Name</th>
+                        <th style={{ width: '36px' }}></th>
+                        <th>Phone</th>
+                        <th>Status</th>
+                        <th>Reason</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {paginatedReviewRows.length === 0 ? (
                         <tr>
-                          <th>Row #</th>
-                          <th>Phone</th>
-                          <th>Status</th>
-                          <th>Reason / Compliance Details</th>
+                          <td colSpan="6" className="text-center py-4 text-muted small">
+                            All rows removed. Click <strong>Start Over</strong> to upload another file.
+                          </td>
                         </tr>
-                      </thead>
-                      <tbody>
-                        {importResult.rowReports.slice(0, 50).map((r, i) => (
-                          <tr key={i}>
-                            <td>{r.row_number}</td>
-                            <td><code>{r.phone || 'N/A'}</code></td>
-                            <td>
-                              <span className={`badge ${r.status === 'skipped' ? 'bg-warning text-dark' : 'bg-danger'}`}>
-                                {r.status}
-                              </span>
-                            </td>
-                            <td className="text-muted small">{r.error_reason}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-            )}
+                      ) : (
+                        paginatedReviewRows.map((r) => {
+                          const statusBadgeClass =
+                            r.status === 'valid'
+                              ? 'is-green'
+                              : r.status === 'invalid'
+                                ? 'is-red'
+                                : 'is-orange';
+                          const statusLabel =
+                            r.status === 'valid'
+                              ? 'Valid'
+                              : r.status === 'duplicate_existing'
+                                ? 'Duplicate (existing)'
+                                : r.status === 'duplicate_file'
+                                  ? 'Duplicate (in file)'
+                                  : 'Invalid';
 
-            <div className="d-flex justify-content-end gap-3 mt-4">
-              <button
-                type="button"
-                onClick={() => {
-                  setStep(1);
-                  setFile(null);
-                  setFileKey('');
-                  setFileName('');
-                  setCsvText('');
-                  setImportResult(null);
-                }}
-                className="btn btn-outline-secondary rounded-3 px-4 fw-semibold"
-              >
-                Import Another File
-              </button>
-              <a href="/contacts" className="em-btn-next text-decoration-none">
-                <span>View Audience Database</span>
-                <i className="bi bi-arrow-right"></i>
-              </a>
+                          return (
+                            <tr key={r.uid}>
+                              <td className="text-muted">{r.rowNum}</td>
+                              <td className="fw-medium text-dark">{r.name || '—'}</td>
+                              <td className="text-center">
+                                <button
+                                  type="button"
+                                  className="imp-v2-remove-row-btn"
+                                  onClick={() => handleRemoveReviewRow(r.uid)}
+                                  title="Remove this row from import"
+                                >
+                                  <i className="bi bi-x-lg"></i>
+                                </button>
+                              </td>
+                              <td className="text-nowrap">{r.displayPhone}</td>
+                              <td>
+                                <span className={`imp-v2-row-badge ${statusBadgeClass}`}>
+                                  {statusLabel}
+                                </span>
+                              </td>
+                              <td className="imp-v2-reason-cell">{r.reason}</td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Centered Pagination */}
+                <div className="imp-v2-pagination">
+                  <button
+                    type="button"
+                    className="cg2-page-btn"
+                    disabled={safeReviewPage <= 1}
+                    onClick={() => setReviewPage(1)}
+                    title="First page"
+                  >
+                    &laquo;
+                  </button>
+                  <button
+                    type="button"
+                    className="cg2-page-btn"
+                    disabled={safeReviewPage <= 1}
+                    onClick={() => setReviewPage((p) => Math.max(1, p - 1))}
+                    title="Previous page"
+                  >
+                    &lsaquo;
+                  </button>
+                  {Array.from({ length: totalReviewPages }, (_, idx) => idx + 1)
+                    .slice(Math.max(0, safeReviewPage - 3), Math.max(5, safeReviewPage + 2))
+                    .map((p) => (
+                      <button
+                        key={p}
+                        type="button"
+                        className={`cg2-page-btn ${safeReviewPage === p ? 'active' : ''}`}
+                        onClick={() => setReviewPage(p)}
+                      >
+                        {p}
+                      </button>
+                    ))}
+                  <button
+                    type="button"
+                    className="cg2-page-btn"
+                    disabled={safeReviewPage >= totalReviewPages}
+                    onClick={() => setReviewPage((p) => Math.min(totalReviewPages, p + 1))}
+                    title="Next page"
+                  >
+                    &rsaquo;
+                  </button>
+                  <button
+                    type="button"
+                    className="cg2-page-btn"
+                    disabled={safeReviewPage >= totalReviewPages}
+                    onClick={() => setReviewPage(totalReviewPages)}
+                    title="Last page"
+                  >
+                    &raquo;
+                  </button>
+                </div>
+
+                {/* Bottom Action Buttons */}
+                <div className="d-flex flex-wrap align-items-center gap-2 mt-4">
+                  <button
+                    type="button"
+                    onClick={handleConfirmTwoStepImport}
+                    disabled={confirmingImport || validReviewRows.length === 0}
+                    className="imp-v2-choose-btn"
+                  >
+                    {confirmingImport ? (
+                      <>
+                        <span className="spinner-border spinner-border-sm" role="status"></span>
+                        <span>Importing...</span>
+                      </>
+                    ) : (
+                      <>
+                        <i className="bi bi-check-lg"></i>
+                        <span>Confirm Import</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleStartOver}
+                    disabled={confirmingImport}
+                    className="imp-v2-sample-outline-btn"
+                    style={{ padding: '0.52rem 1.05rem', fontSize: '0.86rem' }}
+                  >
+                    <i className="bi bi-arrow-clockwise"></i>
+                    <span>Start Over</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Right Column: Preparing your file Guide */}
+            <div className="col-12 col-lg-4">
+              <div className="wa-conn-guide-card">
+                <div className="wa-conn-guide-header">
+                  <i className="bi bi-info-circle text-success"></i>
+                  <h2 className="wa-conn-guide-title">Preparing your file</h2>
+                </div>
+
+                <div className="wa-conn-guide-section">
+                  <h3>File format</h3>
+                  <p>
+                    Excel (.xlsx, .xls, .xlsm), OpenDocument (.ods) or CSV &mdash; whatever Excel, Google Sheets or Numbers gives you. Up to 8 MB.
+                  </p>
+                </div>
+
+                <div className="wa-conn-guide-section">
+                  <h3>Required columns</h3>
+                  <p>
+                    Your file needs exactly two column headers, spelled exactly as: name and phone. Extra columns are ignored.
+                  </p>
+                </div>
+
+                <div className="wa-conn-guide-section">
+                  <h3>Group &amp; Tags</h3>
+                  <p>
+                    Optionally apply one group and any tags to every contact in this file at once &mdash; this saves tagging them one by one afterwards.
+                  </p>
+                </div>
+
+                <div className="wa-conn-callout">
+                  After uploading, you&apos;ll see a preview marking each row as valid, duplicate, or invalid before anything is actually saved &mdash; remove any rows you don&apos;t want, then confirm.
+                </div>
+              </div>
             </div>
           </div>
         )}
