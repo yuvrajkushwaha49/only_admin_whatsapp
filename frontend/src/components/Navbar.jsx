@@ -24,7 +24,7 @@ export default function Navbar({ onToggleSidebar, sidebarOpen }) {
             setUnreadNotifs(count);
           }
         }
-      } catch (_) {}
+      } catch (_) { }
     };
     fetchNotifCount();
   }, []);
@@ -113,21 +113,9 @@ export default function Navbar({ onToggleSidebar, sidebarOpen }) {
                 <div className="small fw-semibold text-success text-truncate mt-1">
                   {business?.name || 'DRT Life Sciences'}
                 </div>
-                <span className="badge bg-primary-subtle text-primary mt-1 text-uppercase" style={{ fontSize: '0.68rem' }}>
-                  {user?.role || 'owner'}
-                </span>
               </div>
               <div className="dropdown-divider my-1"></div>
-              {['owner', 'admin', 'superadmin'].includes((user?.role || '').toLowerCase()) && (
-                <Link
-                  to="/settings"
-                  className="dropdown-item py-2 px-3 small d-flex align-items-center gap-2"
-                  onClick={() => setShowProfileMenu(false)}
-                >
-                  <i className="bi bi-gear text-secondary"></i>
-                  <span>Settings</span>
-                </Link>
-              )}
+
               <button
                 type="button"
                 className="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 text-danger"
