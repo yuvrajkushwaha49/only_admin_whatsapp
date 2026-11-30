@@ -5,7 +5,6 @@ import interactiveButtonsService from '../services/interactiveButtons.service';
 import AiwavoHeader from '../components/AiwavoHeader';
 import CountryPhoneInput from '../components/CountryPhoneInput';
 import TemplateMediaSelector from '../components/TemplateMediaSelector';
-import WebhookStatusCard from '../components/WebhookStatusCard';
 import { useAuth } from '../hooks/useAuth';
 import { encodeHashId } from '../utils/hashId';
 import '../styles/templates.css';
@@ -1329,9 +1328,6 @@ export default function Templates() {
             </table>
           </div>
         )}
-
-        {/* Live Webhook Status Card */}
-        <WebhookStatusCard className="mt-4" />
 
         {/* ========================================================= */}
         {/* CREATE TEMPLATE MODAL */}
