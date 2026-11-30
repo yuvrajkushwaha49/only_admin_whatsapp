@@ -195,6 +195,7 @@ export default function WhatsAppConnect() {
                         onError={handleConnectError}
                       />
 
+                      {/*
                       {accounts.length > 0 && (
                         <Link
                           to="/whatsapp"
@@ -205,6 +206,7 @@ export default function WhatsAppConnect() {
                           View Connected Numbers ({accounts.length})
                         </Link>
                       )}
+                      */}
                     </div>
                   </div>
                 ) : (
