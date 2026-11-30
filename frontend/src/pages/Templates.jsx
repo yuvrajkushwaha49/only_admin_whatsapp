@@ -1200,6 +1200,7 @@ export default function Templates() {
                       <i className="bi bi-eye"></i>
                     </button>
 
+                    {/*
                     <Link
                       to={`/templates/${tpl.hash_id || encodeHashId(tpl.id)}`}
                       className="mt-btn-studio"
@@ -1208,6 +1209,7 @@ export default function Templates() {
                       <i className="bi bi-sliders"></i>
                       <span>Studio</span>
                     </Link>
+                    */}
 
                     <button
                       type="button"
@@ -1293,6 +1295,7 @@ export default function Templates() {
                           >
                             <i className="bi bi-send-fill me-1"></i> Test
                           </button>
+                          {/*
                           <Link
                             to={`/templates/${tpl.hash_id || encodeHashId(tpl.id)}`}
                             className="btn btn-sm btn-outline-secondary py-1 px-2"
@@ -1300,6 +1303,7 @@ export default function Templates() {
                           >
                             <i className="bi bi-sliders me-1"></i> Studio
                           </Link>
+                          */}
                           <button
                             onClick={() => handleCheckLiveStatus(tpl)}
                             className="btn btn-sm btn-outline-primary py-1 px-2"
