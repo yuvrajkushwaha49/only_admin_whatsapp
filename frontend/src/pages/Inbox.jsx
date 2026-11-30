@@ -1749,7 +1749,8 @@ export default function Inbox() {
               </div>
             </div>
 
-            {/* Quick Actions (Close/Reopen, Mark Unread) */}
+            {/* Quick Actions (Close/Reopen, Mark Unread) — Commented out */}
+            {/*
             <div className="crm-section">
               <div className="crm-section-title">
                 <span>Conversation Status</span>
@@ -1784,6 +1785,7 @@ export default function Inbox() {
                 )}
               </div>
             </div>
+            */}
 
             {/* Lead Manager Status & Deep Link */}
             <div className="crm-section">
@@ -1839,7 +1841,8 @@ export default function Inbox() {
               </select>
             </div>
 
-            {/* Customer Tags Manager */}
+            {/* Customer Tags Manager — Commented out */}
+            {/*
             <div className="crm-section">
               <div className="crm-section-title">
                 <span>Customer Tags</span>
@@ -1886,8 +1889,10 @@ export default function Inbox() {
                 </button>
               </div>
             </div>
+            */}
 
-            {/* Internal CRM Notes */}
+            {/* Internal CRM Notes — Commented out */}
+            {/*
             <div className="crm-section">
               <div className="crm-section-title">
                 <span>Internal Notes ({notes.length})</span>
@@ -1928,6 +1933,7 @@ export default function Inbox() {
                 )}
               </div>
             </div>
+            */}
           </div>
         )}
       </div>
