@@ -486,6 +486,7 @@
   width: 100%;
   max-width: 380px;
   margin: 0 auto;
+  text-align: left;
   background: #1e293b;
   border-radius: 40px;
   padding: 10px;
@@ -565,6 +566,7 @@
   font-size: 0.88rem;
   line-height: 1.45;
   color: #111827;
+  text-align: left;
   position: relative;
   align-self: flex-start;
 }
