@@ -102,11 +102,13 @@ export async function getWebhookStatus(businessId) {
   const numBizId = Number(businessId);
   let lastLog = null;
   let lastTemplateEvent = null;
+  let recentEvents = [];
 
   if (isUsingFallback()) {
     const store = getMemoryStore();
     const logs = store.platform_webhook_logs || [];
     lastLog = logs.length > 0 ? logs[logs.length - 1] : null;
+    recentEvents = logs.slice(-20).reverse();
     const tplLogs = logs.filter(l => Number(l.business_id) === numBizId && Number(l.is_template_event) === 1);
     if (tplLogs.length > 0) {
       lastTemplateEvent = tplLogs[tplLogs.length - 1].received_at;
@@ -124,9 +126,10 @@ export async function getWebhookStatus(businessId) {
       const rows = await executeQuery(
         `SELECT id, business_id, event_type, status, http_status, error_message, is_template_event, received_at
          FROM platform_webhook_logs
-         ORDER BY id DESC LIMIT 1`
+         ORDER BY id DESC LIMIT 20`
       );
       lastLog = rows?.[0] || null;
+      recentEvents = Array.isArray(rows) ? rows : [];
 
       const tplRows = await executeQuery(
         `SELECT received_at
@@ -161,7 +164,8 @@ export async function getWebhookStatus(businessId) {
     httpStatus: lastLog ? resolvedHttp : 200,
     lastEventType: lastLog?.event_type || 'whatsapp_business_account',
     lastError: lastLog?.error_message || null,
-    lastTemplateEvent: lastTemplateEvent || null
+    lastTemplateEvent: lastTemplateEvent || null,
+    recentEvents
   };
 }
 

@@ -19,6 +19,7 @@ import Tags from './pages/Tags';
 import TagDetail from './pages/TagDetail';
 import WhatsAppAccounts from './pages/WhatsAppAccounts';
 import WhatsAppAccountDetail from './pages/WhatsAppAccountDetail';
+import Webhooks from './pages/Webhooks';
 import Templates from './pages/Templates';
 import TemplateDetail from './pages/TemplateDetail';
 import MediaUploads from './pages/MediaUploads';
@@ -160,6 +161,14 @@ export default function App() {
           element={
             <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
               <WhatsAppAccounts />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/webhooks"
+          element={
+            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
+              <Webhooks />
             </ProtectedRoute>
           }
         />
