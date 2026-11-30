@@ -371,6 +371,148 @@ export default function WhatsAppAccounts() {
         )}
         */}
 
+        {/* Connected Numbers Redesign Shell matching reference screenshot */}
+        <div className="wa-cn-shell mb-4">
+          <div className="wa-cn-header">
+            <h1 className="wa-cn-title">Connected Numbers</h1>
+
+            <div className="d-flex align-items-center gap-2 flex-wrap">
+              {canManageConnections && accounts.length === 0 && (
+                <>
+                  {detectedMeta && (
+                    <button
+                      type="button"
+                      disabled={autoConnecting}
+                      onClick={handleAutoConnect}
+                      className="btn btn-sm btn-success fw-semibold"
+                      style={{ borderRadius: '8px' }}
+                    >
+                      {autoConnecting ? 'Connecting...' : `Auto-Connect ${detectedMeta.displayName}`}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowAddNumberModal(true)}
+                    className="btn btn-sm btn-success fw-semibold"
+                    style={{ borderRadius: '8px' }}
+                  >
+                    <i className="bi bi-plus-circle me-1"></i>Add Number (OTP)
+                  </button>
+                </>
+              )}
+
+              <button
+                type="button"
+                onClick={fetchAccounts}
+                disabled={loading}
+                className="wa-cn-refresh-btn"
+              >
+                <i className={`bi bi-arrow-clockwise ${loading ? 'spin' : ''}`}></i>
+                <span>{loading ? 'Refreshing...' : 'Refresh'}</span>
+              </button>
+            </div>
+          </div>
+
+          {loading ? (
+            <div className="text-center py-5">
+              <div className="spinner-border text-success" role="status"></div>
+              <div className="text-muted small mt-2">Loading connected numbers...</div>
+            </div>
+          ) : accounts.length === 0 ? (
+            <div className="text-center py-5 text-muted">
+              <i className="bi bi-whatsapp fs-1 text-success opacity-50 d-block mb-2"></i>
+              <h5 className="fw-bold text-dark">No Connected Numbers Found</h5>
+              <p className="small mb-3">
+                {canManageConnections
+                  ? 'Connect your official WhatsApp Business number via OTP or Meta setup to begin sending broadcasts.'
+                  : 'WhatsApp numbers for your workspace are allocated by the Platform Administrator.'}
+              </p>
+              {canManageConnections && (
+                <button
+                  type="button"
+                  onClick={() => setShowAddNumberModal(true)}
+                  className="btn btn-success btn-sm fw-semibold px-3 py-2"
+                  style={{ borderRadius: '8px' }}
+                >
+                  <i className="bi bi-plus-lg me-1"></i>Add Number (OTP)
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="wa-cn-grid">
+              {accounts.map((acc) => {
+                const isConnected = acc.connection_status === 'CONNECTED' || acc.status === 'connected';
+                const quality = String(acc.quality_rating || 'GREEN').toUpperCase();
+                const qualityCls = quality === 'YELLOW' ? 'yellow' : quality === 'RED' ? 'red' : '';
+                const qualityDesc =
+                  quality === 'YELLOW'
+                    ? 'Medium quality — some recipients reported or blocked messages.'
+                    : quality === 'RED'
+                      ? 'Low quality — sending may be restricted by Meta until quality improves.'
+                      : 'High quality — your messages are being well received by recipients.';
+
+                return (
+                  <div key={acc.id} className="wa-cn-card">
+                    <div className="wa-cn-card-top">
+                      <div>
+                        <div className="wa-cn-phone">{acc.phone_number}</div>
+                        <div className="wa-cn-name">
+                          {acc.display_name || acc.verified_name || 'WhatsApp Business'}
+                        </div>
+                      </div>
+                      <span className={`wa-cn-active-pill ${isConnected ? '' : 'disconnected'}`}>
+                        <i className={`bi ${isConnected ? 'bi-check-circle' : 'bi-slash-circle'}`}></i>
+                        <span>{isConnected ? 'Active' : 'Inactive'}</span>
+                      </span>
+                    </div>
+
+                    <div className="wa-cn-divider"></div>
+
+                    <div className="wa-cn-metric-block">
+                      <div className="wa-cn-metric-row">
+                        <span className="wa-cn-metric-label">Quality rating</span>
+                        <span className={`wa-cn-quality-pill ${qualityCls}`}>{quality}</span>
+                      </div>
+                      <div className="wa-cn-metric-desc">{qualityDesc}</div>
+                    </div>
+
+                    <div className="wa-cn-metric-block">
+                      <div className="wa-cn-metric-row">
+                        <span className="wa-cn-metric-label">Messaging tier</span>
+                        <span className="wa-cn-tier-val">{acc.messaging_limit_tier || 'TIER_250'}</span>
+                      </div>
+                      <div className="wa-cn-metric-desc">
+                        How many unique customers you can start a conversation with in a rolling 24 hours. Meta raises this automatically as you keep sending good-quality traffic.
+                      </div>
+                    </div>
+
+                    <div className="wa-cn-divider"></div>
+
+                    <div>
+                      <div className="wa-cn-deregister-note">
+                        Deregistering removes this number from the WhatsApp Cloud API. Sending and template submission stop until it is registered again &mdash; this is reversible.
+                      </div>
+                      {canDisconnectOrDelete && (
+                        <button
+                          type="button"
+                          className="wa-cn-deregister-btn"
+                          onClick={() => setDisconnectModal(acc)}
+                        >
+                          <i className="bi bi-x-circle"></i>
+                          <span>Deregister</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Legacy sections below hidden to keep Connected Numbers clean */}
+        {false && (
+        <>
         {/* Page Title & Action Bar (Matching Reference Image) */}
         <div className="wa-page-title-bar">
           <div className="wa-page-title-left">
@@ -1239,6 +1381,8 @@ export default function WhatsAppAccounts() {
 
         {/* Live Platform Webhook Status Card */}
         <WebhookStatusCard className="mb-4" />
+        </>
+        )}
 
         {/* Disconnect Confirmation Modal */}
         {disconnectModal && (
@@ -1248,16 +1392,16 @@ export default function WhatsAppAccounts() {
                 <div className="modal-header">
                   <h5 className="modal-title fw-bold text-danger">
                     <i className="bi bi-exclamation-triangle-fill me-2"></i>
-                    Disconnect WhatsApp Account?
+                    Deregister WhatsApp Number?
                   </h5>
                   <button type="button" className="btn-close" onClick={() => setDisconnectModal(null)}></button>
                 </div>
                 <div className="modal-body">
                   <p>
-                    Are you sure you want to disconnect <strong>{disconnectModal.display_name || disconnectModal.phone_number}</strong>?
+                    Are you sure you want to deregister <strong>{disconnectModal.display_name || disconnectModal.phone_number}</strong> ({disconnectModal.phone_number})?
                   </p>
                   <div className="alert alert-warning small">
-                    Disconnecting will stop sending outbound broadcasts and free-form chat replies through this number until reconnected. Existing chat history and contact information will remain safe.
+                    Deregistering removes this number from active WhatsApp Cloud API sending and template submission until it is registered again &mdash; this is reversible. Existing chat history and contacts stay safe.
                   </div>
                 </div>
                 <div className="modal-footer">
@@ -1269,7 +1413,7 @@ export default function WhatsAppAccounts() {
                     className="btn btn-sm btn-danger"
                     onClick={() => handleDisconnect(disconnectModal.id)}
                   >
-                    Yes, Disconnect Account
+                    Yes, Deregister Number
                   </button>
                 </div>
               </div>
