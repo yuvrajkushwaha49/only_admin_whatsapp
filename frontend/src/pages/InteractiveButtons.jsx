@@ -20,7 +20,7 @@ export default function InteractiveButtons() {
   const [search, setSearch] = useState('');
   const [selectedType, setSelectedType] = useState('ALL');
   const [selectedButton, setSelectedButton] = useState(null);
-  const [viewMode, setViewMode] = useState('box'); // 'box' or 'table'
+  const [viewMode, setViewMode] = useState('table'); // 'table' or 'box'
 
   // Modal State matching user reference screenshot
   const [showModal, setShowModal] = useState(false);
@@ -347,7 +347,7 @@ export default function InteractiveButtons() {
         <div className="ib-hero-actions">
           <button className="ib-primary-btn" onClick={handleOpenCreateModal}>
             <i className="bi bi-plus-lg"></i>
-            <span>+ Create Button Set</span>
+            <span>Create Button Set</span>
           </button>
         </div>
       </div>
@@ -436,21 +436,21 @@ export default function InteractiveButtons() {
           <div className="ib-view-switcher">
             <button
               type="button"
-              className={`ib-view-btn ${viewMode === 'box' ? 'active' : ''}`}
-              onClick={() => setViewMode('box')}
-              title="Box / Cards View"
-            >
-              <i className="bi bi-grid-fill"></i>
-              <span>Box</span>
-            </button>
-            <button
-              type="button"
               className={`ib-view-btn ${viewMode === 'table' ? 'active' : ''}`}
               onClick={() => setViewMode('table')}
               title="Table View"
             >
               <i className="bi bi-table"></i>
               <span>Table</span>
+            </button>
+            <button
+              type="button"
+              className={`ib-view-btn ${viewMode === 'box' ? 'active' : ''}`}
+              onClick={() => setViewMode('box')}
+              title="Box / Cards View"
+            >
+              <i className="bi bi-grid-fill"></i>
+              <span>Box</span>
             </button>
           </div>
         </div>
@@ -468,8 +468,8 @@ export default function InteractiveButtons() {
           <p className="small mb-3">
             Get started by creating your first pre-configured Interactive Button Set.
           </p>
-          <button className="ib-create-btn" onClick={handleOpenCreateModal}>
-            <i className="bi bi-plus-lg"></i> + Create Button Set
+          <button className="ib-primary-btn" onClick={handleOpenCreateModal}>
+            <i className="bi bi-plus-lg"></i> Create Button Set
           </button>
         </div>
       ) : (

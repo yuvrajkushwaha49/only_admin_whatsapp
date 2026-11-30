@@ -64,7 +64,7 @@ export default function Templates() {
   const [syncCooldownSeconds, setSyncCooldownSeconds] = useState(() =>
     syncCooldownUntil > Date.now() ? Math.ceil((syncCooldownUntil - Date.now()) / 1000) : 0
   );
-  const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'table'
+  const [viewMode, setViewMode] = useState('table'); // 'table' | 'grid'
 
   // Filters
   const [activeFilter, setActiveFilter] = useState('ALL');
@@ -120,7 +120,7 @@ export default function Templates() {
       if (res?.success && Array.isArray(res.data)) {
         setInteractivePresets(res.data);
       }
-    } catch (_) {}
+    } catch (_) { }
   };
 
   useEffect(() => {
@@ -296,7 +296,7 @@ export default function Templates() {
         setSyncCooldownUntil(0);
         setSyncCooldownSeconds(0);
       }
-    } catch (_) {}
+    } catch (_) { }
   }, [syncStorageKey]);
 
   useEffect(() => {
@@ -304,7 +304,7 @@ export default function Templates() {
       setSyncCooldownSeconds(0);
       try {
         localStorage.removeItem(syncStorageKey);
-      } catch (_) {}
+      } catch (_) { }
       return undefined;
     }
 
@@ -315,7 +315,7 @@ export default function Templates() {
         setSyncCooldownUntil(0);
         try {
           localStorage.removeItem(syncStorageKey);
-        } catch (_) {}
+        } catch (_) { }
       }
     };
 
@@ -330,7 +330,7 @@ export default function Templates() {
     setSyncCooldownSeconds(Math.max(0, Math.ceil((safeUntil - Date.now()) / 1000)));
     try {
       localStorage.setItem(syncStorageKey, String(safeUntil));
-    } catch (_) {}
+    } catch (_) { }
   };
 
   const handleSyncFromMeta = async () => {
@@ -1002,19 +1002,19 @@ export default function Templates() {
             <div className="mt-view-toggle">
               <button
                 type="button"
-                className={`mt-view-btn ${viewMode === 'grid' ? 'active' : ''}`}
-                onClick={() => setViewMode('grid')}
-                title="Grid Cards View"
-              >
-                <i className="bi bi-grid-fill"></i>
-              </button>
-              <button
-                type="button"
                 className={`mt-view-btn ${viewMode === 'table' ? 'active' : ''}`}
                 onClick={() => setViewMode('table')}
                 title="Table View"
               >
-                <i className="bi bi-list-ul"></i>
+                <i className="bi bi-table"></i>
+              </button>
+              <button
+                type="button"
+                className={`mt-view-btn ${viewMode === 'grid' ? 'active' : ''}`}
+                onClick={() => setViewMode('grid')}
+                title="Box / Grid View"
+              >
+                <i className="bi bi-grid-fill"></i>
               </button>
             </div>
           </div>
@@ -1177,14 +1177,7 @@ export default function Templates() {
                     </Link>
 
                     <div className="dropdown">
-                      <button
-                        type="button"
-                        className="mt-btn-more"
-                        data-bs-toggle="dropdown"
-                        title="More options"
-                      >
-                        <i className="bi bi-three-dots-vertical"></i>
-                      </button>
+
                       <ul className="dropdown-menu dropdown-menu-end shadow-sm">
                         <li>
                           <button className="dropdown-item small" onClick={() => handleCheckLiveStatus(tpl)}>

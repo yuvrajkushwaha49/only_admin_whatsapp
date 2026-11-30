@@ -18,6 +18,7 @@ export default function WhatsAppAccounts() {
   const outletContext = useOutletContext();
   const onToggleSidebar = outletContext?.onToggleSidebar;
   const [accounts, setAccounts] = useState([]);
+  const [viewMode, setViewMode] = useState('table'); // 'table' | 'box'
   const [loading, setLoading] = useState(true);
   const [syncingId, setSyncingId] = useState(null);
   const [verifyingId, setVerifyingId] = useState(null);
@@ -792,14 +793,168 @@ export default function WhatsAppAccounts() {
           )
         )}
 
-        {/* Connected Accounts Grid */}
+        {/* Connected Accounts Header + View Switcher */}
+        {accounts.length > 0 && (
+          <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <h5 className="fw-bold text-dark mb-0">
+              Connected Numbers ({accounts.length})
+            </h5>
+            <div className="btn-group btn-group-sm">
+              <button
+                type="button"
+                onClick={() => setViewMode('table')}
+                className={`btn ${viewMode === 'table' ? 'btn-success' : 'btn-outline-secondary'}`}
+                title="Table View"
+              >
+                <i className="bi bi-table me-1"></i>Table
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('box')}
+                className={`btn ${viewMode === 'box' ? 'btn-success' : 'btn-outline-secondary'}`}
+                title="Box / Cards View"
+              >
+                <i className="bi bi-grid-3x3-gap-fill me-1"></i>Box
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Connected Accounts Table or Box Grid */}
         <div className="row g-4 mb-4">
           {loading ? (
             <div className="text-center py-5">
               <div className="spinner-border text-success" role="status"></div>
               <div className="text-muted small mt-2">Loading WhatsApp accounts...</div>
             </div>
-          ) : accounts.length === 0 ? null : (
+          ) : accounts.length === 0 ? null : viewMode === 'table' ? (
+            <div className="col-12">
+              <div className="mc-card">
+                <div className="table-responsive">
+                  <table className="table mc-table align-middle mb-0">
+                    <thead>
+                      <tr>
+                        <th>Account Name</th>
+                        <th>Phone Number</th>
+                        <th>Status</th>
+                        <th>Quality &amp; Tier</th>
+                        <th>Connected</th>
+                        <th className="text-end">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {accounts.map((acc) => {
+                        const isConnected = acc.connection_status === 'CONNECTED' || acc.status === 'connected';
+                        return (
+                          <tr key={acc.id}>
+                            <td>
+                              <div className="d-flex align-items-center gap-2">
+                                <div className="wa-avatar-icon" style={{ width: '34px', height: '34px', fontSize: '0.95rem' }}>
+                                  <i className="bi bi-whatsapp"></i>
+                                </div>
+                                <div>
+                                  <div className="fw-bold text-dark">
+                                    {acc.display_name || acc.verified_name || 'WhatsApp Account'}
+                                  </div>
+                                  {acc.is_primary ? (
+                                    <span className="badge bg-success-subtle text-success border border-success-subtle" style={{ fontSize: '0.68rem' }}>
+                                      <i className="bi bi-star-fill me-1"></i>Primary Default
+                                    </span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      className="btn btn-link p-0 text-success small text-decoration-none"
+                                      style={{ fontSize: '0.72rem' }}
+                                      onClick={() => handleSetPrimary(acc.id)}
+                                      disabled={settingPrimaryId === acc.id}
+                                    >
+                                      {settingPrimaryId === acc.id ? 'Setting...' : 'Set Default'}
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            </td>
+                            <td>
+                              <div className="d-inline-flex align-items-center gap-1 font-monospace small fw-semibold text-dark">
+                                <span>{acc.phone_number}</span>
+                                <button
+                                  type="button"
+                                  className="btn btn-link p-0 text-secondary"
+                                  onClick={() => handleCopy(acc.phone_number, 'Phone number')}
+                                  title="Copy Phone Number"
+                                >
+                                  <i className="bi bi-clipboard"></i>
+                                </button>
+                              </div>
+                            </td>
+                            <td>
+                              <span className={`wa-status-pill ${isConnected ? '' : 'disconnected'}`}>
+                                <span className="wa-status-dot"></span>
+                                <span>{isConnected ? 'Connected' : 'Disconnected'}</span>
+                              </span>
+                            </td>
+                            <td>
+                              <div className="d-flex flex-wrap gap-1">
+                                <span className="wa-badge-quality" style={{ fontSize: '0.72rem' }}>
+                                  {acc.quality_rating || 'GREEN'}
+                                </span>
+                                <span className="wa-badge-tier" style={{ fontSize: '0.72rem' }}>
+                                  {acc.messaging_limit_tier || 'TIER_250'}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="small text-muted">
+                              {formatConnectedDate(acc.created_at)}
+                            </td>
+                            <td className="text-end">
+                              <div className="d-inline-flex align-items-center gap-1 flex-wrap justify-content-end">
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-outline-secondary"
+                                  style={{ borderRadius: '8px' }}
+                                  onClick={() => handleVerifyAccount(acc.id)}
+                                  disabled={verifyingId === acc.id}
+                                  title="Verify Status"
+                                >
+                                  <i className="bi bi-shield-check"></i>
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-outline-success"
+                                  style={{ borderRadius: '8px' }}
+                                  onClick={() => handleSyncTemplates(acc.id)}
+                                  disabled={syncingId === acc.id}
+                                  title="Sync Templates"
+                                >
+                                  <i className="bi bi-stack"></i>
+                                </button>
+                                <Link
+                                  to="/inbox"
+                                  className="btn btn-sm btn-outline-success"
+                                  style={{ borderRadius: '8px' }}
+                                  title="Inbox"
+                                >
+                                  <i className="bi bi-chat-dots"></i>
+                                </Link>
+                                <Link
+                                  to={`/whatsapp/accounts/${acc.hash_id || encodeHashId(acc.id)}`}
+                                  className="btn btn-sm btn-success fw-semibold"
+                                  style={{ borderRadius: '8px' }}
+                                  title="View Details"
+                                >
+                                  Details
+                                </Link>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          ) : (
             accounts.map((acc) => {
               const isConnected = acc.connection_status === 'CONNECTED' || acc.status === 'connected';
 

@@ -38,7 +38,7 @@ export default function MediaUploads() {
   const [loading, setLoading] = useState(true);
   const [formatFilter, setFormatFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
-  const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'table'
+  const [viewMode, setViewMode] = useState('table'); // 'table' | 'grid'
   const [feedback, setFeedback] = useState(null);
   const [copiedName, setCopiedName] = useState('');
 
@@ -352,19 +352,19 @@ export default function MediaUploads() {
               <div className="btn-group btn-group-sm">
                 <button
                   type="button"
-                  onClick={() => setViewMode('grid')}
-                  className={`btn ${viewMode === 'grid' ? 'btn-success' : 'btn-outline-secondary'}`}
-                  title="Grid View"
+                  onClick={() => setViewMode('table')}
+                  className={`btn ${viewMode === 'table' ? 'btn-success' : 'btn-outline-secondary'}`}
+                  title="Table View"
                 >
-                  <i className="bi bi-grid-3x3-gap-fill"></i>
+                  <i className="bi bi-table"></i>
                 </button>
                 <button
                   type="button"
-                  onClick={() => setViewMode('table')}
-                  className={`btn ${viewMode === 'table' ? 'btn-success' : 'btn-outline-secondary'}`}
-                  title="List View"
+                  onClick={() => setViewMode('grid')}
+                  className={`btn ${viewMode === 'grid' ? 'btn-success' : 'btn-outline-secondary'}`}
+                  title="Box / Grid View"
                 >
-                  <i className="bi bi-list-ul"></i>
+                  <i className="bi bi-grid-3x3-gap-fill"></i>
                 </button>
               </div>
             </div>
@@ -478,16 +478,7 @@ export default function MediaUploads() {
                             >
                               <i className={`bi ${copiedName === file.filename ? 'bi-check2' : 'bi-link-45deg'}`}></i>
                             </button>
-                            {canManage && (
-                              <button
-                                type="button"
-                                className="mc-action-btn-green"
-                                title="Rename File"
-                                onClick={() => handleOpenRename(file)}
-                              >
-                                <i className="bi bi-pencil"></i>
-                              </button>
-                            )}
+
                           </div>
                           {canManage && (
                             <button
