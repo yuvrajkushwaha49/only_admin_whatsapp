@@ -81,6 +81,8 @@ export default function Templates() {
   // Modals & Feedback
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [detailTemplate, setDetailTemplate] = useState(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [previewExpanded, setPreviewExpanded] = useState(false);
   const [statusCheckLoading, setStatusCheckLoading] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState(null);
   const [copiedId, setCopiedId] = useState(null);
@@ -372,6 +374,27 @@ export default function Templates() {
       });
     } finally {
       setSyncing(false);
+    }
+  };
+
+  const handleViewTemplate = async (tpl) => {
+    if (!tpl) return;
+    setPreviewExpanded(false);
+    setDetailTemplate(tpl);
+    setDetailLoading(true);
+    try {
+      const secureId = tpl.hash_id || encodeHashId(tpl.id);
+      const res = await api.get(`/whatsapp/templates/${secureId}`);
+      if (res.data?.success && res.data?.data) {
+        setDetailTemplate(res.data.data);
+      }
+    } catch (err) {
+      setFeedbackMsg({
+        type: 'warning',
+        text: formatErrorString(err, 'Could not refresh latest template details from server.')
+      });
+    } finally {
+      setDetailLoading(false);
     }
   };
 
@@ -1168,6 +1191,15 @@ export default function Templates() {
                       <span>Quick Test</span>
                     </button>
 
+                    <button
+                      type="button"
+                      className="mt-btn-more"
+                      onClick={() => handleViewTemplate(tpl)}
+                      title="View Template"
+                    >
+                      <i className="bi bi-eye"></i>
+                    </button>
+
                     <Link
                       to={`/templates/${tpl.hash_id || encodeHashId(tpl.id)}`}
                       className="mt-btn-studio"
@@ -1177,31 +1209,25 @@ export default function Templates() {
                       <span>Studio</span>
                     </Link>
 
-                    <div className="dropdown">
+                    <button
+                      type="button"
+                      className="mt-btn-more"
+                      onClick={() => handleCheckLiveStatus(tpl)}
+                      title="Check Live Meta Status"
+                    >
+                      <i className="bi bi-arrow-clockwise text-primary"></i>
+                    </button>
 
-                      <ul className="dropdown-menu dropdown-menu-end shadow-sm">
-                        <li>
-                          <button className="dropdown-item small" onClick={() => handleCheckLiveStatus(tpl)}>
-                            <i className="bi bi-arrow-clockwise me-2 text-primary"></i>Check Live Meta Status
-                          </button>
-                        </li>
-                        <li>
-                          <button className="dropdown-item small" onClick={() => copyToClipboard(tpl.name, `name-${tpl.id}`)}>
-                            <i className="bi bi-fonts me-2 text-secondary"></i>Copy Template Name
-                          </button>
-                        </li>
-                        {canDelete && (
-                          <>
-                            <li><hr className="dropdown-divider" /></li>
-                            <li>
-                              <button className="dropdown-item small text-danger" onClick={() => handleDeleteTemplate(tpl)}>
-                                <i className="bi bi-trash me-2"></i>Delete Template
-                              </button>
-                            </li>
-                          </>
-                        )}
-                      </ul>
-                    </div>
+                    {canDelete && (
+                      <button
+                        type="button"
+                        className="mt-btn-more"
+                        onClick={() => handleDeleteTemplate(tpl)}
+                        title="Delete Template"
+                      >
+                        <i className="bi bi-trash text-danger"></i>
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -1252,6 +1278,14 @@ export default function Templates() {
                       </td>
                       <td className="text-end">
                         <div className="d-flex align-items-center justify-content-end gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleViewTemplate(tpl)}
+                            className="btn btn-sm btn-outline-secondary py-1 px-2"
+                            title="View Template"
+                          >
+                            <i className="bi bi-eye"></i>
+                          </button>
                           <button
                             onClick={() => handleOpenQuickTest(tpl)}
                             className="btn btn-sm btn-success py-1 px-2"
@@ -1735,104 +1769,284 @@ export default function Templates() {
         )}
 
         {/* ========================================================= */}
-        {/* VIEW DETAILS & REJECTION MODAL */}
+        {/* VIEW TEMPLATE MODAL (Eye Button — Matches Reference) */}
         {/* ========================================================= */}
-        {detailTemplate && (
-          <div className="modal fade show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(15,23,42,0.65)' }}>
-            <div className="modal-dialog modal-lg modal-dialog-centered">
-              <div className="modal-content border-0 shadow-lg" style={{ borderRadius: '16px' }}>
-                <div className="modal-header bg-light border-bottom px-4 py-3">
-                  <div className="d-flex align-items-center gap-2">
-                    <h5 className="modal-title fw-bold text-dark mb-0">{detailTemplate.name}</h5>
-                    <span className={`badge-status ${detailTemplate.status === 'APPROVED' ? 'badge-approved' : detailTemplate.status === 'PENDING' ? 'badge-pending' : 'badge-rejected'}`}>
-                      <span className="status-dot"></span>
-                      <span>{detailTemplate.status}</span>
-                    </span>
-                  </div>
-                  <button type="button" className="btn-close" onClick={() => setDetailTemplate(null)}></button>
-                </div>
+        {detailTemplate && (() => {
+          const comps = Array.isArray(detailTemplate.components)
+            ? detailTemplate.components
+            : (() => {
+                try { return JSON.parse(detailTemplate.components || '[]'); } catch (_) { return []; }
+              })();
+          const hComp = comps.find((c) => (c.type || '').toUpperCase() === 'HEADER');
+          const bComp = comps.find((c) => (c.type || '').toUpperCase() === 'BODY');
+          const fComp = comps.find((c) => (c.type || '').toUpperCase() === 'FOOTER');
+          const btnsComp = comps.find((c) => (c.type || '').toUpperCase() === 'BUTTONS');
+          const btnList = Array.isArray(btnsComp?.buttons) ? btnsComp.buttons : [];
 
-                <div className="modal-body p-4">
-                  {/* Rejection Alert if present */}
-                  {detailTemplate.status === 'REJECTED' && (
-                    <div className="rejection-banner mb-4">
-                      <h6 className="fw-bold mb-1 text-danger d-flex align-items-center gap-1">
-                        <i className="bi bi-x-octagon-fill"></i>
-                        <span>Meta Rejection Details</span>
-                      </h6>
-                      <p>{detailTemplate.rejection_reason || 'This template was rejected by Meta moderation policy.'}</p>
-                      <div className="small text-danger mt-2">
-                        <strong>Policy Tip:</strong> Check that variable placeholders have realistic sample values, promotional phrasing does not make prohibited claims, and all buttons have valid URLs or phone numbers.
-                      </div>
-                    </div>
-                  )}
+          const headerFormatLabel = hComp?.format
+            ? hComp.format.charAt(0).toUpperCase() + hComp.format.slice(1).toLowerCase()
+            : 'None';
 
-                  <div className="row g-4 align-items-center">
-                    {/* Meta Details Metadata */}
-                    <div className="col-12 col-md-6">
-                      <h6 className="fw-bold mb-3 border-bottom pb-2 text-dark">
-                        <i className="bi bi-info-circle me-1 text-success"></i>
-                        Meta Cloud API Specifications
-                      </h6>
+          let hMediaUrl = hComp?.example?.header_handle?.[0] || hComp?.example_url || hComp?.url || '';
+          if (hMediaUrl && typeof hMediaUrl === 'string') {
+            if (hMediaUrl.startsWith('/uploads/')) hMediaUrl = '/api' + hMediaUrl;
+            else if (hMediaUrl.includes('aiveexa.com/uploads/templates/')) {
+              hMediaUrl = hMediaUrl.replace('aiveexa.com/uploads/templates/', 'aiveexa.com/api/uploads/templates/');
+            }
+          }
 
-                      <div className="card bg-light border p-3 rounded-3 mb-3">
-                        <div className="row g-2 mb-2">
-                          <div className="col-6">
-                            <span className="text-muted small d-block">Category:</span>
-                            <span className="badge-category badge-category-marketing">{detailTemplate.category}</span>
-                          </div>
-                          <div className="col-6">
-                            <span className="text-muted small d-block">Language:</span>
-                            <span className="badge bg-white text-secondary border small">{detailTemplate.language}</span>
-                          </div>
-                        </div>
+          const rawBody = bComp?.text || '';
+          let previewBody = rawBody;
+          const bodyExamples = Array.isArray(bComp?.example?.body_text?.[0]) ? bComp.example.body_text[0] : [];
+          if (bodyExamples.length > 0 && rawBody) {
+            bodyExamples.forEach((val, idx) => {
+              if (val !== undefined && val !== null && String(val).trim() !== '') {
+                previewBody = previewBody.split(`{{${idx + 1}}}`).join(String(val));
+              }
+            });
+          }
 
-                        <div className="mb-0">
-                          <span className="text-muted small d-block">Last Synchronized:</span>
-                          <span className="small text-dark fw-semibold">
-                            {detailTemplate.last_synced_at ? new Date(detailTemplate.last_synced_at).toLocaleString() : 'Never'}
-                          </span>
-                        </div>
-                      </div>
+          const isLongPreview = previewBody.length > 105;
+          const shortPreview = isLongPreview ? previewBody.slice(0, 90).trimEnd() : previewBody;
 
-                      <div className="d-flex gap-2">
-                        <button
-                          onClick={() => handleCheckLiveStatus(detailTemplate)}
-                          disabled={statusCheckLoading}
-                          className="btn btn-outline-primary btn-sm d-flex align-items-center gap-1 shadow-xs"
-                        >
-                          <i className={`bi bi-arrow-clockwise ${statusCheckLoading ? 'spin-icon' : ''}`}></i>
-                          <span>{statusCheckLoading ? 'Checking...' : 'Check Live Status'}</span>
-                        </button>
+          const formatShortDate = (val) => {
+            if (!val) return '—';
+            const d = new Date(val);
+            if (isNaN(d.getTime())) return '—';
+            return `${d.getDate()} ${d.toLocaleDateString('en-US', { month: 'short' })}, ${d.getFullYear()}`;
+          };
 
-                        {canDelete && (
-                          <button
-                            onClick={() => handleDeleteTemplate(detailTemplate)}
-                            className="btn btn-outline-danger btn-sm shadow-xs"
-                          >
-                            <i className="bi bi-trash me-1"></i>Delete
-                          </button>
+          const matchedAcc = accounts.find((a) => String(a.id) === String(detailTemplate.whatsapp_account_id)) || accounts[0] || null;
+          const bizName = detailTemplate.account?.display_name || detailTemplate.account?.verified_name || matchedAcc?.display_name || 'WhatsApp Business';
+          const bizAvatar = detailTemplate.account?.profile_picture_url || null;
+          const statusLower = String(detailTemplate.status || 'PENDING').toLowerCase();
+          const previewTime = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }).toUpperCase();
+
+          return (
+            <div
+              className="modal fade show d-block"
+              tabIndex="-1"
+              style={{ backgroundColor: 'rgba(15,23,42,0.55)' }}
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setDetailTemplate(null);
+              }}
+            >
+              <div className="modal-dialog modal-dialog-centered modal-dialog-scrollable" style={{ maxWidth: '940px' }}>
+                <div className="modal-content tpl-view-modal-card border-0">
+                  <div className="modal-body p-4 p-md-4">
+                    {/* Top Header: View Template + Status Badge + Close */}
+                    <div className="d-flex align-items-center justify-content-between gap-2 mb-3">
+                      <div className="d-flex align-items-center gap-2">
+                        <h5 className="tpl-view-title mb-0">View Template</h5>
+                        {detailLoading && (
+                          <span className="spinner-border spinner-border-sm text-success" role="status" aria-hidden="true"></span>
                         )}
                       </div>
+                      <div className="d-flex align-items-center gap-2">
+                        <span className={`tpl-view-status-pill ${statusLower}`}>
+                          {statusLower}
+                        </span>
+                        <button
+                          type="button"
+                          className="btn-close"
+                          aria-label="Close"
+                          onClick={() => setDetailTemplate(null)}
+                        ></button>
+                      </div>
                     </div>
 
-                    {/* WhatsApp Mobile Preview */}
-                    <div className="col-12 col-md-6 text-center">
-                      <div className="small fw-bold text-muted mb-2 text-uppercase">Recipient Preview</div>
-                      {renderSimulatedPreview(detailTemplate, false)}
+                    {/* Soft Blue Info Banner */}
+                    <div className="tpl-view-info-banner mb-4">
+                      <i className="bi bi-info-circle"></i>
+                      <span>Submitted templates cannot be edited. Delete and recreate this template to make changes.</span>
+                    </div>
+
+                    {detailTemplate.status === 'REJECTED' && detailTemplate.rejection_reason && (
+                      <div className="rejection-banner mb-4">
+                        <h6 className="fw-bold mb-1 text-danger d-flex align-items-center gap-1">
+                          <i className="bi bi-x-octagon-fill"></i>
+                          <span>Meta Rejection Reason</span>
+                        </h6>
+                        <p className="mb-0">{detailTemplate.rejection_reason}</p>
+                      </div>
+                    )}
+
+                    {/* Main Two Column Body */}
+                    <div className="row g-4 align-items-start">
+                      {/* Left Column: Metadata + Body */}
+                      <div className="col-12 col-lg-7">
+                        <div className="tpl-view-meta-grid mb-4">
+                          <div>
+                            <div className="tpl-view-meta-label">Category</div>
+                            <div className="tpl-view-meta-val">{detailTemplate.category || 'MARKETING'}</div>
+                          </div>
+                          <div>
+                            <div className="tpl-view-meta-label">Language</div>
+                            <div className="tpl-view-meta-val">{detailTemplate.language || 'en'}</div>
+                          </div>
+                          <div>
+                            <div className="tpl-view-meta-label">Header</div>
+                            <div className="tpl-view-meta-val">{headerFormatLabel}</div>
+                          </div>
+                          <div>
+                            <div className="tpl-view-meta-label">Submitted</div>
+                            <div className="tpl-view-meta-val">{formatShortDate(detailTemplate.submitted_at)}</div>
+                          </div>
+                          <div>
+                            <div className="tpl-view-meta-label">Reviewed</div>
+                            <div className="tpl-view-meta-val">{formatShortDate(detailTemplate.reviewed_at)}</div>
+                          </div>
+                          <div>
+                            <div className="tpl-view-meta-label">Meta ID</div>
+                            <div className="tpl-view-meta-val font-monospace" style={{ fontSize: '0.88rem' }}>
+                              {detailTemplate.meta_template_id || '—'}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="mb-3">
+                          <div className="tpl-view-body-label">Body</div>
+                          <div className="tpl-view-body-text">
+                            {rawBody || '—'}
+                          </div>
+                        </div>
+
+                        {fComp?.text && (
+                          <div className="mb-3">
+                            <div className="tpl-view-body-label">Footer</div>
+                            <div className="tpl-view-body-text text-muted small">{fComp.text}</div>
+                          </div>
+                        )}
+
+                        {btnList.length > 0 && (
+                          <div className="mb-2">
+                            <div className="tpl-view-body-label">Buttons</div>
+                            <div className="d-flex flex-wrap gap-2 mt-1">
+                              {btnList.map((b, i) => (
+                                <span key={i} className="badge bg-light text-dark border px-2 py-1 fw-normal">
+                                  <i className={`bi me-1 ${b.type === 'URL' ? 'bi-box-arrow-up-right' : b.type === 'PHONE_NUMBER' ? 'bi-telephone' : 'bi-reply'}`}></i>
+                                  {b.text}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Right Column: Recipient Preview */}
+                      <div className="col-12 col-lg-5">
+                        <div className="tpl-view-preview-heading">Recipient Preview</div>
+
+                        <div className="tpl-view-wa-box">
+                          {/* Dark Teal WhatsApp Header */}
+                          <div className="tpl-view-wa-header">
+                            <div className="tpl-view-wa-avatar">
+                              {bizAvatar ? (
+                                <img src={bizAvatar} alt={bizName} onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+                              ) : (
+                                <i className="bi bi-whatsapp"></i>
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="tpl-view-wa-bizname text-truncate">{bizName}</div>
+                              <div className="tpl-view-wa-sub">business account</div>
+                            </div>
+                          </div>
+
+                          {/* Warm Beige Chat Canvas */}
+                          <div className="tpl-view-wa-canvas">
+                            <div className="tpl-view-wa-bubble">
+                              {hComp && hComp.format === 'TEXT' && hComp.text && (
+                                <div className="fw-bold text-dark mb-1" style={{ fontSize: '0.86rem' }}>{hComp.text}</div>
+                              )}
+                              {hComp && hComp.format === 'IMAGE' && (
+                                hMediaUrl && (hMediaUrl.startsWith('http') || hMediaUrl.startsWith('/')) ? (
+                                  <img src={hMediaUrl} alt="Header" className="w-100 rounded mb-2" style={{ maxHeight: '140px', objectFit: 'cover' }} />
+                                ) : (
+                                  <div className="rounded bg-light text-secondary text-center py-3 mb-2 small border">
+                                    <i className="bi bi-image me-1"></i>Image Header
+                                  </div>
+                                )
+                              )}
+                              {hComp && hComp.format === 'VIDEO' && (
+                                hMediaUrl && (hMediaUrl.startsWith('http') || hMediaUrl.startsWith('/')) ? (
+                                  <video src={hMediaUrl} className="w-100 rounded mb-2" style={{ maxHeight: '140px', objectFit: 'cover' }} controls />
+                                ) : (
+                                  <div className="rounded bg-light text-secondary text-center py-3 mb-2 small border">
+                                    <i className="bi bi-play-circle me-1"></i>Video Header
+                                  </div>
+                                )
+                              )}
+                              {hComp && hComp.format === 'DOCUMENT' && (
+                                <div className="rounded bg-light text-dark px-2 py-2 mb-2 small border d-flex align-items-center gap-2">
+                                  <i className="bi bi-file-earmark-pdf text-danger"></i>
+                                  <span>Document Attachment</span>
+                                </div>
+                              )}
+
+                              <div className="tpl-view-wa-bubble-text">
+                                {isLongPreview && !previewExpanded ? (
+                                  <>
+                                    <span>{shortPreview}</span>
+                                    <div className="text-muted">...</div>
+                                    <button
+                                      type="button"
+                                      className="tpl-view-readmore-btn"
+                                      onClick={() => setPreviewExpanded(true)}
+                                    >
+                                      Read more
+                                    </button>
+                                  </>
+                                ) : (
+                                  <>
+                                    <span>{previewBody || 'No body text'}</span>
+                                    {isLongPreview && (
+                                      <div>
+                                        <button
+                                          type="button"
+                                          className="tpl-view-readmore-btn"
+                                          onClick={() => setPreviewExpanded(false)}
+                                        >
+                                          Show less
+                                        </button>
+                                      </div>
+                                    )}
+                                  </>
+                                )}
+                              </div>
+
+                              {fComp?.text && (
+                                <div className="text-muted mt-1" style={{ fontSize: '0.73rem' }}>{fComp.text}</div>
+                              )}
+
+                              <div className="tpl-view-wa-time">{previewTime}</div>
+                            </div>
+
+                            {btnList.length > 0 && (
+                              <div className="d-flex flex-column gap-1 mt-1">
+                                {btnList.map((btn, idx) => (
+                                  <div key={idx} className="tpl-view-wa-btn">
+                                    <i className={`bi me-1 ${btn.type === 'URL' ? 'bi-box-arrow-up-right' : btn.type === 'PHONE_NUMBER' ? 'bi-telephone-fill' : 'bi-reply-fill'}`}></i>
+                                    <span>{btn.text}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="tpl-view-preview-note mt-2">
+                          An approximation &mdash; WhatsApp controls the final rendering.<br />
+                          Placeholders show the example values saved with this template.
+                        </div>
+                      </div>
                     </div>
                   </div>
-                </div>
-
-                <div className="modal-footer bg-light px-4 py-3">
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setDetailTemplate(null)}>
-                    Close Preview
-                  </button>
                 </div>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* ========================================================= */}
         {/* QUICK TEST SEND MODAL (Aisensy / WATI Direct Dispatch)  */}

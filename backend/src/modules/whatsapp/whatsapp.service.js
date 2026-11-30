@@ -1734,11 +1734,21 @@ export async function getTemplate(businessId, templateId, allowDirectNumeric = f
       err.statusCode = 404;
       throw err;
     }
-    const account = store.whatsappAccounts?.find(a => a.id === tpl.whatsapp_account_id) || null;
+    const rawAccount = (store.whatsapp_accounts || []).find(a => a.id === tpl.whatsapp_account_id) ||
+      (store.whatsapp_accounts || []).find(a => a.business_id === Number(businessId) && a.is_primary) ||
+      (store.whatsapp_accounts || []).find(a => a.business_id === Number(businessId)) ||
+      null;
+    const account = sanitizeAccount(rawAccount);
+    if (account && rawAccount?.business_profile_json) {
+      const bp = parseStoredProfileJson(rawAccount.business_profile_json);
+      account.profile_picture_url = bp.profile_picture_url || bp.local_profile_picture_url || null;
+      delete account.business_profile_json;
+    }
     const campaigns = store.campaigns?.filter(c => c.template_id === tpl.id || c.template_name === tpl.name) || [];
     return {
       ...tpl,
       hash_id: encodeHashId(tpl.id),
+      reviewed_at: tpl.reviewed_at || (tpl.status && tpl.status !== 'PENDING' ? tpl.last_synced_at || null : null),
       account,
       campaigns
     };
@@ -1757,11 +1767,25 @@ export async function getTemplate(businessId, templateId, allowDirectNumeric = f
   const tpl = rows[0];
   tpl.hash_id = encodeHashId(tpl.id);
   tpl.components = typeof tpl.components === 'string' ? JSON.parse(tpl.components) : tpl.components;
+  tpl.reviewed_at = tpl.reviewed_at || (tpl.status && tpl.status !== 'PENDING' ? tpl.last_synced_at || null : null);
 
-  let account = null;
+  let rawAccount = null;
   if (tpl.whatsapp_account_id) {
     const accRows = await executeQuery('SELECT * FROM whatsapp_accounts WHERE id = ? LIMIT 1', [tpl.whatsapp_account_id]);
-    if (accRows && accRows[0]) account = accRows[0];
+    if (accRows && accRows[0]) rawAccount = accRows[0];
+  }
+  if (!rawAccount) {
+    const fallbackAccRows = await executeQuery(
+      'SELECT * FROM whatsapp_accounts WHERE business_id = ? ORDER BY is_primary DESC, id ASC LIMIT 1',
+      [businessId]
+    );
+    if (fallbackAccRows && fallbackAccRows[0]) rawAccount = fallbackAccRows[0];
+  }
+  const account = sanitizeAccount(rawAccount);
+  if (account && rawAccount?.business_profile_json) {
+    const bp = parseStoredProfileJson(rawAccount.business_profile_json);
+    account.profile_picture_url = bp.profile_picture_url || bp.local_profile_picture_url || null;
+    delete account.business_profile_json;
   }
 
   const campaigns = await executeQuery(
