@@ -78,8 +78,9 @@ export default function Contacts() {
   const [importLimit, setImportLimit] = useState(10);
   const [importPagination, setImportPagination] = useState({ total: 0, page: 1, limit: 10, totalPages: 1 });
 
-  // Add Contact Modal State
+  // Add / Edit Contact Modal State
   const [showAddModal, setShowAddModal] = useState(false);
+  const [editingContact, setEditingContact] = useState(null);
   const [tagSearch, setTagSearch] = useState('');
   const [groupSearch, setGroupSearch] = useState('');
   const [newContact, setNewContact] = useState({
@@ -356,25 +357,68 @@ export default function Contacts() {
     setNewContact({ ...newContact, groupIds: updated });
   };
 
-  const handleCreateContact = async (e) => {
+  const handleOpenAddModal = () => {
+    setEditingContact(null);
+    setTagSearch('');
+    setGroupSearch('');
+    setIsTagDropdownOpen(false);
+    setIsGroupDropdownOpen(false);
+    setNewContact({ name: '', phone: '', email: '', tag: '', tags: [], groupIds: [] });
+    setShowAddModal(true);
+  };
+
+  const handleOpenEditModal = (contact) => {
+    const tagNames = (contact.tags || [])
+      .map(t => (typeof t === 'string' ? t : t?.name))
+      .filter(Boolean);
+    const groupIds = Array.isArray(contact.groupIds)
+      ? contact.groupIds.map(Number).filter(id => !isNaN(id))
+      : [];
+
+    setEditingContact(contact);
+    setTagSearch('');
+    setGroupSearch('');
+    setIsTagDropdownOpen(false);
+    setIsGroupDropdownOpen(false);
+    setNewContact({
+      name: contact.name || '',
+      phone: contact.phone ? `+${String(contact.phone).replace(/^\+/, '')}` : '',
+      email: contact.email || '',
+      tag: tagNames.join(', '),
+      tags: tagNames,
+      groupIds
+    });
+    setShowAddModal(true);
+  };
+
+  const handleSaveContact = async (e) => {
     e.preventDefault();
     setSubmitting(true);
     setFeedbackMsg({ type: '', text: '' });
 
     try {
-      await api.post('/contacts', newContact);
+      if (editingContact) {
+        await api.put(`/contacts/${editingContact.hash_id || editingContact.id}`, newContact);
+        setFeedbackMsg({ type: 'success', text: 'Contact updated successfully!' });
+      } else {
+        await api.post('/contacts', newContact);
+        setFeedbackMsg({ type: 'success', text: 'Contact added successfully!' });
+      }
       setShowAddModal(false);
+      setEditingContact(null);
       setTagSearch('');
       setGroupSearch('');
       setIsTagDropdownOpen(false);
       setIsGroupDropdownOpen(false);
       setNewContact({ name: '', phone: '', email: '', tag: '', tags: [], groupIds: [] });
-      setFeedbackMsg({ type: 'success', text: 'Contact added successfully!' });
       fetchContacts();
       fetchTags();
       fetchGroups();
     } catch (err) {
-      setFeedbackMsg({ type: 'danger', text: err.response?.data?.error?.message || 'Failed to create contact' });
+      setFeedbackMsg({
+        type: 'danger',
+        text: err.response?.data?.error?.message || err.message || (editingContact ? 'Failed to update contact' : 'Failed to create contact')
+      });
     } finally {
       setSubmitting(false);
     }
@@ -563,7 +607,7 @@ export default function Contacts() {
 
             <button
               type="button"
-              onClick={() => setShowAddModal(true)}
+              onClick={handleOpenAddModal}
               className="cnt-hero-btn-green-solid"
               title="Add Single Contact"
             >
@@ -925,6 +969,17 @@ export default function Contacts() {
                             >
                               <i className="bi bi-eye"></i>
                             </Link>
+
+                            {!isAgent && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEditModal(c)}
+                                className="cnt-btn-edit"
+                                title="Edit Contact"
+                              >
+                                <i className="bi bi-pencil"></i>
+                              </button>
+                            )}
 
                             <button
                               type="button"
@@ -1448,16 +1503,25 @@ export default function Contacts() {
           </div>
         )}
 
-        {/* Add Single Contact Modal */}
+        {/* Add / Edit Single Contact Modal */}
         {showAddModal && (
           <div className="modal show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
             <div className="modal-dialog modal-dialog-centered">
               <div className="modal-content border-0 shadow-lg" style={{ borderRadius: '16px' }}>
                 <div className="modal-header border-bottom">
-                  <h5 className="modal-title fw-bold">Add Single Contact</h5>
-                  <button type="button" className="btn-close" onClick={() => setShowAddModal(false)}></button>
+                  <h5 className="modal-title fw-bold">
+                    {editingContact ? 'Edit Contact' : 'Add Single Contact'}
+                  </h5>
+                  <button
+                    type="button"
+                    className="btn-close"
+                    onClick={() => {
+                      setShowAddModal(false);
+                      setEditingContact(null);
+                    }}
+                  ></button>
                 </div>
-                <form onSubmit={handleCreateContact}>
+                <form onSubmit={handleSaveContact}>
                   <div className="modal-body p-4">
                     <div className="mb-3">
                       <label className="form-label small fw-semibold">Recipient WhatsApp Phone Number <span className="text-danger">*</span></label>
@@ -1806,11 +1870,18 @@ export default function Contacts() {
                   </div>
 
                   <div className="modal-footer border-top bg-light">
-                    <button type="button" className="btn btn-secondary" onClick={() => setShowAddModal(false)}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => {
+                        setShowAddModal(false);
+                        setEditingContact(null);
+                      }}
+                    >
                       Cancel
                     </button>
                     <button type="submit" disabled={submitting} className="btn btn-cf-primary">
-                      {submitting ? 'Saving...' : 'Add Contact'}
+                      {submitting ? 'Saving...' : (editingContact ? 'Save Changes' : 'Add Contact')}
                     </button>
                   </div>
                 </form>

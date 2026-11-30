@@ -2959,6 +2959,26 @@
   color: #1d4ed8;
 }
 
+.cnt-btn-edit {
+  background: #ffffff;
+  border: 1px solid #86efac;
+  color: #16a34a;
+  border-radius: 8px;
+  padding: 0.35rem 0.65rem;
+  font-size: 0.85rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.cnt-btn-edit:hover {
+  background: #f0fdf4;
+  border-color: #22c55e;
+  color: #15803d;
+}
+
 .cnt-btn-optout {
   background: #ffffff;
   border: 1px solid #fcd34d;
