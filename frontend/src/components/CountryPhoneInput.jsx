@@ -92,26 +92,34 @@ export default function CountryPhoneInput({
   autoFocus = false,
   disabled = false,
   size = '',
-  showWhatsAppIcon = true
+  showWhatsAppIcon = true,
+  onlyIndia = false
 }) {
-  const initial = parsePhoneWithCountry(value, defaultCountryCode);
-  const [selectedCode, setSelectedCode] = useState(initial.countryCode);
+  const effectiveDefaultCode = onlyIndia ? '91' : defaultCountryCode;
+  const availableCodes = onlyIndia
+    ? COUNTRY_CODES.filter((c) => c.code === '91')
+    : COUNTRY_CODES;
+
+  const initial = parsePhoneWithCountry(value, effectiveDefaultCode);
+  const [selectedCode, setSelectedCode] = useState(onlyIndia ? '91' : initial.countryCode);
   const [localNumber, setLocalNumber] = useState(initial.localNumber);
 
   useEffect(() => {
     if (!value) {
       setLocalNumber('');
+      if (onlyIndia) setSelectedCode('91');
       return;
     }
-    const parsed = parsePhoneWithCountry(value, selectedCode || defaultCountryCode);
-    setSelectedCode(parsed.countryCode);
+    const parsed = parsePhoneWithCountry(value, onlyIndia ? '91' : (selectedCode || effectiveDefaultCode));
+    setSelectedCode(onlyIndia ? '91' : parsed.countryCode);
     setLocalNumber(parsed.localNumber);
-  }, [value]);
+  }, [value, onlyIndia]);
 
   const handleCountryChange = (newCode) => {
-    setSelectedCode(newCode);
+    const resolved = onlyIndia ? '91' : newCode;
+    setSelectedCode(resolved);
     if (localNumber) {
-      onChange?.(formatCombined(newCode, localNumber, includePlus));
+      onChange?.(formatCombined(resolved, localNumber, includePlus));
     }
   };
 
@@ -120,27 +128,29 @@ export default function CountryPhoneInput({
 
     // Handle full pasted E.164 values such as "+91 98765 43210" or "+971 50 123 4567"
     if (raw.trim().startsWith('+')) {
-      const parsed = parsePhoneWithCountry(raw, selectedCode);
-      setSelectedCode(parsed.countryCode);
+      const parsed = parsePhoneWithCountry(raw, onlyIndia ? '91' : selectedCode);
+      const code = onlyIndia ? '91' : parsed.countryCode;
+      setSelectedCode(code);
       setLocalNumber(parsed.localNumber);
-      onChange?.(formatCombined(parsed.countryCode, parsed.localNumber, includePlus));
+      onChange?.(formatCombined(code, parsed.localNumber, includePlus));
       return;
     }
 
     let digits = raw.replace(/\D/g, '');
+    const activeCode = onlyIndia ? '91' : selectedCode;
 
     // Strip leading trunk 0 on Indian/local pastes like 09876543210
-    if (selectedCode === '91' && digits.length === 11 && digits.startsWith('0')) {
+    if (activeCode === '91' && digits.length === 11 && digits.startsWith('0')) {
       digits = digits.slice(1);
     }
 
     // Strip duplicate country prefix if user pasted 919876543210 while India (+91) is selected
-    if (selectedCode === '91' && digits.length === 12 && digits.startsWith('91')) {
+    if (activeCode === '91' && digits.length === 12 && digits.startsWith('91')) {
       digits = digits.slice(2);
     }
 
     setLocalNumber(digits);
-    onChange?.(formatCombined(selectedCode, digits, includePlus));
+    onChange?.(formatCombined(activeCode, digits, includePlus));
   };
 
   return (
@@ -153,12 +163,12 @@ export default function CountryPhoneInput({
       <select
         className="form-select bg-light fw-medium text-dark"
         style={{ maxWidth: size === 'sm' ? '155px' : '180px', flex: '0 0 auto' }}
-        value={selectedCode}
+        value={onlyIndia ? '91' : selectedCode}
         onChange={(e) => handleCountryChange(e.target.value)}
         disabled={disabled}
         aria-label="Country code"
       >
-        {COUNTRY_CODES.map((c) => (
+        {availableCodes.map((c) => (
           <option key={c.code} value={c.code}>
             {c.label}
           </option>

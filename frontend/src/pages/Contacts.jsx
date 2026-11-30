@@ -1443,13 +1443,14 @@ export default function Contacts() {
                     <div className="mb-3">
                       <label className="form-label small fw-semibold">Recipient WhatsApp Phone Number <span className="text-danger">*</span></label>
                       <CountryPhoneInput
+                        onlyIndia
                         includePlus
                         placeholder="9876543210"
                         value={newContact.phone}
                         onChange={(val) => setNewContact({ ...newContact, phone: val })}
                         required
                       />
-                      <div className="form-text small">Select country code (e.g. India +91). Automatically normalized to standard E.164 format.</div>
+                      <div className="form-text small">Only Indian numbers (India +91). Automatically normalized to standard E.164 format.</div>
                     </div>
 
                     <div className="mb-3">
