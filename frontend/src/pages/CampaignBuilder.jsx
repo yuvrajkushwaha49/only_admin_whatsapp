@@ -689,14 +689,7 @@ export default function CampaignBuilder() {
       };
       const res = await api.post('/campaigns/preflight', payload);
       if (res.data?.success) {
-        const pf = res.data.data;
-        setPreflightData(pf);
-        if (pf && pf.canProceed === false) {
-          const issueText = pf.issues?.[0] || 'Campaign checks failed. Please review your audience or template.';
-          setError(issueText);
-          showToast('warning', issueText);
-          return;
-        }
+        setPreflightData(res.data.data);
         setStep(4);
       }
     } catch (err) {
@@ -905,7 +898,7 @@ export default function CampaignBuilder() {
           </div>
         </div>
 
-        {/* 4-Step Stepper Progress Bar */}
+        {/* 5-Step Stepper Progress Bar */}
         <div className="cc-stepper-wrap">
           <div className="cc-stepper-line">
             <div
@@ -913,12 +906,14 @@ export default function CampaignBuilder() {
               style={{
                 width:
                   step === 1
-                    ? '0%'
+                    ? '10%'
                     : step === 2
-                      ? '33%'
+                      ? '30%'
                       : step === 3
-                        ? '67%'
-                        : '100%'
+                        ? '52%'
+                        : step === 4
+                          ? '74%'
+                          : '100%'
               }}
             ></div>
           </div>
@@ -945,10 +940,17 @@ export default function CampaignBuilder() {
           </div>
 
           <div className="cc-step-item">
-            <div className={`cc-step-circle ${step === 4 ? 'active' : ''}`}>
-              4
+            <div className={`cc-step-circle ${step >= 4 ? 'active' : ''} ${step > 4 ? 'completed' : ''}`}>
+              {step > 4 ? '✓' : '4'}
             </div>
-            <div className={`cc-step-label ${step === 4 ? 'active' : ''}`}>Launch & Schedule</div>
+            <div className={`cc-step-label ${step === 4 ? 'active' : ''}`}>Compliance Preflight</div>
+          </div>
+
+          <div className="cc-step-item">
+            <div className={`cc-step-circle ${step === 5 ? 'active' : ''}`}>
+              5
+            </div>
+            <div className={`cc-step-label ${step === 5 ? 'active' : ''}`}>Launch & Schedule</div>
           </div>
         </div>
 
@@ -2545,7 +2547,7 @@ export default function CampaignBuilder() {
                   disabled={loading || headerMediaUploading || !templateId || accountTemplates.length === 0}
                   className="btn btn-cf-primary d-flex align-items-center gap-2"
                 >
-                  {loading ? 'Loading...' : (
+                  {loading ? 'Running Checks...' : (
                     <>
                       <span>Next</span>
                       <i className="bi bi-arrow-right"></i>
@@ -2557,13 +2559,131 @@ export default function CampaignBuilder() {
           </div>
         )}
 
-        {/* Step 4: Launch / Schedule */}
-        {step === 4 && (
+        {/* Step 4: Compliance Preflight Checks */}
+        {step === 4 && preflightData && (() => {
+          const tplStatus = String(preflightData.template?.status || selectedTemplateObj?.status || 'APPROVED').toUpperCase();
+          const rawTplCat = String(preflightData.template?.category || selectedTemplateObj?.category || 'MARKETING').toUpperCase();
+          const formattedTplCat = rawTplCat.charAt(0) + rawTplCat.slice(1).toLowerCase();
+          const dailyLimit = preflightData.dailyLimit;
+          const sentLast24h = Number(preflightData.sentLast24h || 0);
+          const leftToday = preflightData.leftToday;
+          const hasQuotaWarning = dailyLimit !== null && preflightData.audienceCount > Number(leftToday || 0);
+
+          return (
+            <div className="cf-card mb-4">
+              <div className="cf-card-header bg-light">
+                <h5 className="mb-0">Step 4: Meta Compliance & Preflight Verification</h5>
+              </div>
+              <div className="cf-card-body">
+                <div className="row g-3 mb-3">
+                  <div className="col-12 col-md-4">
+                    <div className="p-3 border rounded-3 bg-light h-100">
+                      <div className="small text-muted">Audience Eligible</div>
+                      <div className="fs-3 fw-bold text-success">{preflightData.audienceCount}</div>
+                      <div className="small text-muted">Verified opted-in contacts</div>
+                    </div>
+                  </div>
+
+                  <div className="col-12 col-md-4">
+                    <div className="p-3 border rounded-3 bg-light h-100">
+                      <div className="small text-muted">Selected Senders</div>
+                      <div className="fs-3 fw-bold text-dark">{selectedAccountIds.length}</div>
+                      <div className="small text-muted">WhatsApp numbers connected</div>
+                    </div>
+                  </div>
+
+                  <div className="col-12 col-md-4">
+                    <div className="p-3 border rounded-3 bg-light h-100">
+                      <div className="small text-muted">Template Verification</div>
+                      <div className={`fs-3 fw-bold ${tplStatus === 'APPROVED' ? 'text-success' : 'text-danger'}`}>
+                        {tplStatus}
+                      </div>
+                      <div className="small text-muted">Meta {formattedTplCat} Category</div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Daily Sending Quota & 24h Usage Row */}
+                <div className="row g-3 mb-4">
+                  <div className="col-12 col-md-4">
+                    <div className="p-3 border rounded-3 bg-white h-100">
+                      <div className="small text-muted">Daily limit</div>
+                      <div className="fs-3 fw-bold text-dark">
+                        {dailyLimit === null ? 'Unlimited' : Number(dailyLimit).toLocaleString()}
+                      </div>
+                      <div className="small text-muted">
+                        Tier: {preflightData.messagingTier || selectedAccounts[0]?.messaging_limit_tier || 'TIER_250'}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="col-12 col-md-4">
+                    <div className="p-3 border rounded-3 bg-white h-100">
+                      <div className="small text-muted">Sent in the last 24h</div>
+                      <div className="fs-3 fw-bold text-primary">{sentLast24h.toLocaleString()}</div>
+                      <div className="small text-muted">Messages dispatched in rolling 24h</div>
+                    </div>
+                  </div>
+
+                  <div className="col-12 col-md-4">
+                    <div className="p-3 border rounded-3 bg-white h-100">
+                      <div className="small text-muted">Left today</div>
+                      <div className={`fs-3 fw-bold ${leftToday === null || Number(leftToday) > 0 ? 'text-success' : 'text-danger'}`}>
+                        {leftToday === null ? 'Unlimited' : Number(leftToday).toLocaleString()}
+                      </div>
+                      <div className={`small ${hasQuotaWarning ? 'text-warning fw-semibold' : 'text-muted'}`}>
+                        {hasQuotaWarning
+                          ? `Exceeds remaining quota (${leftToday} left)`
+                          : 'Remaining daily sending capacity'}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {preflightData.issues.length > 0 ? (
+                  <div className="alert alert-warning mb-4">
+                    <h6 className="fw-bold mb-2">Issues detected that must be resolved:</h6>
+                    <ul className="mb-0">
+                      {preflightData.issues.map((issue, idx) => (
+                        <li key={idx}>{issue}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : (
+                  <div className="alert alert-success d-flex align-items-center gap-2 mb-4">
+                    <i className="bi bi-check-circle-fill fs-4"></i>
+                    <div>
+                      <strong>All Preflight Checks Passed!</strong> This broadcast complies with WhatsApp Business Cloud API policies.
+                    </div>
+                  </div>
+                )}
+
+                <div className="d-flex justify-content-between">
+                  <button type="button" onClick={() => setStep(3)} className="btn btn-outline-secondary">
+                    Back
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!preflightData.canProceed}
+                    onClick={() => setStep(5)}
+                    className="btn btn-cf-primary d-flex align-items-center gap-2"
+                  >
+                    <span>Proceed to Launch</span>
+                    <i className="bi bi-arrow-right"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* Step 5: Launch / Schedule */}
+        {step === 5 && (
           <div className="cf-card mb-4">
             <div className="cf-card-header bg-success-subtle d-flex align-items-center justify-content-between">
               <h5 className="mb-0 text-success">
                 <i className="bi bi-rocket-takeoff-fill me-2"></i>
-                Step 4: Review & Schedule Broadcast
+                Step 5: Review & Schedule Broadcast
               </h5>
               <span className="badge bg-success-subtle text-success border border-success-subtle">
                 Final Step
@@ -2751,7 +2871,7 @@ export default function CampaignBuilder() {
               </div>
 
               <div className="d-flex justify-content-between">
-                <button type="button" onClick={() => setStep(3)} className="btn btn-outline-secondary">
+                <button type="button" onClick={() => setStep(4)} className="btn btn-outline-secondary">
                   <i className="bi bi-arrow-left me-1"></i> Back
                 </button>
 

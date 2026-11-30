@@ -146,6 +146,19 @@ export async function previewAudience(businessId, { tagIds = [], contactIds = []
   };
 }
 
+function resolveTierDailyLimit(tier) {
+  const t = String(tier || 'TIER_250').toUpperCase().trim();
+  if (t.includes('UNLIMITED')) return null;
+  if (t.includes('100K')) return 100000;
+  if (t.includes('10K')) return 10000;
+  if (t.includes('2K')) return 2000;
+  if (t.includes('1K') || t === 'STANDARD') return 1000;
+  if (t.includes('250')) return 250;
+  if (t.includes('50')) return 50;
+  const digits = parseInt(t.replace(/[^0-9]/g, ''), 10);
+  return Number.isFinite(digits) && digits > 0 ? digits : 250;
+}
+
 export async function preflightCheck(businessId, { campaignId, whatsappAccountId, whatsappAccountIds = [], templateId, tagIds = [], contactIds = [], groupIds = [] } = {}) {
   const issues = [];
 
@@ -245,10 +258,84 @@ export async function preflightCheck(businessId, { campaignId, whatsappAccountId
     issues.push('No eligible opted-in contacts found matching selected audience filters.');
   }
 
+  // 4. Daily Limit, Sent in last 24h & Left Today for selected account(s)
+  const effectiveAccountIds = accounts.length > 0 ? accounts.map(a => Number(a.id)) : accountIdsList;
+  const hasUnlimited = accounts.some(a => resolveTierDailyLimit(a.messaging_limit_tier) === null);
+  const dailyLimit = hasUnlimited
+    ? null
+    : (accounts.length > 0
+        ? accounts.reduce((sum, a) => sum + (resolveTierDailyLimit(a.messaging_limit_tier) || 0), 0)
+        : 250);
+
+  let sentLast24h = 0;
+  const cutoffMs = Date.now() - 24 * 60 * 60 * 1000;
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    const campMsgs = (store.messages || []).filter(m =>
+      Number(m.business_id) === Number(businessId) &&
+      (effectiveAccountIds.length === 0 || effectiveAccountIds.includes(Number(m.whatsapp_account_id))) &&
+      String(m.direction || '').toLowerCase() === 'outbound' &&
+      ['sent', 'delivered', 'read'].includes(String(m.status || 'sent').toLowerCase()) &&
+      new Date(m.created_at || 0).getTime() >= cutoffMs
+    ).length;
+    const directMsgs = (store.whatsapp_messages || []).filter(m =>
+      Number(m.business_id) === Number(businessId) &&
+      (effectiveAccountIds.length === 0 || effectiveAccountIds.includes(Number(m.whatsapp_account_id))) &&
+      String(m.direction || '').toUpperCase() === 'OUTBOUND' &&
+      String(m.message_status || '').toLowerCase() !== 'failed' &&
+      new Date(m.sent_at || m.created_at || 0).getTime() >= cutoffMs
+    ).length;
+    sentLast24h = campMsgs + directMsgs;
+  } else if (effectiveAccountIds.length > 0) {
+    const accPlaceholders = effectiveAccountIds.map(() => '?').join(',');
+    let campSent24h = 0;
+    let directSent24h = 0;
+    try {
+      const mRows = await executeQuery(
+        `SELECT COUNT(*) as total FROM messages
+         WHERE business_id = ?
+           AND whatsapp_account_id IN (${accPlaceholders})
+           AND LOWER(direction) = 'outbound'
+           AND status IN ('sent', 'delivered', 'read')
+           AND created_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)`,
+        [Number(businessId), ...effectiveAccountIds]
+      );
+      campSent24h = Number(mRows?.[0]?.total || 0);
+    } catch (_) {}
+
+    try {
+      const wRows = await executeQuery(
+        `SELECT COUNT(*) as total FROM whatsapp_messages
+         WHERE business_id = ?
+           AND whatsapp_account_id IN (${accPlaceholders})
+           AND direction = 'OUTBOUND'
+           AND COALESCE(message_status, '') != 'failed'
+           AND COALESCE(sent_at, created_at) >= DATE_SUB(NOW(), INTERVAL 24 HOUR)`,
+        [Number(businessId), ...effectiveAccountIds]
+      );
+      directSent24h = Number(wRows?.[0]?.total || 0);
+    } catch (_) {}
+
+    sentLast24h = campSent24h + directSent24h;
+  }
+
+  const leftToday = dailyLimit === null ? null : Math.max(0, dailyLimit - sentLast24h);
+
   return {
     canProceed: issues.length === 0,
     issues,
     audienceCount,
+    template: template ? {
+      id: template.id,
+      name: template.name,
+      status: template.status,
+      category: template.category
+    } : null,
+    dailyLimit,
+    sentLast24h,
+    leftToday,
+    messagingTier: primaryAccount?.messaging_limit_tier || 'TIER_250',
     estimatedCost: 'Rate card estimates apply based on Meta promotional rates per country.'
   };
 }
