@@ -357,110 +357,161 @@ export default function ContactGroups() {
           </div>
         )}
 
-        {/* Main Contact Groups Card matching Reference Screenshot 1 */}
-        <div className="cg2-card">
-          <h1 className="cg2-title">Contact Groups</h1>
+        {/* Main 2-Column Layout Matching Reference Screenshot */}
+        <div className="row g-4 align-items-start">
+          {/* Left Column: Contact Groups Card */}
+          <div className="col-12 col-lg-8">
+            <div className="cg2-card">
+              <h1 className="cg2-title">Contact Groups</h1>
 
-          {/* Inline Create Bar */}
-          <form onSubmit={handleQuickAddGroup} className="cg2-create-bar">
-            <input
-              type="text"
-              className="cg2-create-input"
-              placeholder="New group name"
-              value={newGroupName}
-              onChange={(e) => setNewGroupName(e.target.value)}
-              disabled={creating}
-            />
-            <button
-              type="submit"
-              className="cg2-btn-green"
-              disabled={creating || !newGroupName.trim()}
-            >
-              {creating ? (
-                <span className="spinner-border spinner-border-sm" role="status"></span>
-              ) : (
-                <i className="bi bi-plus-lg"></i>
-              )}
-              <span>Add</span>
-            </button>
-          </form>
+              {/* Inline Create Bar */}
+              <form onSubmit={handleQuickAddGroup} className="cg2-create-bar">
+                <input
+                  type="text"
+                  className="cg2-create-input"
+                  placeholder="New group name"
+                  value={newGroupName}
+                  onChange={(e) => setNewGroupName(e.target.value)}
+                  disabled={creating}
+                />
+                <button
+                  type="submit"
+                  className="cg2-btn-green"
+                  disabled={creating || !newGroupName.trim()}
+                >
+                  {creating ? (
+                    <span className="spinner-border spinner-border-sm" role="status"></span>
+                  ) : (
+                    <i className="bi bi-plus-lg"></i>
+                  )}
+                  <span>Add</span>
+                </button>
+              </form>
 
-          {/* Groups Table */}
-          <div className="table-responsive">
-            <table className="cg2-table">
-              <thead>
-                <tr>
-                  <th style={{ width: '65%' }}>Name</th>
-                  <th style={{ width: '15%' }}>Contacts</th>
-                  <th style={{ width: '20%' }}>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {loading ? (
-                  <tr>
-                    <td colSpan="3" className="text-center py-5 text-muted">
-                      <div className="spinner-border spinner-border-sm text-success me-2" role="status"></div>
-                      <span>Loading contact groups...</span>
-                    </td>
-                  </tr>
-                ) : groups.length === 0 ? (
-                  <tr>
-                    <td colSpan="3" className="text-center py-5 text-muted">
-                      No contact groups yet. Enter a group name above and click <strong>+ Add</strong>.
-                    </td>
-                  </tr>
-                ) : (
-                  paginatedGroups.map((group) => (
-                    <tr key={group.id}>
-                      <td>
-                        <span className="cg2-group-name-text">{group.name}</span>
-                      </td>
-                      <td>{group.member_count || 0}</td>
-                      <td>
-                        <div className="cg2-actions-cell">
-                          <button
-                            type="button"
-                            onClick={() => openGroupDetail(group.id)}
-                            className="cg2-icon-btn cg2-icon-green"
-                            title="Manage group members"
-                          >
-                            <i className="bi bi-people"></i>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(group)}
-                            className="cg2-icon-btn cg2-icon-green"
-                            title="Edit group"
-                          >
-                            <i className="bi bi-pencil"></i>
-                          </button>
-
-                          {canDelete && (
-                            <button
-                              type="button"
-                              onClick={() => setDeletingGroup(group)}
-                              className="cg2-icon-btn cg2-icon-red"
-                              title="Delete group"
-                            >
-                              <i className="bi bi-trash3"></i>
-                            </button>
-                          )}
-                        </div>
-                      </td>
+              {/* Groups Table */}
+              <div className="table-responsive">
+                <table className="cg2-table">
+                  <thead>
+                    <tr>
+                      <th style={{ width: '65%' }}>Name</th>
+                      <th style={{ width: '15%' }}>Contacts</th>
+                      <th style={{ width: '20%' }}>Actions</th>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  </thead>
+                  <tbody>
+                    {loading ? (
+                      <tr>
+                        <td colSpan="3" className="text-center py-5 text-muted">
+                          <div className="spinner-border spinner-border-sm text-success me-2" role="status"></div>
+                          <span>Loading contact groups...</span>
+                        </td>
+                      </tr>
+                    ) : groups.length === 0 ? (
+                      <tr>
+                        <td colSpan="3" className="text-center py-5 text-muted">
+                          No contact groups yet. Enter a group name above and click <strong>+ Add</strong>.
+                        </td>
+                      </tr>
+                    ) : (
+                      paginatedGroups.map((group) => (
+                        <tr key={group.id}>
+                          <td>
+                            <span className="cg2-group-name-text">{group.name}</span>
+                          </td>
+                          <td>{group.member_count || 0}</td>
+                          <td>
+                            <div className="cg2-actions-cell">
+                              <button
+                                type="button"
+                                onClick={() => openGroupDetail(group.id)}
+                                className="cg2-icon-btn cg2-icon-green"
+                                title="Manage group members"
+                              >
+                                <i className="bi bi-people"></i>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => openEditModal(group)}
+                                className="cg2-icon-btn cg2-icon-green"
+                                title="Edit group"
+                              >
+                                <i className="bi bi-pencil"></i>
+                              </button>
+
+                              {canDelete && (
+                                <button
+                                  type="button"
+                                  onClick={() => setDeletingGroup(group)}
+                                  className="cg2-icon-btn cg2-icon-red"
+                                  title="Delete group"
+                                >
+                                  <i className="bi bi-trash3"></i>
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Centered Pagination */}
+              {!loading && groups.length > 0 && (
+                <div className="cg2-pagination-bar">
+                  {renderPageNumbers(safeGroupPage, totalGroupPages, setGroupPage)}
+                </div>
+              )}
+            </div>
           </div>
 
-          {/* Centered Pagination */}
-          {!loading && groups.length > 0 && (
-            <div className="cg2-pagination-bar">
-              {renderPageNumbers(safeGroupPage, totalGroupPages, setGroupPage)}
+          {/* Right Column: What are groups for? Guide */}
+          <div className="col-12 col-lg-4">
+            <div className="wa-conn-guide-card">
+              <div className="wa-conn-guide-header">
+                <i className="bi bi-info-circle text-success"></i>
+                <h2 className="wa-conn-guide-title">What are groups for?</h2>
+              </div>
+
+              <p className="wa-conn-guide-text">
+                A group is the single folder a contact lives in. Each contact belongs to at most one group, which makes groups the natural way to split your audience into segments you send to separately.
+              </p>
+
+              <div className="wa-conn-guide-section">
+                <h3>One group per contact</h3>
+                <p>
+                  Assigning a contact to a group replaces whatever group it was in before. If you need a contact to belong to several overlapping sets at once, use tags instead.
+                </p>
+              </div>
+
+              <div className="wa-conn-guide-section">
+                <h3>Where groups are used</h3>
+                <p>
+                  Pick a group when building a campaign to send only to that audience. Groups also filter the contact list, the CSV export and your contact reports.
+                </p>
+              </div>
+
+              <div className="wa-conn-guide-section">
+                <h3>Deleting is safe</h3>
+                <p>
+                  Deleting a group never deletes contacts. Everyone in it simply becomes ungrouped and stays in your contact list, so you can reassign them later.
+                </p>
+              </div>
+
+              <div className="wa-conn-guide-section">
+                <h3>Renaming</h3>
+                <p>
+                  A rename applies everywhere the group is used, immediately. Names must be unique within your company and can be up to 100 characters.
+                </p>
+              </div>
+
+              <div className="wa-conn-callout">
+                Groups answer &ldquo;who is this contact?&rdquo; &mdash; one bucket each. Tags answer &ldquo;what else do we know about them?&rdquo; &mdash; as many as you like.
+              </div>
             </div>
-          )}
+          </div>
         </div>
       </div>
 
