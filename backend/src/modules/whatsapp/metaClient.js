@@ -735,6 +735,157 @@ export class MetaCloudApiClient {
   }
 
   /**
+   * Fetch WhatsApp Business Profile from Meta Cloud API
+   * GET /{PHONE_NUMBER_ID}/whatsapp_business_profile?fields=about,address,description,email,profile_picture_url,websites,vertical
+   */
+  async getBusinessProfile(phoneNumberId) {
+    const targetPhoneId = phoneNumberId || this.phoneNumberId;
+    if (this.isMock) {
+      return {
+        about: 'Official WhatsApp Business Account',
+        address: '',
+        description: '',
+        email: '',
+        messaging_product: 'whatsapp',
+        profile_picture_url: '',
+        websites: [],
+        vertical: 'OTHER'
+      };
+    }
+
+    try {
+      const fields = 'about,address,description,email,profile_picture_url,websites,vertical';
+      const response = await axios.get(
+        `${META_BASE_URL}/${targetPhoneId}/whatsapp_business_profile?fields=${fields}`,
+        { headers: { Authorization: `Bearer ${this.accessToken}` } }
+      );
+      const profileData = Array.isArray(response.data?.data) ? response.data.data[0] : response.data;
+      return profileData || {};
+    } catch (error) {
+      const metaErr = error.response?.data?.error;
+      const errMsg = metaErr?.error_user_msg || metaErr?.message || error.message || 'Failed to fetch WhatsApp Business Profile from Meta';
+      logger.error(`[MetaClient] Failed to fetch business profile for ${targetPhoneId}: ${errMsg}`);
+      const err = new Error(errMsg);
+      err.statusCode = error.response?.status || 502;
+      throw err;
+    }
+  }
+
+  /**
+   * Update WhatsApp Business Profile on Meta Cloud API
+   * POST /{PHONE_NUMBER_ID}/whatsapp_business_profile
+   */
+  async updateBusinessProfile(phoneNumberId, profilePayload = {}) {
+    const targetPhoneId = phoneNumberId || this.phoneNumberId;
+    if (this.isMock) {
+      return { success: true };
+    }
+
+    const allowedKeys = ['about', 'address', 'description', 'email', 'vertical', 'websites', 'profile_picture_handle'];
+    const body = { messaging_product: 'whatsapp' };
+    for (const key of allowedKeys) {
+      if (profilePayload[key] !== undefined && profilePayload[key] !== null) {
+        body[key] = profilePayload[key];
+      }
+    }
+
+    try {
+      const response = await axios.post(
+        `${META_BASE_URL}/${targetPhoneId}/whatsapp_business_profile`,
+        body,
+        {
+          headers: {
+            Authorization: `Bearer ${this.accessToken}`,
+            'Content-Type': 'application/json'
+          }
+        }
+      );
+      return response.data || { success: true };
+    } catch (error) {
+      const metaErr = error.response?.data?.error;
+      const errMsg = metaErr?.error_user_msg || metaErr?.message || error.message || 'Failed to update WhatsApp Business Profile on Meta';
+      logger.error(`[MetaClient] Failed to update business profile for ${targetPhoneId}: ${errMsg}`);
+      const err = new Error(errMsg);
+      err.statusCode = error.response?.status || 400;
+      throw err;
+    }
+  }
+
+  /**
+   * Upload binary buffer using Meta Resumable Upload API and return file handle (`h`)
+   * Step 1: POST /{APP_ID}/uploads
+   * Step 2: POST /{UPLOAD_SESSION_ID}
+   */
+  async uploadResumableHandle(buffer, mimeType, preferredAppId = null) {
+    if (!buffer || buffer.length === 0) {
+      const err = new Error('Empty image buffer provided for Meta upload.');
+      err.statusCode = 400;
+      throw err;
+    }
+
+    if (this.isMock) {
+      return `4::mock_profile_handle_${Date.now()}`;
+    }
+
+    let appId = preferredAppId || null;
+    if (!appId) {
+      try {
+        const appRes = await fetch(`${META_BASE_URL}/app?access_token=${encodeURIComponent(this.accessToken)}`, {
+          signal: AbortSignal.timeout(8000)
+        });
+        const appData = await appRes.json();
+        if (appData?.id) appId = appData.id;
+      } catch (_) {}
+    }
+
+    if (!appId) {
+      try {
+        const { getPlatformMetaConfig } = await import('../admin/platformMeta.service.js');
+        const cfg = await getPlatformMetaConfig();
+        if (cfg?.metaAppId) appId = cfg.metaAppId;
+      } catch (_) {}
+    }
+
+    if (!appId) {
+      appId = process.env.META_APP_ID || '1504824461464867';
+    }
+
+    const sessionUrl = `${META_BASE_URL}/${appId}/uploads?file_length=${buffer.length}&file_type=${encodeURIComponent(mimeType)}&access_token=${encodeURIComponent(this.accessToken)}`;
+    const sessionRes = await fetch(sessionUrl, { method: 'POST', signal: AbortSignal.timeout(30000) });
+    const sessionData = await sessionRes.json();
+
+    if (!sessionRes.ok || !sessionData.id) {
+      const errMsg = sessionData?.error?.error_user_msg || sessionData?.error?.message || 'Failed to initiate Meta Resumable Upload session';
+      logger.error(`[MetaClient] Resumable upload session error: ${errMsg}`, sessionData);
+      const err = new Error(`Meta upload session failed: ${errMsg}`);
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const uploadRes = await fetch(`${META_BASE_URL}/${sessionData.id}`, {
+      method: 'POST',
+      headers: {
+        Authorization: `OAuth ${this.accessToken}`,
+        file_offset: '0',
+        'Content-Type': 'application/octet-stream'
+      },
+      body: buffer,
+      signal: AbortSignal.timeout(60000)
+    });
+    const uploadData = await uploadRes.json();
+
+    if (!uploadRes.ok || !uploadData.h) {
+      const errMsg = uploadData?.error?.error_user_msg || uploadData?.error?.message || 'Failed to upload binary to Meta session';
+      logger.error(`[MetaClient] Resumable binary upload error: ${errMsg}`, uploadData);
+      const err = new Error(`Meta upload failed: ${errMsg}`);
+      err.statusCode = 400;
+      throw err;
+    }
+
+    return uploadData.h;
+  }
+
+  /**
    * Inspect access token via debug_token to extract granted WABAs from granular_scopes
    */
   static async getGranularTargetIds(accessToken) {

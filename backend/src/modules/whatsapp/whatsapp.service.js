@@ -3374,11 +3374,285 @@ export async function updateAccountToken(businessId, accountId, newToken) {
   };
 }
 
+let profileColumnsEnsured = false;
+
+async function ensureBusinessProfileColumns() {
+  if (profileColumnsEnsured || isUsingFallback()) return;
+  try {
+    const [pCols] = await executeQuery("SHOW COLUMNS FROM whatsapp_accounts LIKE 'business_profile_json'");
+    if (!pCols || pCols.length === 0) {
+      await executeQuery('ALTER TABLE whatsapp_accounts ADD COLUMN business_profile_json LONGTEXT NULL');
+    }
+    const [sCols] = await executeQuery("SHOW COLUMNS FROM whatsapp_accounts LIKE 'profile_synced_at'");
+    if (!sCols || sCols.length === 0) {
+      await executeQuery('ALTER TABLE whatsapp_accounts ADD COLUMN profile_synced_at TIMESTAMP NULL');
+    }
+    profileColumnsEnsured = true;
+  } catch (err) {
+    logger.warn(`[WhatsApp Profile] Could not verify profile columns: ${err.message}`);
+  }
+}
+
+function parseStoredProfileJson(raw) {
+  if (!raw) return {};
+  if (typeof raw === 'object') return raw;
+  try {
+    return JSON.parse(raw) || {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function buildBusinessProfileResponse(account, mergedProfile = {}, extra = {}) {
+  const websites = Array.isArray(mergedProfile.websites)
+    ? mergedProfile.websites.filter(Boolean)
+    : [];
+
+  return {
+    hasAccount: true,
+    account: sanitizeAccount(account),
+    lastSyncedAt: account.profile_synced_at || mergedProfile.lastSyncedAt || null,
+    syncWarning: extra.syncWarning || null,
+    profile: {
+      businessName: mergedProfile.verified_name || account.display_name || null,
+      phoneNumber: mergedProfile.display_phone_number || account.phone_number || null,
+      connectionStatus: account.status === 'connected' ? 'Connected' : (account.connection_status || 'Disconnected'),
+      about: mergedProfile.about || null,
+      vertical: mergedProfile.vertical || 'OTHER',
+      description: mergedProfile.description || null,
+      email: mergedProfile.email || null,
+      address: mergedProfile.address || null,
+      websites,
+      profilePictureUrl: mergedProfile.profile_picture_url || mergedProfile.local_profile_picture_url || null,
+      metaProfilePictureUrl: mergedProfile.profile_picture_url || null,
+      localProfilePictureUrl: mergedProfile.local_profile_picture_url || null
+    }
+  };
+}
+
+async function persistBusinessProfile(account, mergedProfile) {
+  const now = new Date();
+  const profileJson = JSON.stringify(mergedProfile);
+  const updatedDisplayName = mergedProfile.verified_name || account.display_name;
+  const updatedPhone = mergedProfile.display_phone_number || account.phone_number;
+  const updatedQuality = mergedProfile.quality_rating || account.quality_rating;
+  const updatedTier = mergedProfile.messaging_limit_tier || account.messaging_limit_tier;
+
+  if (isUsingFallback()) {
+    account.business_profile_json = profileJson;
+    account.profile_synced_at = now.toISOString();
+    account.display_name = updatedDisplayName;
+    account.phone_number = updatedPhone;
+    account.quality_rating = updatedQuality;
+    account.messaging_limit_tier = updatedTier;
+    account.updated_at = now;
+    saveMemoryStore();
+  } else {
+    await ensureBusinessProfileColumns();
+    await executeQuery(
+      `UPDATE whatsapp_accounts
+       SET business_profile_json = ?,
+           profile_synced_at = NOW(),
+           display_name = ?,
+           phone_number = ?,
+           quality_rating = ?,
+           messaging_limit_tier = ?,
+           updated_at = NOW()
+       WHERE id = ?`,
+      [profileJson, updatedDisplayName, updatedPhone, updatedQuality, updatedTier, account.id]
+    );
+    account.business_profile_json = profileJson;
+    account.profile_synced_at = now.toISOString();
+    account.display_name = updatedDisplayName;
+    account.phone_number = updatedPhone;
+    account.quality_rating = updatedQuality;
+    account.messaging_limit_tier = updatedTier;
+  }
+
+  return account;
+}
+
+/**
+ * Fetch and persist the latest WhatsApp Business Profile & Phone details from Meta Cloud API
+ */
+export async function syncBusinessProfile(businessId, accountId = null) {
+  await ensureBusinessProfileColumns();
+  const account = await getAccountWithCredentials(businessId, accountId);
+
+  if (!account) {
+    const err = new Error('No WhatsApp Business Account found. Please connect a number first.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const prev = parseStoredProfileJson(account.business_profile_json);
+  const client = new MetaCloudApiClient(account.decryptedToken, account.phone_number_id, account.waba_id);
+
+  const [metaProfile, phoneDetails] = await Promise.all([
+    client.getBusinessProfile(account.phone_number_id),
+    client.getPhoneNumberDetails(account.phone_number_id)
+  ]);
+
+  const merged = {
+    about: metaProfile.about || '',
+    address: metaProfile.address || '',
+    description: metaProfile.description || '',
+    email: metaProfile.email || '',
+    vertical: metaProfile.vertical || 'OTHER',
+    websites: Array.isArray(metaProfile.websites) ? metaProfile.websites.filter(Boolean) : [],
+    profile_picture_url: metaProfile.profile_picture_url || '',
+    local_profile_picture_url: prev.local_profile_picture_url || '',
+    verified_name: phoneDetails?.verified_name || account.display_name || '',
+    display_phone_number: phoneDetails?.display_phone_number || account.phone_number || '',
+    quality_rating: phoneDetails?.quality_rating || account.quality_rating || 'UNKNOWN',
+    messaging_limit_tier: phoneDetails?.messaging_limit_tier || account.messaging_limit_tier || 'TIER_250'
+  };
+
+  const updatedAccount = await persistBusinessProfile(account, merged);
+  return buildBusinessProfileResponse(updatedAccount, merged);
+}
+
+/**
+ * Get WhatsApp Business Profile for the active/selected account.
+ * Automatically performs an initial sync from Meta if never synced yet.
+ */
+export async function getBusinessProfile(businessId, accountId = null) {
+  await ensureBusinessProfileColumns();
+  const account = await getAccountWithCredentials(businessId, accountId);
+
+  if (!account) {
+    return {
+      hasAccount: false,
+      account: null,
+      lastSyncedAt: null,
+      profile: null
+    };
+  }
+
+  const cached = parseStoredProfileJson(account.business_profile_json);
+  const hasCachedSync = Boolean(account.profile_synced_at && account.business_profile_json);
+
+  if (!hasCachedSync) {
+    try {
+      return await syncBusinessProfile(businessId, account.id);
+    } catch (syncErr) {
+      logger.warn(`[WhatsApp Profile] Initial Meta profile sync failed for Account #${account.id}: ${syncErr.message}`);
+      return buildBusinessProfileResponse(account, cached, { syncWarning: syncErr.message });
+    }
+  }
+
+  return buildBusinessProfileResponse(account, cached);
+}
+
+/**
+ * Upload a new Business Profile picture to Meta via Resumable Upload API,
+ * apply it via POST /{phone_number_id}/whatsapp_business_profile, and read back from Meta.
+ */
+export async function updateBusinessProfilePicture(businessId, accountId = null, file = null) {
+  await ensureBusinessProfileColumns();
+  if (!file || !file.path) {
+    const err = new Error('Please choose a valid PNG or JPG/JPEG image file.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const account = await getAccountWithCredentials(businessId, accountId);
+  if (!account) {
+    const err = new Error('No WhatsApp Business Account found. Please connect a number first.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const buffer = fs.readFileSync(file.path);
+  const ext = path.extname(file.originalname || file.filename || '').toLowerCase();
+  const mimeType = ext === '.png' ? 'image/png' : 'image/jpeg';
+  const localUrl = `/api/uploads/profiles/${encodeURIComponent(file.filename)}`;
+
+  const client = new MetaCloudApiClient(account.decryptedToken, account.phone_number_id, account.waba_id);
+  const connectCfg = await getConnectConfig(businessId).catch(() => null);
+
+  const handle = await client.uploadResumableHandle(buffer, mimeType, connectCfg?.appId);
+  await client.updateBusinessProfile(account.phone_number_id, {
+    profile_picture_handle: handle
+  });
+
+  if (!client.isMock) {
+    // Allow Meta CDN a brief moment before reading profile back to confirm update
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+  }
+
+  const prev = parseStoredProfileJson(account.business_profile_json);
+  let metaProfile = {};
+  let phoneDetails = {};
+
+  try {
+    [metaProfile, phoneDetails] = await Promise.all([
+      client.getBusinessProfile(account.phone_number_id),
+      client.getPhoneNumberDetails(account.phone_number_id)
+    ]);
+  } catch (readErr) {
+    logger.warn(`[WhatsApp Profile] Read-back after picture upload warning: ${readErr.message}`);
+  }
+
+  const merged = {
+    about: metaProfile.about ?? prev.about ?? '',
+    address: metaProfile.address ?? prev.address ?? '',
+    description: metaProfile.description ?? prev.description ?? '',
+    email: metaProfile.email ?? prev.email ?? '',
+    vertical: metaProfile.vertical || prev.vertical || 'OTHER',
+    websites: Array.isArray(metaProfile.websites) ? metaProfile.websites.filter(Boolean) : (prev.websites || []),
+    profile_picture_url: metaProfile.profile_picture_url || localUrl,
+    local_profile_picture_url: localUrl,
+    verified_name: phoneDetails?.verified_name || prev.verified_name || account.display_name || '',
+    display_phone_number: phoneDetails?.display_phone_number || prev.display_phone_number || account.phone_number || '',
+    quality_rating: phoneDetails?.quality_rating || account.quality_rating || 'UNKNOWN',
+    messaging_limit_tier: phoneDetails?.messaging_limit_tier || account.messaging_limit_tier || 'TIER_250'
+  };
+
+  const updatedAccount = await persistBusinessProfile(account, merged);
+  logger.info(`[WhatsApp Profile] Updated profile picture for Account #${account.id} (${account.phone_number})`);
+  return buildBusinessProfileResponse(updatedAccount, merged);
+}
+
+/**
+ * Update writable WhatsApp Business Profile metadata fields on Meta and persist locally
+ */
+export async function updateBusinessProfileInfo(businessId, accountId = null, payload = {}) {
+  await ensureBusinessProfileColumns();
+  const account = await getAccountWithCredentials(businessId, accountId);
+
+  if (!account) {
+    const err = new Error('No WhatsApp Business Account found. Please connect a number first.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const client = new MetaCloudApiClient(account.decryptedToken, account.phone_number_id, account.waba_id);
+  const updateBody = {};
+  if (payload.about !== undefined) updateBody.about = String(payload.about || '').slice(0, 139);
+  if (payload.address !== undefined) updateBody.address = String(payload.address || '').slice(0, 256);
+  if (payload.description !== undefined) updateBody.description = String(payload.description || '').slice(0, 512);
+  if (payload.email !== undefined) updateBody.email = String(payload.email || '').slice(0, 128);
+  if (payload.vertical !== undefined) updateBody.vertical = String(payload.vertical || 'OTHER');
+  if (payload.websites !== undefined) {
+    updateBody.websites = Array.isArray(payload.websites)
+      ? payload.websites.map((u) => String(u).trim()).filter(Boolean).slice(0, 2)
+      : [];
+  }
+
+  await client.updateBusinessProfile(account.phone_number_id, updateBody);
+  return syncBusinessProfile(businessId, account.id);
+}
+
 export default {
   connectAccount,
   listAccounts,
   getAccount,
   updateAccountToken,
+  getBusinessProfile,
+  syncBusinessProfile,
+  updateBusinessProfilePicture,
+  updateBusinessProfileInfo,
   listTemplates,
   getTemplate,
   createTemplate,

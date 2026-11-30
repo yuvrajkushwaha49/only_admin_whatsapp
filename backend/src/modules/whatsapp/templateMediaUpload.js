@@ -54,4 +54,42 @@ export const templateMediaUpload = multer({
   }
 });
 
+const PROFILE_UPLOADS_DIR = path.resolve(process.cwd(), 'uploads', 'profiles');
+if (!fs.existsSync(PROFILE_UPLOADS_DIR)) {
+  fs.mkdirSync(PROFILE_UPLOADS_DIR, { recursive: true });
+}
+
+const profileStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, PROFILE_UPLOADS_DIR);
+  },
+  filename: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase() || '.jpg';
+    const safeName = `wa-profile-${Date.now()}-${uuidv4().slice(0, 8)}${ext}`;
+    cb(null, safeName);
+  }
+});
+
+const profileImageFilter = (req, file, cb) => {
+  const allowedExts = ['.jpg', '.jpeg', '.png'];
+  const ext = path.extname(file.originalname).toLowerCase();
+  const allowedMimes = ['image/jpeg', 'image/jpg', 'image/png'];
+
+  if (!allowedExts.includes(ext) && !allowedMimes.includes((file.mimetype || '').toLowerCase())) {
+    const err = new Error('Profile picture must be a PNG or JPG/JPEG image.');
+    err.statusCode = 400;
+    return cb(err, false);
+  }
+
+  cb(null, true);
+};
+
+export const profilePictureUpload = multer({
+  storage: profileStorage,
+  fileFilter: profileImageFilter,
+  limits: {
+    fileSize: 5 * 1024 * 1024 // 5MB Meta WhatsApp profile picture limit
+  }
+});
+
 export default templateMediaUpload;

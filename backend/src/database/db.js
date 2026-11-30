@@ -816,6 +816,14 @@ export async function checkConnection() {
       if (!waCols || waCols.length === 0) {
         await p.execute("ALTER TABLE whatsapp_accounts ADD COLUMN admin_status VARCHAR(20) DEFAULT 'ACTIVE'");
       }
+      const [waProfileCols] = await p.execute("SHOW COLUMNS FROM whatsapp_accounts LIKE 'business_profile_json'");
+      if (!waProfileCols || waProfileCols.length === 0) {
+        await p.execute("ALTER TABLE whatsapp_accounts ADD COLUMN business_profile_json LONGTEXT NULL");
+      }
+      const [waSyncedCols] = await p.execute("SHOW COLUMNS FROM whatsapp_accounts LIKE 'profile_synced_at'");
+      if (!waSyncedCols || waSyncedCols.length === 0) {
+        await p.execute("ALTER TABLE whatsapp_accounts ADD COLUMN profile_synced_at TIMESTAMP NULL");
+      }
       const [bizCols] = await p.execute("SHOW COLUMNS FROM businesses LIKE 'allowed_phone_numbers'");
       if (!bizCols || bizCols.length === 0) {
         await p.execute("ALTER TABLE businesses ADD COLUMN allowed_phone_numbers TEXT NULL");

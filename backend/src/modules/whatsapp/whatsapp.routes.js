@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import * as whatsappController from './whatsapp.controller.js';
 import inboxRouter from '../inbox/inbox.routes.js';
-import { templateMediaUpload, chunkUpload } from './templateMediaUpload.js';
+import { templateMediaUpload, chunkUpload, profilePictureUpload } from './templateMediaUpload.js';
 import { authenticate } from '../../middleware/auth.js';
 import { requireTenant, requireRole } from '../../middleware/tenant.js';
 
@@ -43,6 +43,16 @@ router.post('/accounts/:accountId/sync-templates', requireRole(['owner', 'admin'
 router.get('/webhook/ping', whatsappController.testWebhookPing);
 router.post('/webhook/ping', whatsappController.testWebhookPing);
 router.get('/webhook/status', whatsappController.getWebhookStatus);
+
+// WhatsApp Business Profile
+router.get('/profile', whatsappController.getBusinessProfile);
+router.post('/profile/sync', requireRole(['owner', 'admin', 'marketer']), whatsappController.syncBusinessProfile);
+router.post('/profile/picture', requireRole(['owner', 'admin', 'marketer']), profilePictureUpload.single('file'), whatsappController.uploadBusinessProfilePicture);
+router.put('/profile', requireRole(['owner', 'admin', 'marketer']), whatsappController.updateBusinessProfileInfo);
+router.get('/accounts/:id/profile', whatsappController.getBusinessProfile);
+router.post('/accounts/:id/profile/sync', requireRole(['owner', 'admin', 'marketer']), whatsappController.syncBusinessProfile);
+router.post('/accounts/:id/profile/picture', requireRole(['owner', 'admin', 'marketer']), profilePictureUpload.single('file'), whatsappController.uploadBusinessProfilePicture);
+router.put('/accounts/:id/profile', requireRole(['owner', 'admin', 'marketer']), whatsappController.updateBusinessProfileInfo);
 
 // WhatsApp Templates Management
 router.get('/templates', whatsappController.listTemplates);

@@ -498,11 +498,67 @@ export async function updateAccountToken(req, res, next) {
   }
 }
 
+export async function getBusinessProfile(req, res, next) {
+  try {
+    const accountId = req.params.id || req.query.accountId || null;
+    const data = await whatsappService.getBusinessProfile(req.businessId, accountId);
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function syncBusinessProfile(req, res, next) {
+  try {
+    const accountId = req.params.id || req.body?.accountId || req.query.accountId || null;
+    const data = await whatsappService.syncBusinessProfile(req.businessId, accountId);
+    res.json({
+      success: true,
+      message: 'WhatsApp Business Profile synced with Meta.',
+      data
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function uploadBusinessProfilePicture(req, res, next) {
+  try {
+    const accountId = req.params.id || req.body?.accountId || req.query.accountId || null;
+    const data = await whatsappService.updateBusinessProfilePicture(req.businessId, accountId, req.file);
+    res.json({
+      success: true,
+      message: 'Profile picture updated on WhatsApp and read back from Meta.',
+      data
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function updateBusinessProfileInfo(req, res, next) {
+  try {
+    const accountId = req.params.id || req.body?.accountId || req.query.accountId || null;
+    const data = await whatsappService.updateBusinessProfileInfo(req.businessId, accountId, req.body);
+    res.json({
+      success: true,
+      message: 'WhatsApp Business Profile updated successfully.',
+      data
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
 export default {
   connect,
   listAccounts,
   getAccount,
   updateAccountToken,
+  getBusinessProfile,
+  syncBusinessProfile,
+  uploadBusinessProfilePicture,
+  updateBusinessProfileInfo,
   listTemplates,
   getTemplate,
   createTemplate,
