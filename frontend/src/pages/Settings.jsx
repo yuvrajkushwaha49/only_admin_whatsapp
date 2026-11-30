@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import AiwavoHeader from '../components/AiwavoHeader';
+import WebhookStatusCard from '../components/WebhookStatusCard';
 import { useAuth } from '../hooks/useAuth';
 import api from '../services/api';
 import '../styles/settings.css';
@@ -522,6 +523,9 @@ export default function Settings() {
           )}
           */}
         </div>
+
+        {/* Live Webhook Status Card */}
+        <WebhookStatusCard className="mt-4" />
 
         {/* 3. Password Verification Security Modal */}
         {showPasswordModal && (

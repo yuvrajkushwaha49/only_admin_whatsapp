@@ -5195,3 +5195,91 @@
   align-items: center;
   justify-content: center;
 }
+
+/* =========================================================
+   Webhook Status Card (Matching Reference Screenshot)
+   ========================================================= */
+
+.wh-status-card {
+  background: #ffffff;
+  border: 1px solid #e5eaf2;
+  border-radius: 14px;
+  padding: 1.5rem 1.75rem;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.03);
+}
+
+.wh-status-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+
+.wh-status-title {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #111827;
+  margin: 0;
+}
+
+.wh-status-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-bottom: 1.15rem;
+}
+
+.wh-status-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.wh-status-dot.active {
+  background-color: #1cc861;
+  box-shadow: 0 0 0 3px rgba(28, 200, 97, 0.16);
+}
+
+.wh-status-dot.error {
+  background-color: #ef4444;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.16);
+}
+
+.wh-status-indicator-text {
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: #475569;
+}
+
+.wh-status-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  margin-bottom: 1.15rem;
+}
+
+.wh-status-row {
+  font-size: 0.92rem;
+  line-height: 1.45;
+  color: #334155;
+}
+
+.wh-status-key {
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.wh-status-val {
+  color: #475569;
+  font-weight: 400;
+  word-break: break-word;
+}
+
+.wh-status-footnote {
+  font-size: 0.78rem;
+  color: #64748b;
+  margin: 0;
+  line-height: 1.5;
+}
+

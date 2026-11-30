@@ -41,6 +41,7 @@ router.delete('/accounts/:id', requireRole(['owner', 'admin']), (req, res, next)
 router.post('/accounts/:accountId/sync-templates', requireRole(['owner', 'admin', 'marketer']), whatsappController.syncTemplates);
 router.get('/webhook/ping', whatsappController.testWebhookPing);
 router.post('/webhook/ping', whatsappController.testWebhookPing);
+router.get('/webhook/status', whatsappController.getWebhookStatus);
 
 // WhatsApp Templates Management
 router.get('/templates', whatsappController.listTemplates);

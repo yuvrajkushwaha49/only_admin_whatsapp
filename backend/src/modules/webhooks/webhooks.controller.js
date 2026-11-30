@@ -40,6 +40,12 @@ export async function handleWebhookEvent(req, res, next) {
 
       if (!isValid) {
         logger.error('[Webhook] Meta signature verification failed');
+        webhooksService.recordWebhookEvent({
+          eventType: req.body?.object || 'whatsapp_business_account',
+          status: 'error',
+          httpStatus: 401,
+          errorMessage: 'Invalid HMAC signature'
+        }).catch(() => {});
         return res.status(401).json({ success: false, error: 'Invalid HMAC signature' });
       }
     }
@@ -53,6 +59,12 @@ export async function handleWebhookEvent(req, res, next) {
         await webhooksService.processWebhookPayload(req.body);
       } catch (err) {
         logger.error('[Webhook] Async processing error', err);
+        webhooksService.recordWebhookEvent({
+          eventType: req.body?.object || 'whatsapp_business_account',
+          status: 'error',
+          httpStatus: 500,
+          errorMessage: err.message || 'Async webhook processing failed'
+        }).catch(() => {});
       }
     });
   } catch (error) {

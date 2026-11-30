@@ -4,6 +4,7 @@ import api from '../services/api';
 import AddPhoneNumberModal from '../components/AddPhoneNumberModal';
 import CountryPhoneInput from '../components/CountryPhoneInput';
 import AiwavoHeader from '../components/AiwavoHeader';
+import WebhookStatusCard from '../components/WebhookStatusCard';
 import { useAuth } from '../hooks/useAuth';
 import { encodeHashId } from '../utils/hashId';
 
@@ -1235,6 +1236,9 @@ export default function WhatsAppAccounts() {
             })
           )}
         </div>
+
+        {/* Live Platform Webhook Status Card */}
+        <WebhookStatusCard className="mb-4" />
 
         {/* Disconnect Confirmation Modal */}
         {disconnectModal && (

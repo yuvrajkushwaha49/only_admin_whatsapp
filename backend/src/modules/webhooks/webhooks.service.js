@@ -16,10 +16,169 @@ export function verifyChallenge(mode, token, challenge) {
   return null;
 }
 
+let webhookLogsTableReady = false;
+
+async function ensureWebhookLogsTable() {
+  if (webhookLogsTableReady || isUsingFallback()) return;
+  try {
+    await executeQuery(`
+      CREATE TABLE IF NOT EXISTS platform_webhook_logs (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        business_id INT NULL,
+        event_type VARCHAR(120) NULL,
+        status VARCHAR(32) NOT NULL DEFAULT 'success',
+        http_status INT NOT NULL DEFAULT 200,
+        error_message TEXT NULL,
+        is_template_event TINYINT(1) NOT NULL DEFAULT 0,
+        received_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_webhook_received (received_at),
+        INDEX idx_webhook_tpl (business_id, is_template_event, received_at)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    `);
+    webhookLogsTableReady = true;
+  } catch (err) {
+    logger.warn('[Webhook] Could not ensure platform_webhook_logs table:', err.message);
+  }
+}
+
+export async function recordWebhookEvent({
+  businessId = null,
+  eventType = 'whatsapp_business_account',
+  status = 'success',
+  httpStatus = 200,
+  errorMessage = null,
+  isTemplateEvent = false
+} = {}) {
+  const cleanEventType = String(eventType || 'whatsapp_business_account').slice(0, 120);
+  const cleanStatus = String(status || 'success').slice(0, 32);
+  const numHttp = Number(httpStatus) || 200;
+  const numBizId = businessId ? Number(businessId) : null;
+  const tplFlag = isTemplateEvent ? 1 : 0;
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    if (!store.platform_webhook_logs) store.platform_webhook_logs = [];
+    store.platform_webhook_logs.push({
+      id: store.platform_webhook_logs.length + 1,
+      business_id: numBizId,
+      event_type: cleanEventType,
+      status: cleanStatus,
+      http_status: numHttp,
+      error_message: errorMessage ? String(errorMessage) : null,
+      is_template_event: tplFlag,
+      received_at: new Date().toISOString()
+    });
+    if (store.platform_webhook_logs.length > 200) {
+      store.platform_webhook_logs = store.platform_webhook_logs.slice(-200);
+    }
+    saveMemoryStore();
+  } else {
+    try {
+      await ensureWebhookLogsTable();
+      await executeQuery(
+        `INSERT INTO platform_webhook_logs (business_id, event_type, status, http_status, error_message, is_template_event, received_at)
+         VALUES (?, ?, ?, ?, ?, ?, NOW())`,
+        [numBizId, cleanEventType, cleanStatus, numHttp, errorMessage ? String(errorMessage) : null, tplFlag]
+      );
+    } catch (err) {
+      logger.warn('[Webhook] Failed to log webhook event:', err.message);
+    }
+  }
+
+  if (numBizId) {
+    try {
+      emitToTenant(numBizId, 'webhook:status_updated', {
+        status: cleanStatus,
+        httpStatus: numHttp,
+        eventType: cleanEventType,
+        isTemplateEvent: Boolean(tplFlag),
+        receivedAt: new Date().toISOString()
+      });
+    } catch (_) {}
+  }
+}
+
+export async function getWebhookStatus(businessId) {
+  const numBizId = Number(businessId);
+  let lastLog = null;
+  let lastTemplateEvent = null;
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    const logs = store.platform_webhook_logs || [];
+    lastLog = logs.length > 0 ? logs[logs.length - 1] : null;
+    const tplLogs = logs.filter(l => Number(l.business_id) === numBizId && Number(l.is_template_event) === 1);
+    if (tplLogs.length > 0) {
+      lastTemplateEvent = tplLogs[tplLogs.length - 1].received_at;
+    } else {
+      const syncedTpls = (store.templates || [])
+        .filter(t => Number(t.business_id) === numBizId && t.last_synced_at)
+        .sort((a, b) => new Date(b.last_synced_at) - new Date(a.last_synced_at));
+      if (syncedTpls.length > 0) {
+        lastTemplateEvent = syncedTpls[0].last_synced_at;
+      }
+    }
+  } else {
+    try {
+      await ensureWebhookLogsTable();
+      const rows = await executeQuery(
+        `SELECT id, business_id, event_type, status, http_status, error_message, is_template_event, received_at
+         FROM platform_webhook_logs
+         ORDER BY id DESC LIMIT 1`
+      );
+      lastLog = rows?.[0] || null;
+
+      const tplRows = await executeQuery(
+        `SELECT received_at
+         FROM platform_webhook_logs
+         WHERE business_id = ? AND is_template_event = 1
+         ORDER BY id DESC LIMIT 1`,
+        [numBizId]
+      );
+      if (tplRows?.[0]?.received_at) {
+        lastTemplateEvent = tplRows[0].received_at;
+      } else {
+        const syncedRows = await executeQuery(
+          `SELECT MAX(last_synced_at) as last_tpl_at FROM templates WHERE business_id = ?`,
+          [numBizId]
+        );
+        if (syncedRows?.[0]?.last_tpl_at) {
+          lastTemplateEvent = syncedRows[0].last_tpl_at;
+        }
+      }
+    } catch (err) {
+      logger.warn('[Webhook] Failed to query webhook status:', err.message);
+    }
+  }
+
+  const resolvedStatus = lastLog?.status || 'success';
+  const resolvedHttp = lastLog?.http_status ?? 200;
+
+  return {
+    active: resolvedStatus !== 'error' && resolvedHttp < 400,
+    lastWebhookReceived: lastLog?.received_at || null,
+    status: lastLog ? resolvedStatus : 'success',
+    httpStatus: lastLog ? resolvedHttp : 200,
+    lastEventType: lastLog?.event_type || 'whatsapp_business_account',
+    lastError: lastLog?.error_message || null,
+    lastTemplateEvent: lastTemplateEvent || null
+  };
+}
+
 export async function processWebhookPayload(payload) {
   if (!payload || !payload.entry) {
+    await recordWebhookEvent({
+      eventType: payload?.object || 'unknown',
+      status: 'error',
+      httpStatus: 400,
+      errorMessage: 'Invalid payload structure'
+    });
     return { processed: false, reason: 'Invalid payload structure' };
   }
+
+  let lastMatchedBusinessId = null;
+  let lastEventType = payload.object || 'whatsapp_business_account';
+  let sawTemplateEvent = false;
 
   for (const entry of payload.entry) {
     for (const change of entry.changes || []) {
@@ -57,6 +216,13 @@ export async function processWebhookPayload(payload) {
         } catch (err) {
           logger.warn('[Webhook] Error matching whatsapp account by phone_number_id or WABA ID:', err.message);
         }
+      }
+
+      if (matchedBusinessId) {
+        lastMatchedBusinessId = matchedBusinessId;
+      }
+      if (!payload.object && change.field) {
+        lastEventType = change.field;
       }
 
       // If no account matches, check known live WABA / Phone IDs or check provider_message_id in DB
@@ -666,9 +832,14 @@ export async function processWebhookPayload(payload) {
 
       // 3. Process Template Status Updates from Meta
       const isTemplateUpdate = change.field === 'message_template_status_update' || 
+        change.field === 'template_category_update' ||
         Boolean(value.message_template_id || value.message_template_name);
 
       if (isTemplateUpdate) {
+        sawTemplateEvent = true;
+        if (matchedBusinessId) {
+          lastMatchedBusinessId = matchedBusinessId;
+        }
         const templateId = value.message_template_id ? String(value.message_template_id) : (value.id ? String(value.id) : null);
         const templateName = value.message_template_name || value.element_name || value.name || null;
 
@@ -713,10 +884,21 @@ export async function processWebhookPayload(payload) {
     }
   }
 
+  await recordWebhookEvent({
+    businessId: lastMatchedBusinessId,
+    eventType: lastEventType,
+    status: 'success',
+    httpStatus: 200,
+    errorMessage: null,
+    isTemplateEvent: sawTemplateEvent
+  });
+
   return { processed: true };
 }
 
 export default {
   verifyChallenge,
-  processWebhookPayload
+  processWebhookPayload,
+  recordWebhookEvent,
+  getWebhookStatus
 };

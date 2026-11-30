@@ -468,6 +468,16 @@ export async function getWabaBillingStatus(req, res, next) {
   }
 }
 
+export async function getWebhookStatus(req, res, next) {
+  try {
+    const webhooksService = await import('../webhooks/webhooks.service.js');
+    const data = await webhooksService.getWebhookStatus(req.businessId);
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
+
 export async function updateAccountToken(req, res, next) {
   try {
     const accountId = req.params.id;
@@ -497,6 +507,7 @@ export default {
   deleteTemplate,
   sendTestMessage,
   testWebhookPing,
+  getWebhookStatus,
   detectMetaAccount,
   autoConnectMetaAccount,
   getWabaOnboardingInfo,
