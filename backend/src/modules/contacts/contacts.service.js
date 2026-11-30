@@ -205,7 +205,7 @@ async function ensureAssignedUserIdColumn() {
   } catch (_) { }
 }
 
-export async function createContact(businessId, { phone, name, email, countryCode = '91', tags = [], tag = '', customFields = {}, consentProof = 'Manual creation by staff' }, user = null) {
+export async function createContact(businessId, { phone, name, email, countryCode = '91', tags = [], tag = '', groupIds = [], groupId = null, customFields = {}, consentProof = 'Manual creation by staff' }, user = null) {
   await ensureAssignedUserIdColumn();
 
   const norm = normalizePhone(phone, countryCode);
@@ -216,6 +216,7 @@ export async function createContact(businessId, { phone, name, email, countryCod
   }
 
   const cleanPhone = norm.phone;
+  const resolvedConsentProof = String(consentProof || '').trim() || 'Manual creation by staff';
 
   // Check duplicate inside tenant
   const existing = await executeQuery('SELECT id, status, is_opted_in FROM contacts WHERE business_id = ? AND phone = ? LIMIT 1', [businessId, cleanPhone]);
@@ -233,6 +234,10 @@ export async function createContact(businessId, { phone, name, email, countryCod
   const tagList = (Array.isArray(rawTags) ? rawTags : String(rawTags).split(','))
     .map(t => String(typeof t === 'object' ? t.name : t).trim())
     .filter(Boolean);
+
+  // Normalize optional target group IDs
+  const rawGroupIds = Array.isArray(groupIds) && groupIds.length > 0 ? groupIds : (groupId ? [groupId] : []);
+  const targetGroupIds = Array.from(new Set(rawGroupIds.map(id => Number(id)).filter(id => Number.isFinite(id) && id > 0)));
 
   if (isUsingFallback()) {
     const store = getMemoryStore();
@@ -260,7 +265,7 @@ export async function createContact(businessId, { phone, name, email, countryCod
       consent_status: 'opted_in',
       consent_source: 'manual_entry',
       consent_category: 'promotional',
-      proof_notes: consentProof,
+      proof_notes: resolvedConsentProof,
       created_at: new Date()
     });
 
@@ -278,6 +283,25 @@ export async function createContact(businessId, { phone, name, email, countryCod
       }
     }
 
+    // Attach to optional groups if provided
+    if (targetGroupIds.length > 0) {
+      if (!store.contact_group_members) store.contact_group_members = [];
+      const validGroupIds = new Set(
+        (store.contact_groups || [])
+          .filter(g => Number(g.business_id) === Number(businessId) && targetGroupIds.includes(Number(g.id)))
+          .map(g => Number(g.id))
+      );
+      for (const gId of validGroupIds) {
+        store.contact_group_members.push({
+          id: store.contact_group_members.length + 1,
+          business_id: Number(businessId),
+          group_id: gId,
+          contact_id: newId,
+          created_at: new Date()
+        });
+      }
+    }
+
     return newContact;
   }
 
@@ -285,9 +309,6 @@ export async function createContact(businessId, { phone, name, email, countryCod
     `INSERT INTO contacts (business_id, phone, country_code, name, email, is_opted_in, status, assigned_user_id, custom_fields)
      VALUES (?, ?, ?, ?, ?, TRUE, 'active', ?, ?)`,
     [businessId, cleanPhone, countryCode, name || null, email || null, assignedUserId, JSON.stringify(customFields)]
-    `INSERT INTO contacts (business_id, phone, country_code, name, email, is_opted_in, status, assigned_user_id, custom_fields, tags)
-     VALUES (?, ?, ?, ?, ?, TRUE, 'active', ?, ?, ?)`,
-    [businessId, cleanPhone, countryCode, name || null, email || null, assignedUserId, JSON.stringify(customFields), tagList.length > 0 ? JSON.stringify(tagList) : null]
   );
   const contactId = result.insertId;
 
@@ -295,7 +316,7 @@ export async function createContact(businessId, { phone, name, email, countryCod
   await executeQuery(
     `INSERT INTO contact_consents (business_id, contact_id, consent_status, consent_source, consent_category, proof_notes)
      VALUES (?, ?, 'opted_in', 'manual_entry', 'promotional', ?)`,
-    [businessId, contactId, consentProof]
+    [businessId, contactId, resolvedConsentProof]
   );
 
   // Attach tags if provided
@@ -312,11 +333,30 @@ export async function createContact(businessId, { phone, name, email, countryCod
         }
         if (tagId) {
           await executeQuery('INSERT IGNORE INTO contact_tags (contact_id, tag_id) VALUES (?, ?)', [contactId, tagId]);
-          await executeQuery('INSERT IGNORE INTO contact_tags (business_id, contact_id, tag_id) VALUES (?, ?, ?)', [businessId, contactId, tagId]);
         }
       } catch (tErr) {
         console.error('[Contacts] Error attaching tag on create:', tErr.message);
       }
+    }
+  }
+
+  // Attach to optional groups if provided
+  if (targetGroupIds.length > 0) {
+    try {
+      const gPlaceholders = targetGroupIds.map(() => '?').join(',');
+      const validGroups = await executeQuery(
+        `SELECT id FROM contact_groups WHERE business_id = ? AND id IN (${gPlaceholders})`,
+        [Number(businessId), ...targetGroupIds]
+      );
+      for (const g of validGroups) {
+        await executeQuery(
+          `INSERT IGNORE INTO contact_group_members (business_id, group_id, contact_id, created_at)
+           VALUES (?, ?, ?, NOW())`,
+          [Number(businessId), Number(g.id), contactId]
+        );
+      }
+    } catch (gErr) {
+      console.error('[Contacts] Error attaching group on create:', gErr.message);
     }
   }
 

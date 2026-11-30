@@ -13,15 +13,20 @@ export default function Contacts() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  // Tag Dropdown in Add Single Contact modal
+  // Tag & Group Dropdowns in Add Single Contact modal
   const [isTagDropdownOpen, setIsTagDropdownOpen] = useState(false);
+  const [isGroupDropdownOpen, setIsGroupDropdownOpen] = useState(false);
   const tagDropdownRef = useRef(null);
+  const groupDropdownRef = useRef(null);
 
-  // Close tag dropdown on outside click
+  // Close tag/group dropdowns on outside click
   useEffect(() => {
     const handleClickOutside = (event) => {
       if (tagDropdownRef.current && !tagDropdownRef.current.contains(event.target)) {
         setIsTagDropdownOpen(false);
+      }
+      if (groupDropdownRef.current && !groupDropdownRef.current.contains(event.target)) {
+        setIsGroupDropdownOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -76,13 +81,14 @@ export default function Contacts() {
   // Add Contact Modal State
   const [showAddModal, setShowAddModal] = useState(false);
   const [tagSearch, setTagSearch] = useState('');
+  const [groupSearch, setGroupSearch] = useState('');
   const [newContact, setNewContact] = useState({
     name: '',
     phone: '',
     email: '',
     tag: '',
     tags: [],
-    consentProof: 'Explicit opt-in received from customer'
+    groupIds: []
   });
   const [submitting, setSubmitting] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState({ type: '', text: '' });
@@ -341,6 +347,15 @@ export default function Contacts() {
     setNewContact({ ...newContact, tags: updated, tag: updated.join(', ') });
   };
 
+  const handleToggleGroupForNewContact = (groupId) => {
+    const gId = Number(groupId);
+    const current = newContact.groupIds || [];
+    const updated = current.includes(gId)
+      ? current.filter(id => id !== gId)
+      : [...current, gId];
+    setNewContact({ ...newContact, groupIds: updated });
+  };
+
   const handleCreateContact = async (e) => {
     e.preventDefault();
     setSubmitting(true);
@@ -350,10 +365,14 @@ export default function Contacts() {
       await api.post('/contacts', newContact);
       setShowAddModal(false);
       setTagSearch('');
-      setNewContact({ name: '', phone: '', email: '', tag: '', tags: [], consentProof: 'Explicit opt-in received from customer' });
-      setFeedbackMsg({ type: 'success', text: 'Contact created and verifiable consent recorded!' });
+      setGroupSearch('');
+      setIsTagDropdownOpen(false);
+      setIsGroupDropdownOpen(false);
+      setNewContact({ name: '', phone: '', email: '', tag: '', tags: [], groupIds: [] });
+      setFeedbackMsg({ type: 'success', text: 'Contact added successfully!' });
       fetchContacts();
       fetchTags();
+      fetchGroups();
     } catch (err) {
       setFeedbackMsg({ type: 'danger', text: err.response?.data?.error?.message || 'Failed to create contact' });
     } finally {
@@ -1655,18 +1674,134 @@ export default function Contacts() {
                       )}
                     </div>
 
-                    <div className="mb-3">
-                      <label className="form-label small fw-semibold text-danger">Compliance Consent Evidence *</label>
-                      <textarea
-                        className="form-control"
-                        rows="2"
-                        value={newContact.consentProof}
-                        onChange={(e) => setNewContact({ ...newContact, consentProof: e.target.value })}
-                        required
-                      ></textarea>
-                      <div className="form-text text-muted small">
-                        WhatsApp rules require explicit consent evidence (e.g., website opt-in checkbox, store loyalty card).
+                    {/* Add to Groups (Optional) Multi-Select Dropdown */}
+                    <div className="mb-3" ref={groupDropdownRef} style={{ position: 'relative' }}>
+                      <div className="d-flex align-items-center justify-content-between mb-1">
+                        <label className="form-label small fw-semibold mb-0">Add to Groups (Optional)</label>
+                        <span className="badge bg-light text-secondary border" style={{ fontSize: '0.72rem', fontWeight: 500 }}>Optional</span>
                       </div>
+
+                      <div
+                        className="form-control d-flex align-items-center justify-content-between flex-wrap gap-1"
+                        style={{
+                          minHeight: '40px',
+                          cursor: 'pointer',
+                          background: '#ffffff',
+                          borderColor: isGroupDropdownOpen ? '#059669' : '#dee2e6',
+                          boxShadow: isGroupDropdownOpen ? '0 0 0 3px rgba(5, 150, 105, 0.15)' : 'none'
+                        }}
+                        onClick={() => setIsGroupDropdownOpen(prev => !prev)}
+                      >
+                        <div className="d-flex align-items-center flex-wrap gap-1 flex-grow-1">
+                          {newContact.groupIds && newContact.groupIds.length > 0 ? (
+                            newContact.groupIds.map((gId) => {
+                              const grp = groups.find(g => Number(g.id) === Number(gId));
+                              const gName = grp?.name || `Group #${gId}`;
+                              return (
+                                <span
+                                  key={gId}
+                                  className="badge d-inline-flex align-items-center gap-1 text-white shadow-xs"
+                                  style={{ backgroundColor: '#059669', fontSize: '0.76rem', borderRadius: '4px', padding: '0.24rem 0.5rem' }}
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <i className="bi bi-people-fill" style={{ fontSize: '0.65rem' }}></i>
+                                  <span>{gName}</span>
+                                  <span
+                                    role="button"
+                                    className="ms-1 fw-bold text-white opacity-75"
+                                    style={{ cursor: 'pointer', fontSize: '0.85rem', lineHeight: 1 }}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleToggleGroupForNewContact(gId);
+                                    }}
+                                    title={`Remove ${gName}`}
+                                  >
+                                    &times;
+                                  </span>
+                                </span>
+                              );
+                            })
+                          ) : (
+                            <span className="text-muted small">Select contact groups (Optional)...</span>
+                          )}
+                        </div>
+                        <i className={`bi bi-chevron-${isGroupDropdownOpen ? 'up' : 'down'} text-secondary ms-2 small`}></i>
+                      </div>
+
+                      {isGroupDropdownOpen && (
+                        <div
+                          className="dropdown-menu show shadow-lg border w-100 p-0 mt-1"
+                          style={{
+                            position: 'absolute',
+                            top: '100%',
+                            left: 0,
+                            zIndex: 1060,
+                            borderRadius: '10px',
+                            overflow: 'hidden'
+                          }}
+                        >
+                          <div className="p-2 border-bottom bg-light">
+                            <div className="input-group input-group-sm">
+                              <span className="input-group-text bg-white border-end-0">
+                                <i className="bi bi-search text-muted"></i>
+                              </span>
+                              <input
+                                type="text"
+                                className="form-control border-start-0"
+                                placeholder="Search groups..."
+                                value={groupSearch}
+                                autoFocus
+                                onChange={(e) => setGroupSearch(e.target.value)}
+                              />
+                            </div>
+                          </div>
+
+                          <div style={{ maxHeight: '180px', overflowY: 'auto' }}>
+                            {groups
+                              .filter(g => !groupSearch.trim() || g.name?.toLowerCase().includes(groupSearch.trim().toLowerCase()))
+                              .map((g) => {
+                                const isSelected = (newContact.groupIds || []).includes(Number(g.id));
+                                return (
+                                  <div
+                                    key={g.id}
+                                    className={`dropdown-item d-flex align-items-center justify-content-between py-2 px-3 ${isSelected ? 'bg-light fw-bold text-success' : 'text-dark'}`}
+                                    style={{ cursor: 'pointer', fontSize: '0.82rem' }}
+                                    onClick={() => handleToggleGroupForNewContact(g.id)}
+                                  >
+                                    <div className="d-flex align-items-center gap-2">
+                                      <i className={`bi bi-people-fill ${isSelected ? 'text-success' : 'text-secondary'}`}></i>
+                                      <span>{g.name}</span>
+                                      <span className="text-muted" style={{ fontSize: '0.72rem' }}>
+                                        ({g.member_count || 0})
+                                      </span>
+                                    </div>
+                                    {isSelected && (
+                                      <i className="bi bi-check-lg text-success fw-bold fs-6"></i>
+                                    )}
+                                  </div>
+                                );
+                              })}
+
+                            {groups.length === 0 && (
+                              <div className="text-center py-3 text-muted small">
+                                No contact groups created yet.
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="px-3 py-1 bg-light border-top d-flex align-items-center justify-content-between text-muted" style={{ fontSize: '0.72rem' }}>
+                            <span>{newContact.groupIds?.length || 0} group(s) selected</span>
+                            <button
+                              type="button"
+                              className="btn btn-link p-0 text-decoration-none text-success fw-semibold"
+                              style={{ fontSize: '0.72rem' }}
+                              onClick={() => setIsGroupDropdownOpen(false)}
+                            >
+                              Done
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -1675,7 +1810,7 @@ export default function Contacts() {
                       Cancel
                     </button>
                     <button type="submit" disabled={submitting} className="btn btn-cf-primary">
-                      {submitting ? 'Saving...' : 'Add & Verify Consent'}
+                      {submitting ? 'Saving...' : 'Add Contact'}
                     </button>
                   </div>
                 </form>
