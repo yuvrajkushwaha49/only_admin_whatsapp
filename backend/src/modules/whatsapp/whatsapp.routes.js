@@ -54,6 +54,12 @@ router.post('/accounts/:id/profile/sync', requireRole(['owner', 'admin', 'market
 router.post('/accounts/:id/profile/picture', requireRole(['owner', 'admin', 'marketer']), profilePictureUpload.single('file'), whatsappController.uploadBusinessProfilePicture);
 router.put('/accounts/:id/profile', requireRole(['owner', 'admin', 'marketer']), whatsappController.updateBusinessProfileInfo);
 
+// WhatsApp Health
+router.get('/health', whatsappController.getWhatsAppHealth);
+router.post('/health/refresh', requireRole(['owner', 'admin', 'marketer']), whatsappController.refreshWhatsAppHealth);
+router.get('/accounts/:id/health', whatsappController.getWhatsAppHealth);
+router.post('/accounts/:id/health/refresh', requireRole(['owner', 'admin', 'marketer']), whatsappController.refreshWhatsAppHealth);
+
 // WhatsApp Templates Management
 router.get('/templates', whatsappController.listTemplates);
 router.get('/templates/media', whatsappController.listTemplateMedia);

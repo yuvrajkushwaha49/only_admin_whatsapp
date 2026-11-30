@@ -550,6 +550,31 @@ export async function updateBusinessProfileInfo(req, res, next) {
   }
 }
 
+export async function getWhatsAppHealth(req, res, next) {
+  try {
+    const accountId = req.params.id || req.query.accountId || null;
+    const refresh = req.query.refresh === 'true' || req.query.refresh === '1';
+    const data = await whatsappService.getWhatsAppHealth(req.businessId, { accountId, refresh });
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function refreshWhatsAppHealth(req, res, next) {
+  try {
+    const accountId = req.params.id || req.body?.accountId || req.query.accountId || null;
+    const data = await whatsappService.getWhatsAppHealth(req.businessId, { accountId, refresh: true });
+    res.json({
+      success: true,
+      message: 'WhatsApp Health refreshed from Meta.',
+      data
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
 export default {
   connect,
   listAccounts,
@@ -559,6 +584,8 @@ export default {
   syncBusinessProfile,
   uploadBusinessProfilePicture,
   updateBusinessProfileInfo,
+  getWhatsAppHealth,
+  refreshWhatsAppHealth,
   listTemplates,
   getTemplate,
   createTemplate,

@@ -21,6 +21,7 @@ import WhatsAppAccounts from './pages/WhatsAppAccounts';
 import WhatsAppAccountDetail from './pages/WhatsAppAccountDetail';
 import WhatsAppConnect from './pages/WhatsAppConnect';
 import WhatsAppBusinessProfile from './pages/WhatsAppBusinessProfile';
+import WhatsAppHealth from './pages/WhatsAppHealth';
 import Webhooks from './pages/Webhooks';
 import Templates from './pages/Templates';
 import TemplateDetail from './pages/TemplateDetail';
@@ -179,6 +180,14 @@ export default function App() {
           element={
             <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
               <WhatsAppBusinessProfile />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/health"
+          element={
+            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
+              <WhatsAppHealth />
             </ProtectedRoute>
           }
         />

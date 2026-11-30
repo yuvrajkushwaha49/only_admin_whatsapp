@@ -10,6 +10,7 @@ import logger from '../../utils/logger.js';
 import { emitToTenant } from '../../socket.js';
 import { encodeHashId, decodeHashId } from '../../utils/hashId.js';
 import { SINGLE_COMPANY_MODE } from '../../middleware/tenant.js';
+import { createAuditLog } from '../logs/logs.service.js';
 
 /**
  * Robustly resolve account identifier from either raw numeric ID or encrypted hashId
@@ -2265,6 +2266,18 @@ export async function createTemplate(businessId, userId, templateData) {
         } catch (_) {}
       }
     }
+    try {
+      await createAuditLog({
+        businessId,
+        userId,
+        action: 'template_submit_failed',
+        entityType: 'TEMPLATE',
+        details: {
+          templateName: cleanName,
+          message: `Template '${cleanName}': ${metaErr.message}`
+        }
+      });
+    } catch (_) {}
     throw metaErr;
   }
 
@@ -2532,6 +2545,18 @@ export async function deleteTemplate(businessId, templateId) {
     await client.deleteTemplate(tpl.name, tpl.meta_template_id);
   } catch (err) {
     logger.warn(`[WhatsApp] Meta API delete returned warning/error for ${tpl.name}: ${err.message}`);
+    try {
+      await createAuditLog({
+        businessId,
+        action: 'template_delete_failed',
+        entityType: 'TEMPLATE',
+        entityId: tpl.id,
+        details: {
+          templateName: tpl.name,
+          message: `Template '${tpl.name}': ${err.message}`
+        }
+      });
+    } catch (_) {}
     // If template was already deleted on Meta or not found, proceed to remove locally
   }
 
@@ -3668,6 +3693,375 @@ export async function updateBusinessProfileInfo(businessId, accountId = null, pa
   return syncBusinessProfile(businessId, account.id);
 }
 
+function resolveTierLimit(tier) {
+  const clean = String(tier || '').toUpperCase().trim();
+  if (!clean) return 250;
+  if (clean.includes('UNLIMITED')) return null;
+  if (clean === 'STANDARD') return 250;
+  const match = clean.match(/(\d+)\s*(K|M)?/i);
+  if (!match) return 250;
+  const base = Number(match[1]);
+  const suffix = (match[2] || '').toUpperCase();
+  if (suffix === 'M') return base * 1000000;
+  if (suffix === 'K') return base * 1000;
+  return base || 250;
+}
+
+function getQualityDescription(rating) {
+  const r = String(rating || 'UNKNOWN').toUpperCase();
+  if (r === 'GREEN') return 'High quality \u2014 your messages are being well received by recipients.';
+  if (r === 'YELLOW') return 'Medium quality \u2014 some recipients blocked or reported recent messages.';
+  if (r === 'RED') return 'Low quality \u2014 Meta may restrict sending limits until quality improves.';
+  return 'Quality rating will appear once sufficient messaging volume is processed by Meta.';
+}
+
+/**
+ * Aggregate WhatsApp Account Health, 24h Sending Allowance, Webhook Health,
+ * Template Summary, and Recent Errors for a Business Workspace
+ */
+export async function getWhatsAppHealth(businessId, { accountId = null, refresh = false } = {}) {
+  const numBusinessId = Number(businessId);
+  let account = await getAccountWithCredentials(numBusinessId, accountId);
+
+  if (refresh && account) {
+    try {
+      const client = new MetaCloudApiClient(account.decryptedToken, account.phone_number_id, account.waba_id);
+      const verification = await client.verifyAccountConnection(account.waba_id, account.phone_number_id);
+      const nextStatus = verification.isConnected ? 'connected' : 'restricted';
+      const nextConnStatus = verification.status || (verification.isConnected ? 'CONNECTED' : 'ACTION_REQUIRED');
+      const nextQuality = verification.qualityRating || account.quality_rating || 'UNKNOWN';
+      const nextTier = verification.messagingLimitTier || account.messaging_limit_tier || 'TIER_250';
+      const now = new Date();
+
+      if (isUsingFallback()) {
+        account.status = nextStatus;
+        account.connection_status = nextConnStatus;
+        account.quality_rating = nextQuality;
+        account.messaging_limit_tier = nextTier;
+        account.last_verified_at = now;
+        if (!verification.isConnected && verification.error) {
+          account.last_error_message = verification.error;
+          account.last_error_at = now;
+        }
+        saveMemoryStore();
+      } else {
+        await executeQuery(
+          `UPDATE whatsapp_accounts
+           SET status = ?, connection_status = ?, quality_rating = ?, messaging_limit_tier = ?,
+               last_verified_at = NOW(),
+               last_error_message = ?,
+               last_error_at = ${!verification.isConnected && verification.error ? 'NOW()' : 'last_error_at'},
+               updated_at = NOW()
+           WHERE id = ?`,
+          [
+            nextStatus,
+            nextConnStatus,
+            nextQuality,
+            nextTier,
+            !verification.isConnected && verification.error ? String(verification.error).slice(0, 500) : account.last_error_message || null,
+            account.id
+          ]
+        );
+        account.status = nextStatus;
+        account.connection_status = nextConnStatus;
+        account.quality_rating = nextQuality;
+        account.messaging_limit_tier = nextTier;
+        account.last_verified_at = now.toISOString();
+      }
+    } catch (refreshErr) {
+      logger.warn(`[WhatsApp Health] Live Meta refresh error for Account #${account.id}: ${refreshErr.message}`);
+    }
+  }
+
+  // 1. Messaging Tier & 24h Unique Recipients Usage
+  const tierCode = account?.messaging_limit_tier || 'TIER_250';
+  const dailyLimit = resolveTierLimit(tierCode);
+  let usedLast24h = 0;
+
+  // 2. Webhook Health
+  let webhookHealth = {
+    active: false,
+    lastEventType: 'whatsapp_business_account',
+    lastWebhookReceived: null,
+    lastTemplateEvent: null,
+    lastError: null
+  };
+  try {
+    const webhooksService = await import('../webhooks/webhooks.service.js');
+    webhookHealth = await webhooksService.getWebhookStatus(numBusinessId);
+  } catch (whErr) {
+    logger.warn(`[WhatsApp Health] Failed to fetch webhook status: ${whErr.message}`);
+  }
+
+  // 3. Template Summary Counts
+  const templateCounts = {};
+  const recentErrors = [];
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    const cutoffMs = Date.now() - 24 * 60 * 60 * 1000;
+    const uniqueRecipients = new Set();
+
+    (store.messages || []).forEach((m) => {
+      if (
+        Number(m.business_id) === numBusinessId &&
+        m.direction === 'outbound' &&
+        m.status !== 'failed' &&
+        new Date(m.created_at).getTime() >= cutoffMs &&
+        m.phone
+      ) {
+        uniqueRecipients.add(String(m.phone).replace(/\D/g, ''));
+      }
+    });
+    usedLast24h = uniqueRecipients.size;
+
+    (store.templates || []).forEach((t) => {
+      if (Number(t.business_id) === numBusinessId) {
+        const key = String(t.status || 'PENDING').toLowerCase();
+        templateCounts[key] = (templateCounts[key] || 0) + 1;
+        if (key === 'rejected' && t.rejection_reason) {
+          recentErrors.push({
+            id: `tpl-rej-${t.id}`,
+            code: 'template_rejected',
+            message: `Template '${t.name}': ${t.rejection_reason}`,
+            occurredAt: t.updated_at || t.last_synced_at || t.created_at
+          });
+        }
+      }
+    });
+
+    (store.audit_logs || []).forEach((l) => {
+      if (
+        Number(l.business_id) === numBusinessId &&
+        /(failed|error)/i.test(String(l.action || ''))
+      ) {
+        recentErrors.push({
+          id: `audit-${l.id}`,
+          code: l.action,
+          message: l.details?.message || l.details?.error || JSON.stringify(l.details || {}),
+          occurredAt: l.created_at
+        });
+      }
+    });
+
+    (store.platform_webhook_logs || []).forEach((wl) => {
+      if (
+        (!wl.business_id || Number(wl.business_id) === numBusinessId) &&
+        (wl.status === 'error' || Number(wl.http_status) >= 400 || wl.error_message)
+      ) {
+        recentErrors.push({
+          id: `wh-${wl.id}`,
+          code: wl.event_type || 'webhook_error',
+          message: wl.error_message || `Webhook returned HTTP ${wl.http_status}`,
+          occurredAt: wl.received_at
+        });
+      }
+    });
+  } else {
+    // 24h Unique outbound recipients (messages + whatsapp_messages)
+    try {
+      const msgRows = await executeQuery(
+        `SELECT COUNT(DISTINCT phone) AS cnt
+         FROM messages
+         WHERE business_id = ?
+           AND direction = 'outbound'
+           AND status != 'failed'
+           AND created_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)`,
+        [numBusinessId]
+      );
+      const waMsgRows = await executeQuery(
+        `SELECT COUNT(DISTINCT wm.contact_id) AS cnt
+         FROM whatsapp_messages wm
+         WHERE wm.business_id = ?
+           AND wm.direction = 'outbound'
+           AND wm.message_status != 'failed'
+           AND wm.created_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)`,
+        [numBusinessId]
+      ).catch(() => [{ cnt: 0 }]);
+
+      usedLast24h = Math.max(Number(msgRows?.[0]?.cnt || 0), Number(waMsgRows?.[0]?.cnt || 0));
+    } catch (uErr) {
+      logger.warn(`[WhatsApp Health] Usage query error: ${uErr.message}`);
+    }
+
+    // Template summary grouped by status
+    try {
+      const tplSummaryRows = await executeQuery(
+        `SELECT LOWER(status) AS status, COUNT(*) AS cnt
+         FROM templates
+         WHERE business_id = ?
+         GROUP BY status`,
+        [numBusinessId]
+      );
+      (tplSummaryRows || []).forEach((r) => {
+        if (r.status) templateCounts[r.status] = Number(r.cnt || 0);
+      });
+    } catch (tErr) {
+      logger.warn(`[WhatsApp Health] Template summary query error: ${tErr.message}`);
+    }
+
+    // Recent Errors: 1) Audit Logs failed/error
+    try {
+      const auditErrRows = await executeQuery(
+        `SELECT id, action, details, created_at
+         FROM audit_logs
+         WHERE business_id = ?
+           AND (LOWER(action) LIKE '%fail%' OR LOWER(action) LIKE '%error%')
+         ORDER BY id DESC LIMIT 12`,
+        [numBusinessId]
+      );
+      (auditErrRows || []).forEach((row) => {
+        let parsed = row.details;
+        if (typeof parsed === 'string') {
+          try { parsed = JSON.parse(parsed); } catch (_) { parsed = { message: parsed }; }
+        }
+        recentErrors.push({
+          id: `audit-${row.id}`,
+          code: row.action,
+          message: parsed?.message || parsed?.error || row.action,
+          occurredAt: row.created_at
+        });
+      });
+    } catch (_) {}
+
+    // 2) Failed outbound messages
+    try {
+      const msgErrRows = await executeQuery(
+        `SELECT id, phone, error_code, error_message, created_at
+         FROM messages
+         WHERE business_id = ? AND status = 'failed' AND error_message IS NOT NULL
+         ORDER BY id DESC LIMIT 8`,
+        [numBusinessId]
+      );
+      (msgErrRows || []).forEach((row) => {
+        recentErrors.push({
+          id: `msg-${row.id}`,
+          code: row.error_code ? `message_failed (${row.error_code})` : 'message_send_failed',
+          message: `${row.phone}: ${row.error_message}`,
+          occurredAt: row.created_at
+        });
+      });
+    } catch (_) {}
+
+    // 3) Failed inbox/automation messages
+    try {
+      const waErrRows = await executeQuery(
+        `SELECT id, failure_reason, created_at
+         FROM whatsapp_messages
+         WHERE business_id = ? AND message_status = 'failed' AND failure_reason IS NOT NULL
+         ORDER BY id DESC LIMIT 8`,
+        [numBusinessId]
+      );
+      (waErrRows || []).forEach((row) => {
+        recentErrors.push({
+          id: `wamsg-${row.id}`,
+          code: 'message_delivery_failed',
+          message: row.failure_reason,
+          occurredAt: row.created_at
+        });
+      });
+    } catch (_) {}
+
+    // 4) Platform webhook errors
+    try {
+      const whErrRows = await executeQuery(
+        `SELECT id, event_type, http_status, error_message, received_at
+         FROM platform_webhook_logs
+         WHERE (business_id = ? OR business_id IS NULL)
+           AND (status = 'error' OR http_status >= 400 OR error_message IS NOT NULL)
+         ORDER BY id DESC LIMIT 8`,
+        [numBusinessId]
+      );
+      (whErrRows || []).forEach((row) => {
+        recentErrors.push({
+          id: `wh-${row.id}`,
+          code: row.event_type || 'webhook_error',
+          message: row.error_message || `Webhook error (HTTP ${row.http_status})`,
+          occurredAt: row.received_at
+        });
+      });
+    } catch (_) {}
+
+    // 5) Rejected templates with reason
+    try {
+      const rejRows = await executeQuery(
+        `SELECT id, name, rejection_reason, updated_at, last_synced_at
+         FROM templates
+         WHERE business_id = ? AND status = 'REJECTED' AND rejection_reason IS NOT NULL
+         ORDER BY updated_at DESC LIMIT 8`,
+        [numBusinessId]
+      );
+      (rejRows || []).forEach((row) => {
+        recentErrors.push({
+          id: `tpl-${row.id}`,
+          code: 'template_rejected',
+          message: `Template '${row.name}': ${row.rejection_reason}`,
+          occurredAt: row.updated_at || row.last_synced_at
+        });
+      });
+    } catch (_) {}
+  }
+
+  if (account?.last_error_message) {
+    recentErrors.push({
+      id: `acc-err-${account.id}`,
+      code: 'account_connection_error',
+      message: account.last_error_message,
+      occurredAt: account.last_error_at || account.updated_at
+    });
+  }
+
+  // Dedupe & sort newest first
+  const sortedErrors = recentErrors
+    .filter((e) => e.message)
+    .sort((a, b) => new Date(b.occurredAt || 0) - new Date(a.occurredAt || 0))
+    .slice(0, 15);
+
+  const isConnected = Boolean(account && account.status === 'connected');
+  const qualityRating = String(account?.quality_rating || 'UNKNOWN').toUpperCase();
+
+  return {
+    hasAccount: Boolean(account),
+    account: sanitizeAccount(account),
+    lastCheckedAt: account?.last_verified_at || new Date().toISOString(),
+    connection: {
+      status: account ? (account.status || 'disconnected') : 'disconnected',
+      connected: isConnected,
+      description: isConnected
+        ? 'This platform can reach Meta using your saved credentials. Sending and template submission are working.'
+        : (account
+          ? 'This WhatsApp number is not currently marked connected. Refresh or verify credentials on the Connect page.'
+          : 'No WhatsApp Business Account is connected yet. Connect a number to activate messaging.')
+    },
+    qualityRating: {
+      rating: qualityRating,
+      description: getQualityDescription(qualityRating)
+    },
+    sendingAllowance: {
+      dailyLimit,
+      usedLast24h,
+      remaining: dailyLimit !== null ? Math.max(0, dailyLimit - usedLast24h) : null,
+      tier: tierCode
+    },
+    messagingTier: {
+      tier: tierCode,
+      description: 'How many unique customers you can start a conversation with in a rolling 24 hours. Meta raises this automatically as you keep sending good-quality traffic.'
+    },
+    webhookHealth: {
+      active: Boolean(webhookHealth?.active),
+      lastEventType: webhookHealth?.lastEventType || 'whatsapp_business_account',
+      lastWebhookReceived: webhookHealth?.lastWebhookReceived || null,
+      lastTemplateEvent: webhookHealth?.lastTemplateEvent || null,
+      lastError: webhookHealth?.lastError || null
+    },
+    templateSummary: {
+      counts: templateCounts,
+      total: Object.values(templateCounts).reduce((sum, v) => sum + Number(v || 0), 0)
+    },
+    recentErrors: sortedErrors
+  };
+}
+
 export default {
   connectAccount,
   listAccounts,
@@ -3677,6 +4071,7 @@ export default {
   syncBusinessProfile,
   updateBusinessProfilePicture,
   updateBusinessProfileInfo,
+  getWhatsAppHealth,
   listTemplates,
   getTemplate,
   createTemplate,
