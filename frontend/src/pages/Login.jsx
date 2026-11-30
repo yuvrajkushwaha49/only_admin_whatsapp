@@ -4,26 +4,41 @@ import { useAuth } from '../hooks/useAuth';
 import api from '../services/api';
 import '../styles/login.css';
 
+const REMEMBER_EMAIL_KEY = 'cf_remember_email';
+
 export default function Login({ initialView = 'login' }) {
   const [view, setView] = useState(initialView); // 'login' | 'forgot' | 'otp' | 'reset' | 'success'
-  
+
   // Login form state
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => {
+    try {
+      return localStorage.getItem(REMEMBER_EMAIL_KEY) || '';
+    } catch (_) {
+      return '';
+    }
+  });
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(() => {
+    try {
+      return Boolean(localStorage.getItem(REMEMBER_EMAIL_KEY));
+    } catch (_) {
+      return false;
+    }
+  });
   const [showPassword, setShowPassword] = useState(false);
-  
+
   // Forgot password form state
   const [forgotEmail, setForgotEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [devOtp, setDevOtp] = useState('');
   const [resetToken, setResetToken] = useState('');
-  
+
   // Reset password form state
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  
+
   // UI status
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -82,6 +97,14 @@ export default function Login({ initialView = 'login' }) {
     setLoading(true);
 
     try {
+      try {
+        if (rememberMe && email) {
+          localStorage.setItem(REMEMBER_EMAIL_KEY, email.trim());
+        } else {
+          localStorage.removeItem(REMEMBER_EMAIL_KEY);
+        }
+      } catch (_) {}
+
       await login(email, password);
       navigate('/dashboard');
     } catch (err) {
@@ -203,7 +226,7 @@ export default function Login({ initialView = 'login' }) {
         <button
           type="button"
           onClick={handleBackToLogin}
-          className="btn btn-cf-primary w-100 py-2 d-flex align-items-center justify-content-center gap-2 mb-3"
+          className="auth-signin-btn mb-2"
         >
           <span>Sign In to Workspace</span>
           <i className="bi bi-arrow-right"></i>
@@ -233,7 +256,7 @@ export default function Login({ initialView = 'login' }) {
           </div>
         </div>
         <h3 className="auth-header-title">Create new password</h3>
-        <p className="auth-header-subtitle">
+        <p className="auth-header-subtitle mb-3">
           Enter a secure new password for <strong>{forgotEmail}</strong>
         </p>
 
@@ -246,14 +269,11 @@ export default function Login({ initialView = 'login' }) {
 
         <form onSubmit={handleResetPasswordSubmit}>
           <div className="mb-3">
-            <label className="form-label small fw-semibold text-secondary">New Password</label>
-            <div className="input-group">
-              <span className="input-group-text bg-light border-end-0">
-                <i className="bi bi-lock text-muted"></i>
-              </span>
+            <label className="auth-field-label">New Password</label>
+            <div className="auth-input-wrap">
               <input
                 type={showNewPassword ? 'text' : 'password'}
-                className="form-control border-start-0 border-end-0 ps-0"
+                className="auth-clean-input has-eye"
                 placeholder="At least 8 characters"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
@@ -263,7 +283,7 @@ export default function Login({ initialView = 'login' }) {
               />
               <button
                 type="button"
-                className="btn btn-outline-secondary border-start-0"
+                className="auth-eye-btn"
                 onClick={() => setShowNewPassword(!showNewPassword)}
                 tabIndex="-1"
                 title={showNewPassword ? 'Hide password' : 'Show password'}
@@ -282,14 +302,11 @@ export default function Login({ initialView = 'login' }) {
           </div>
 
           <div className="mb-4">
-            <label className="form-label small fw-semibold text-secondary">Confirm New Password</label>
-            <div className="input-group">
-              <span className="input-group-text bg-light border-end-0">
-                <i className="bi bi-shield-lock text-muted"></i>
-              </span>
+            <label className="auth-field-label">Confirm New Password</label>
+            <div className="auth-input-wrap">
               <input
                 type={showConfirmPassword ? 'text' : 'password'}
-                className="form-control border-start-0 border-end-0 ps-0"
+                className="auth-clean-input has-eye"
                 placeholder="Re-type your new password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
@@ -298,7 +315,7 @@ export default function Login({ initialView = 'login' }) {
               />
               <button
                 type="button"
-                className="btn btn-outline-secondary border-start-0"
+                className="auth-eye-btn"
                 onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                 tabIndex="-1"
                 title={showConfirmPassword ? 'Hide password' : 'Show password'}
@@ -314,13 +331,13 @@ export default function Login({ initialView = 'login' }) {
           <button
             type="submit"
             disabled={loading || (confirmPassword && newPassword !== confirmPassword)}
-            className="btn btn-cf-primary w-100 py-2 d-flex align-items-center justify-content-center gap-2 mb-3"
+            className="auth-signin-btn mb-3"
           >
             {loading ? (
               <span className="spinner-border spinner-border-sm" role="status"></span>
             ) : (
               <>
-                <span>Update Password & Save</span>
+                <span>Update Password &amp; Save</span>
                 <i className="bi bi-check-circle"></i>
               </>
             )}
@@ -330,8 +347,9 @@ export default function Login({ initialView = 'login' }) {
             type="button"
             onClick={handleBackToLogin}
             className="btn btn-light w-100 py-2 text-secondary fw-semibold small"
+            style={{ borderRadius: '10px' }}
           >
-            Cancel & Return to Sign In
+            Cancel &amp; Return to Sign In
           </button>
         </form>
       </div>
@@ -360,7 +378,7 @@ export default function Login({ initialView = 'login' }) {
         </div>
 
         <h3 className="auth-header-title">Enter verification code</h3>
-        <p className="auth-header-subtitle">
+        <p className="auth-header-subtitle mb-3">
           We sent a 6-digit security code to <strong>{forgotEmail}</strong>
         </p>
 
@@ -416,7 +434,7 @@ export default function Login({ initialView = 'login' }) {
           </div>
 
           <div className="otp-resend-row">
-            <span>Didn't receive the email?</span>
+            <span>Didn&apos;t receive the email?</span>
             {resendCountdown > 0 ? (
               <span className="resend-timer-badge">
                 Resend in {resendCountdown}s
@@ -436,13 +454,13 @@ export default function Login({ initialView = 'login' }) {
           <button
             type="submit"
             disabled={loading || otp.length < 4}
-            className="btn btn-cf-primary w-100 py-2 d-flex align-items-center justify-content-center gap-2 mb-3"
+            className="auth-signin-btn mb-3"
           >
             {loading ? (
               <span className="spinner-border spinner-border-sm" role="status"></span>
             ) : (
               <>
-                <span>Verify OTP & Continue</span>
+                <span>Verify OTP &amp; Continue</span>
                 <i className="bi bi-arrow-right"></i>
               </>
             )}
@@ -452,8 +470,9 @@ export default function Login({ initialView = 'login' }) {
             type="button"
             onClick={handleBackToLogin}
             className="btn btn-light w-100 py-2 text-secondary fw-semibold small"
+            style={{ borderRadius: '10px' }}
           >
-            Cancel & Return to Sign In
+            Cancel &amp; Return to Sign In
           </button>
         </form>
       </div>
@@ -482,8 +501,8 @@ export default function Login({ initialView = 'login' }) {
         </div>
 
         <h3 className="auth-header-title">Forgot your password?</h3>
-        <p className="auth-header-subtitle">
-          No worries. Enter your registered account email and we'll dispatch a secure verification code to reset it.
+        <p className="auth-header-subtitle mb-3">
+          Enter your registered account email and we&apos;ll send a secure verification code to reset it.
         </p>
 
         {error && (
@@ -495,31 +514,26 @@ export default function Login({ initialView = 'login' }) {
 
         <form onSubmit={handleSendOtp}>
           <div className="mb-4">
-            <label className="form-label small fw-semibold text-secondary">Account Email Address</label>
-            <div className="input-group">
-              <span className="input-group-text bg-light border-end-0">
-                <i className="bi bi-envelope text-muted"></i>
-              </span>
-              <input
-                type="email"
-                className="form-control border-start-0 ps-0"
-                placeholder="you@company.com"
-                value={forgotEmail}
-                onChange={(e) => {
-                  setForgotEmail(e.target.value);
-                  if (error) setError('');
-                }}
-                autoComplete="email"
-                required
-                autoFocus
-              />
-            </div>
+            <label className="auth-field-label">Account Email Address</label>
+            <input
+              type="email"
+              className="auth-clean-input"
+              placeholder="you@company.com"
+              value={forgotEmail}
+              onChange={(e) => {
+                setForgotEmail(e.target.value);
+                if (error) setError('');
+              }}
+              autoComplete="email"
+              required
+              autoFocus
+            />
           </div>
 
           <button
             type="submit"
             disabled={loading}
-            className="btn btn-cf-primary w-100 py-2 d-flex align-items-center justify-content-center gap-2 mb-3"
+            className="auth-signin-btn mb-3"
           >
             {loading ? (
               <span className="spinner-border spinner-border-sm" role="status"></span>
@@ -535,6 +549,7 @@ export default function Login({ initialView = 'login' }) {
             type="button"
             onClick={handleBackToLogin}
             className="btn btn-light w-100 py-2 text-secondary fw-semibold small"
+            style={{ borderRadius: '10px' }}
           >
             Remember password? Sign In
           </button>
@@ -544,12 +559,23 @@ export default function Login({ initialView = 'login' }) {
   }
 
   // ---------------------------------------------------------------------------
-  // VIEW: DEFAULT - LOGIN FORM
+  // VIEW: DEFAULT - LOGIN FORM (Matching Reference Design)
   // ---------------------------------------------------------------------------
   return (
     <div>
-      <h3 className="auth-header-title">Welcome back</h3>
-      <p className="auth-header-subtitle">Sign in to your WhatsApp marketing workspace</p>
+      {/* Top Circular Green Message Icon Badge */}
+      <div className="auth-top-badge-wrap">
+        <div className="auth-top-badge-ring">
+          <div className="auth-top-badge-core">
+            <i className="bi bi-chat-left-text-fill"></i>
+          </div>
+        </div>
+      </div>
+
+      <div className="text-center">
+        <h3 className="auth-header-title">Welcome back</h3>
+        <p className="auth-header-subtitle">Sign in to continue</p>
+      </div>
 
       {successMsg && (
         <div className="alert alert-success py-2 small d-flex align-items-center gap-2 mb-3">
@@ -567,42 +593,27 @@ export default function Login({ initialView = 'login' }) {
 
       <form onSubmit={handleLoginSubmit}>
         <div className="mb-3">
-          <label className="form-label small fw-semibold text-secondary">Email address</label>
-          <div className="input-group">
-            <span className="input-group-text bg-light border-end-0">
-              <i className="bi bi-envelope text-muted"></i>
-            </span>
-            <input
-              type="email"
-              className="form-control border-start-0 ps-0"
-              placeholder="you@company.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              autoComplete="username"
-              required
-            />
-          </div>
+          <label className="auth-field-label" htmlFor="login-email">Email</label>
+          <input
+            id="login-email"
+            type="email"
+            className="auth-clean-input"
+            placeholder="you@company.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            autoComplete="username"
+            required
+          />
         </div>
 
-        <div className="mb-4">
-          <div className="d-flex justify-content-between align-items-center mb-1">
-            <label className="form-label small fw-semibold text-secondary mb-0">Password</label>
-            <button
-              type="button"
-              onClick={startForgotPassword}
-              className="forgot-password-link"
-            >
-              Forgot password?
-            </button>
-          </div>
-          <div className="input-group">
-            <span className="input-group-text bg-light border-end-0">
-              <i className="bi bi-lock text-muted"></i>
-            </span>
+        <div className="mb-2">
+          <label className="auth-field-label" htmlFor="login-password">Password</label>
+          <div className="auth-input-wrap">
             <input
+              id="login-password"
               type={showPassword ? 'text' : 'password'}
-              className="form-control border-start-0 border-end-0 ps-0"
-              placeholder="Enter your password"
+              className="auth-clean-input has-eye"
+              placeholder="••••••••••"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               autoComplete="current-password"
@@ -610,47 +621,58 @@ export default function Login({ initialView = 'login' }) {
             />
             <button
               type="button"
-              className="btn btn-outline-secondary border-start-0"
+              className="auth-eye-btn"
               onClick={() => setShowPassword(!showPassword)}
               tabIndex="-1"
               title={showPassword ? 'Hide password' : 'Show password'}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
             >
               <i className={`bi ${showPassword ? 'bi-eye-slash' : 'bi-eye'}`}></i>
             </button>
           </div>
         </div>
 
+        <div className="auth-options-row">
+          <label className="auth-remember-label">
+            <input
+              type="checkbox"
+              className="auth-remember-checkbox"
+              checked={rememberMe}
+              onChange={(e) => setRememberMe(e.target.checked)}
+            />
+            <span>Remember me</span>
+          </label>
+
+          <button
+            type="button"
+            onClick={startForgotPassword}
+            className="forgot-password-link"
+          >
+            Forgot password?
+          </button>
+        </div>
+
         <button
           type="submit"
           disabled={loading}
-          className="btn btn-cf-primary w-100 py-2 d-flex align-items-center justify-content-center gap-2 mb-3"
+          className="auth-signin-btn"
         >
           {loading ? (
             <span className="spinner-border spinner-border-sm" role="status"></span>
           ) : (
-            <>
-              <span>Sign In to Workspace</span>
-              <i className="bi bi-arrow-right"></i>
-            </>
+            <span>Sign In</span>
           )}
         </button>
       </form>
 
-      {registrationOpen ? (
-        <div className="text-center mt-4 text-muted small">
-          First-time setup? <Link to="/register" className="fw-semibold text-success text-decoration-none">Create owner workspace</Link>
-        </div>
-      ) : (
-        <div className="text-center mt-4 text-muted small">
-          Invite-only workspace. Contact your Workspace Owner for access.
+      {registrationOpen && (
+        <div className="text-center mt-3 text-muted small">
+          First-time setup?{' '}
+          <Link to="/register" className="fw-semibold text-success text-decoration-none">
+            Create owner workspace
+          </Link>
         </div>
       )}
-
-      <div className="auth-footer-links">
-        <Link to="/privacy" className="me-2">Privacy Policy</Link>
-        <span className="auth-footer-divider">•</span>
-        <Link to="/terms" className="ms-2">Terms of Service</Link>
-      </div>
     </div>
   );
 }
