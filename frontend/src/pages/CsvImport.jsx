@@ -5,13 +5,145 @@ import AiwavoHeader from '../components/AiwavoHeader';
 import { useAuth } from '../hooks/useAuth';
 import '../styles/dashboard.css';
 
-const SAMPLE_CSV = `phone,name,email,consent
-9811122233,Ananya Gupta,ananya@test.com,yes
-9822233344,Vikram Malhotra,vikram@test.com,yes
-9833344455,Sunita Rao,sunita@test.com,yes
-9844455566,Rohan Mehra,rohan@test.com,yes
-9844455566,Rohan Duplicate,rohan@test.com,yes
-9877700011,Karan Johar,karan@test.com,yes`;
+const SAMPLE_CSV = `name,phone
+Priya Sharma,9876543210
+Rahul Verma,9123456780`;
+
+function crc32Bytes(buf) {
+  let crc = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) {
+    crc ^= buf[i];
+    for (let j = 0; j < 8; j++) {
+      crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+    }
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function buildMinimalXlsxBlob() {
+  const enc = new TextEncoder();
+  const files = [
+    {
+      name: '[Content_Types].xml',
+      data: enc.encode(
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+        '<Default Extension="xml" ContentType="application/xml"/>' +
+        '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+        '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+        '</Types>'
+      )
+    },
+    {
+      name: '_rels/.rels',
+      data: enc.encode(
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+        '</Relationships>'
+      )
+    },
+    {
+      name: 'xl/workbook.xml',
+      data: enc.encode(
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+        '<sheets><sheet name="Contacts" sheetId="1" r:id="rId1"/></sheets>' +
+        '</workbook>'
+      )
+    },
+    {
+      name: 'xl/_rels/workbook.xml.rels',
+      data: enc.encode(
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+        '</Relationships>'
+      )
+    },
+    {
+      name: 'xl/worksheets/sheet1.xml',
+      data: enc.encode(
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+        '<sheetData>' +
+        '<row r="1"><c r="A1" t="inlineStr"><is><t>name</t></is></c><c r="B1" t="inlineStr"><is><t>phone</t></is></c></row>' +
+        '<row r="2"><c r="A2" t="inlineStr"><is><t>Priya Sharma</t></is></c><c r="B2" t="inlineStr"><is><t>9876543210</t></is></c></row>' +
+        '<row r="3"><c r="A3" t="inlineStr"><is><t>Rahul Verma</t></is></c><c r="B3" t="inlineStr"><is><t>9123456780</t></is></c></row>' +
+        '</sheetData>' +
+        '</worksheet>'
+      )
+    }
+  ];
+
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+
+  for (const f of files) {
+    const nameBytes = enc.encode(f.name);
+    const crc = crc32Bytes(f.data);
+    const size = f.data.length;
+
+    const lh = new Uint8Array(30 + nameBytes.length);
+    const lv = new DataView(lh.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(6, 0, true);
+    lv.setUint16(8, 0, true);
+    lv.setUint16(10, 0, true);
+    lv.setUint16(12, 0x5421, true);
+    lv.setUint32(14, crc, true);
+    lv.setUint32(18, size, true);
+    lv.setUint32(22, size, true);
+    lv.setUint16(26, nameBytes.length, true);
+    lv.setUint16(28, 0, true);
+    lh.set(nameBytes, 30);
+
+    localParts.push(lh, f.data);
+
+    const ch = new Uint8Array(46 + nameBytes.length);
+    const cv = new DataView(ch.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0, true);
+    cv.setUint16(10, 0, true);
+    cv.setUint16(12, 0, true);
+    cv.setUint16(14, 0x5421, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, size, true);
+    cv.setUint32(24, size, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint16(30, 0, true);
+    cv.setUint16(32, 0, true);
+    cv.setUint16(34, 0, true);
+    cv.setUint16(36, 0, true);
+    cv.setUint32(38, 0, true);
+    cv.setUint32(42, offset, true);
+    ch.set(nameBytes, 46);
+
+    centralParts.push(ch);
+    offset += lh.length + size;
+  }
+
+  const centralSize = centralParts.reduce((s, p) => s + p.length, 0);
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(4, 0, true);
+  ev.setUint16(6, 0, true);
+  ev.setUint16(8, files.length, true);
+  ev.setUint16(10, files.length, true);
+  ev.setUint32(12, centralSize, true);
+  ev.setUint32(16, offset, true);
+  ev.setUint16(20, 0, true);
+
+  return new Blob([...localParts, ...centralParts, eocd], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  });
+}
 
 export default function CsvImport() {
   const { user, isSuperAdmin } = useAuth();
@@ -47,6 +179,28 @@ export default function CsvImport() {
   const [availableGroups, setAvailableGroups] = useState([]);
   const [newGroupName, setNewGroupName] = useState('');
   const [showNewGroupInput, setShowNewGroupInput] = useState(false);
+
+  // Step 1 Interactive Combobox & Tags Dropdown States
+  const [groupInputText, setGroupInputText] = useState('');
+  const [isGroupMenuOpen, setIsGroupMenuOpen] = useState(false);
+  const [groupError, setGroupError] = useState(false);
+  const [isTagsMenuOpen, setIsTagsMenuOpen] = useState(false);
+  const [step1TagSearch, setStep1TagSearch] = useState('');
+  const impGroupMenuRef = useRef(null);
+  const impTagsMenuRef = useRef(null);
+
+  useEffect(() => {
+    const handleOutside = (ev) => {
+      if (impGroupMenuRef.current && !impGroupMenuRef.current.contains(ev.target)) {
+        setIsGroupMenuOpen(false);
+      }
+      if (impTagsMenuRef.current && !impTagsMenuRef.current.contains(ev.target)) {
+        setIsTagsMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
 
   const [importResult, setImportResult] = useState(null);
   const [importHistory, setImportHistory] = useState([]);
@@ -174,33 +328,95 @@ export default function CsvImport() {
     }
   };
 
-  const handleFileInputChange = (e) => {
+  const handleFileInputChange = async (e) => {
     const selected = e.target.files[0];
+    e.target.value = '';
     if (selected) {
-      handleFileSelected(selected);
+      const ok = handleFileSelected(selected);
+      if (ok) {
+        await uploadAndPreviewFile(selected);
+      }
     }
   };
 
   const handleFileSelected = (selectedFile) => {
-    const allowed = ['.csv', '.xlsx', '.xls'];
+    const allowed = ['.csv', '.xlsx', '.xls', '.xlsm', '.ods'];
     const name = selectedFile.name.toLowerCase();
     const isAllowed = allowed.some(ext => name.endsWith(ext));
 
     if (!isAllowed) {
-      setError('Please select a valid CSV (.csv) or Excel (.xlsx / .xls) file.');
-      return;
+      setError('Please select a valid Excel (.xlsx, .xls, .xlsm), OpenDocument (.ods), or CSV file.');
+      return false;
     }
 
     if (selectedFile.size > 104857600) { // 100MB limit
-      setError('File size exceeds the 100MB limit. Please upload a smaller file.');
-      return;
+      setError('File size exceeds the limit. Please upload a smaller file.');
+      return false;
     }
 
     setError('');
     setFile(selectedFile);
     setFileName(selectedFile.name);
     setFileSize(selectedFile.size);
-    setFileType(name.endsWith('.xlsx') || name.endsWith('.xls') ? 'xlsx' : 'csv');
+    setFileType(name.endsWith('.csv') ? 'csv' : 'xlsx');
+    return true;
+  };
+
+  const uploadAndPreviewFile = async (targetFile) => {
+    setError('');
+    setLoading(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', targetFile);
+
+      const res = await api.post('/imports/upload-preview', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+
+      if (res.data?.success) {
+        const d = res.data.data;
+        setFileKey(d.fileKey);
+        setHeaders(d.headers);
+        setSampleRows(d.sampleRows);
+        setTotalEstimatedRows(d.totalEstimatedRows);
+        setColumnMapping({
+          phone: d.mappingSuggestions.phone || d.headers[0] || '',
+          name: d.mappingSuggestions.name || '',
+          email: d.mappingSuggestions.email || '',
+          tag: d.mappingSuggestions.tag || '',
+          consent: d.mappingSuggestions.consent || ''
+        });
+        setStep(2);
+      }
+    } catch (err) {
+      setError(err.response?.data?.error?.message || 'Failed to analyze file. Please ensure the file is valid.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleTriggerChooseFile = () => {
+    if (!selectedGroupId && !newGroupName.trim()) {
+      setGroupError(true);
+      setIsGroupMenuOpen(true);
+      return;
+    }
+    setGroupError(false);
+    fileInputRef.current?.click();
+  };
+
+  const selectedTagsList = batchTag
+    ? batchTag.split(',').map(s => s.trim()).filter(Boolean)
+    : [];
+
+  const toggleStep1Tag = (tagName) => {
+    const clean = String(tagName || '').trim();
+    if (!clean) return;
+    if (selectedTagsList.includes(clean)) {
+      setBatchTag(selectedTagsList.filter(t => t !== clean).join(', '));
+    } else {
+      setBatchTag([...selectedTagsList, clean].join(', '));
+    }
   };
 
   // Upload file and get streaming preview (Step 1 -> Step 2)
@@ -432,7 +648,19 @@ export default function CsvImport() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'sample_audience_template.csv';
+    a.download = 'sample_contacts_template.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadSampleXlsx = () => {
+    const blob = buildMinimalXlsxBlob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'sample_contacts_template.xlsx';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -455,9 +683,9 @@ export default function CsvImport() {
         onToggleSidebar={onToggleSidebar}
       />
 
-      <div className="em-page-container">
+      <div className="cg2-viewport">
         {error && (
-          <div className="alert alert-danger alert-dismissible fade show mb-4 rounded-3 shadow-sm" role="alert">
+          <div className="alert alert-danger alert-dismissible fade show mb-3 rounded-3 shadow-sm small" role="alert">
             <i className="bi bi-exclamation-triangle-fill me-2"></i>
             {error}
             <button type="button" className="btn-close" onClick={() => setError('')}></button>
@@ -465,171 +693,413 @@ export default function CsvImport() {
         )}
 
         {successMsg && (
-          <div className="alert alert-success alert-dismissible fade show mb-4 rounded-3 shadow-sm" role="alert">
+          <div className="alert alert-success alert-dismissible fade show mb-3 rounded-3 shadow-sm small" role="alert">
             <i className="bi bi-check-circle-fill me-2"></i>
             {successMsg}
             <button type="button" className="btn-close" onClick={() => setSuccessMsg('')}></button>
           </div>
         )}
 
-        {/* Top Hero Banner */}
-        <div className="em-hero-banner">
-          <div className="em-hero-left">
-            <div className="em-hero-icon">
-              <i className="bi bi-file-earmark-excel"></i>
+        {/* Stepper shown during Step 2 & Step 3 */}
+        {step > 1 && (
+          <div className="em-stepper-wrap mb-4">
+            <div className="em-stepper-line">
+              <div
+                className="em-stepper-line-progress"
+                style={{ width: step === 2 ? '50%' : '100%' }}
+              ></div>
             </div>
-            <div>
-              <h1 className="em-hero-title">Manage Excel & CSV Import</h1>
-              <p className="em-hero-subtitle">
-                High-scale contact ingestion (up to 100,000 contacts) with streaming XLSX/CSV, background queue, group assignment, and duplicate protection.
-              </p>
+
+            <div className="em-step-item">
+              <div className="em-step-circle completed">
+                <i className="bi bi-check-lg"></i>
+              </div>
+              <div className="em-step-label">Upload File</div>
+            </div>
+
+            <div className="em-step-item">
+              <div className={`em-step-circle ${step === 2 ? 'active' : 'completed'}`}>
+                {step > 2 ? <i className="bi bi-check-lg"></i> : '2'}
+              </div>
+              <div className={`em-step-label ${step === 2 ? 'active' : ''}`}>Column Mapping &amp; Options</div>
+            </div>
+
+            <div className="em-step-item">
+              <div className={`em-step-circle ${step === 3 ? 'active' : ''}`}>
+                3
+              </div>
+              <div className={`em-step-label ${step === 3 ? 'active' : ''}`}>Live Progress &amp; Results</div>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={handleDownloadSampleCsv}
-            className="em-hero-btn-blue"
-          >
-            <i className="bi bi-download"></i>
-            <span>Download Sample CSV Template</span>
-          </button>
-        </div>
+        )}
 
-        {/* Wizard Stepper */}
-        <div className="em-stepper-wrap">
-          <div className="em-stepper-line">
-            <div
-              className="em-stepper-line-progress"
-              style={{
-                width: step === 1 ? '16%' : step === 2 ? '50%' : '100%'
-              }}
-            ></div>
-          </div>
-
-          <div className="em-step-item">
-            <div className={`em-step-circle ${step === 1 ? 'active' : step > 1 ? 'completed' : ''}`}>
-              {step > 1 ? <i className="bi bi-check-lg"></i> : '1'}
-            </div>
-            <div className={`em-step-label ${step === 1 ? 'active' : ''}`}>Upload File</div>
-          </div>
-
-          <div className="em-step-item">
-            <div className={`em-step-circle ${step === 2 ? 'active' : step > 2 ? 'completed' : ''}`}>
-              {step > 2 ? <i className="bi bi-check-lg"></i> : '2'}
-            </div>
-            <div className={`em-step-label ${step === 2 ? 'active' : ''}`}>Column Mapping & Options</div>
-          </div>
-
-          <div className="em-step-item">
-            <div className={`em-step-circle ${step === 3 ? 'active' : ''}`}>
-              3
-            </div>
-            <div className={`em-step-label ${step === 3 ? 'active' : ''}`}>Live Progress & Results</div>
-          </div>
-        </div>
-
-        {/* Step 1: Upload File */}
+        {/* Step 1: Redesigned Import Contacts Card + Preparing Your File Guide */}
         {step === 1 && (
-          <div className="em-card">
-            <div className="em-card-header">
-              <div>
-                <h2 className="em-card-title">Step 1: Upload Contact File (Excel or CSV)</h2>
-                <div className="text-muted small mt-1">Supports .xlsx, .xls, and .csv files up to 100,000 rows</div>
-              </div>
-              <div className="d-flex align-items-center gap-2">
-                <button
-                  type="button"
-                  onClick={loadSampleData}
-                  className="em-btn-sample-green"
-                >
-                  <i className="bi bi-lightning-charge-fill"></i>
-                  <span>Load Sample Data</span>
-                </button>
-              </div>
-            </div>
+          <div className="row g-4 align-items-start mb-4">
+            {/* Left Column: Import Contacts Card */}
+            <div className="col-12 col-lg-8">
+              <div className="imp-v2-card">
+                <h1 className="imp-v2-title">Import Contacts</h1>
 
-            {/* Drag & Drop File Zone */}
-            <div
-              className={`em-dropzone ${isDragging ? 'border-primary bg-light' : ''}`}
-              onDragOver={handleDragOver}
-              onDragLeave={handleDragLeave}
-              onDrop={handleDrop}
-            >
-              <div className="em-dropzone-badge">
-                <i className={`bi ${fileType === 'xlsx' ? 'bi-filetype-xlsx' : 'bi-filetype-csv'} fs-4`}></i>
-              </div>
-              <div className="em-dropzone-title">
-                {file ? file.name : 'Drag & Drop your Excel or CSV file here'}
-              </div>
-              <div className="em-dropzone-desc">
-                {file ? (
-                  <span className="text-success fw-bold">
-                    <i className="bi bi-check2-circle me-1"></i>
-                    {formatFileSize(fileSize)} &bull; Ready for streaming preview
-                  </span>
-                ) : (
-                  'Supports Microsoft Excel (.xlsx, .xls) and Comma-Separated Values (.csv) up to 100MB'
-                )}
-              </div>
+                {/* Soft Blue Info Banner */}
+                <div className="imp-v2-info-banner">
+                  <i className="bi bi-info-circle"></i>
+                  <span>Excel (.xlsx, .xls) or CSV. Duplicate and invalid rows are flagged for review before anything is saved.</span>
+                </div>
 
-              <input
-                type="file"
-                ref={fileInputRef}
-                onChange={handleFileInputChange}
-                accept=".csv, .xlsx, .xls, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel, text/csv"
-                style={{ display: 'none' }}
-              />
+                {/* Format Example Box */}
+                <div className="imp-v2-example-box">
+                  <div className="d-flex align-items-start justify-content-between flex-wrap gap-2 mb-3">
+                    <div>
+                      <div className="imp-v2-example-title">Your file should look like this</div>
+                      <div className="imp-v2-example-sub">
+                        The first row must be the column headers, spelled <strong>name</strong> and <strong>phone</strong>.
+                      </div>
+                    </div>
 
-              <div className="em-file-input-group">
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="em-file-choose-btn"
-                >
-                  <i className="bi bi-folder2-open"></i>
-                  <span>Browse Files</span>
-                </button>
-                <div className="em-file-status-box">
-                  {file ? file.name : 'No file chosen'}
+                    <div className="d-flex align-items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleDownloadSampleXlsx}
+                        className="imp-v2-sample-outline-btn"
+                      >
+                        <i className="bi bi-download"></i>
+                        <span>Sample .xlsx</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDownloadSampleCsv}
+                        className="imp-v2-sample-link-btn"
+                      >
+                        <i className="bi bi-download"></i>
+                        <span>Sample .csv</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Mini Excel Grid */}
+                  <div className="table-responsive mb-3">
+                    <table className="imp-v2-mini-grid">
+                      <thead>
+                        <tr>
+                          <th className="imp-v2-grid-corner"></th>
+                          <th>A</th>
+                          <th>B</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <td className="imp-v2-grid-rownum">1</td>
+                          <td className="fw-bold text-dark">name</td>
+                          <td className="fw-bold text-dark">phone</td>
+                        </tr>
+                        <tr>
+                          <td className="imp-v2-grid-rownum">2</td>
+                          <td>Priya Sharma</td>
+                          <td>9876543210</td>
+                        </tr>
+                        <tr>
+                          <td className="imp-v2-grid-rownum">3</td>
+                          <td>Rahul Verma</td>
+                          <td>9123456780</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <p className="imp-v2-example-foot mb-0">
+                    Extra columns are ignored. Phone must be a 10-digit Indian mobile starting 6&ndash;9, and a file can hold up to 20,000 rows. Saving from Excel, Google Sheets or Numbers in any format works &mdash; no need to convert to CSV.
+                  </p>
+                </div>
+
+                {/* Group * & Apply Tags (optional) Row */}
+                <div className="row g-3 mb-4">
+                  {/* Group * Combobox */}
+                  <div className="col-12 col-md-6" ref={impGroupMenuRef} style={{ position: 'relative' }}>
+                    <label className="imp-v2-field-label">
+                      Group <span className="text-danger">*</span>
+                    </label>
+                    <div
+                      className={`imp-v2-combo-wrap ${groupError ? 'has-error' : ''}`}
+                      onClick={() => setIsGroupMenuOpen(true)}
+                    >
+                      <input
+                        type="text"
+                        className="imp-v2-combo-input"
+                        placeholder="Choose a group, or type a new name"
+                        value={groupInputText}
+                        onFocus={() => setIsGroupMenuOpen(true)}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setGroupInputText(val);
+                          setIsGroupMenuOpen(true);
+                          setGroupError(false);
+                          const exactMatch = availableGroups.find(
+                            (g) => g.name.toLowerCase() === val.trim().toLowerCase()
+                          );
+                          if (exactMatch) {
+                            setSelectedGroupId(String(exactMatch.id));
+                            setShowNewGroupInput(false);
+                            setNewGroupName('');
+                          } else if (val.trim()) {
+                            setSelectedGroupId('');
+                            setShowNewGroupInput(true);
+                            setNewGroupName(val.trim());
+                          } else {
+                            setSelectedGroupId('');
+                            setShowNewGroupInput(false);
+                            setNewGroupName('');
+                          }
+                        }}
+                      />
+                      <i
+                        className={`bi bi-chevron-${isGroupMenuOpen ? 'up' : 'down'} text-muted small`}
+                        style={{ cursor: 'pointer' }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setIsGroupMenuOpen((prev) => !prev);
+                        }}
+                      ></i>
+                    </div>
+
+                    {groupError && (
+                      <div className="imp-v2-error-hint">
+                        Pick a group or type a new one &mdash; contacts must land somewhere.
+                      </div>
+                    )}
+
+                    {isGroupMenuOpen && (
+                      <div className="imp-v2-dropdown shadow-sm">
+                        {availableGroups
+                          .filter(
+                            (g) =>
+                              !groupInputText.trim() ||
+                              g.name.toLowerCase().includes(groupInputText.trim().toLowerCase())
+                          )
+                          .map((g) => {
+                            const active = String(selectedGroupId) === String(g.id);
+                            return (
+                              <div
+                                key={g.id}
+                                className={`imp-v2-dropdown-item ${active ? 'active' : ''}`}
+                                onClick={() => {
+                                  setSelectedGroupId(String(g.id));
+                                  setShowNewGroupInput(false);
+                                  setNewGroupName('');
+                                  setGroupInputText(g.name);
+                                  setGroupError(false);
+                                  setIsGroupMenuOpen(false);
+                                }}
+                              >
+                                <span>{g.name}</span>
+                                <span className="text-muted small">{g.member_count || 0}</span>
+                              </div>
+                            );
+                          })}
+
+                        {groupInputText.trim() &&
+                          !availableGroups.some(
+                            (g) => g.name.toLowerCase() === groupInputText.trim().toLowerCase()
+                          ) && (
+                            <div
+                              className="imp-v2-dropdown-item text-success fw-semibold"
+                              onClick={() => {
+                                setSelectedGroupId('');
+                                setShowNewGroupInput(true);
+                                setNewGroupName(groupInputText.trim());
+                                setGroupError(false);
+                                setIsGroupMenuOpen(false);
+                              }}
+                            >
+                              <span>
+                                <i className="bi bi-plus-circle me-1"></i>
+                                Create group &ldquo;{groupInputText.trim()}&rdquo;
+                              </span>
+                            </div>
+                          )}
+
+                        {availableGroups.length === 0 && !groupInputText.trim() && (
+                          <div className="px-3 py-2 small text-muted">
+                            No existing groups &mdash; type a new name above.
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Apply Tags (optional) Dropdown */}
+                  <div className="col-12 col-md-6" ref={impTagsMenuRef} style={{ position: 'relative' }}>
+                    <label className="imp-v2-field-label">Apply Tags (optional)</label>
+                    <div
+                      className="imp-v2-combo-wrap"
+                      style={{ cursor: 'pointer' }}
+                      onClick={() => setIsTagsMenuOpen((prev) => !prev)}
+                    >
+                      <div className="d-flex align-items-center flex-wrap gap-1 flex-grow-1 min-w-0">
+                        {selectedTagsList.length > 0 ? (
+                          selectedTagsList.map((tName) => (
+                            <span
+                              key={tName}
+                              className="badge bg-success text-white d-inline-flex align-items-center gap-1"
+                              style={{ fontSize: '0.74rem', borderRadius: '5px' }}
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <span>{tName}</span>
+                              <span
+                                role="button"
+                                className="fw-bold"
+                                style={{ cursor: 'pointer' }}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleStep1Tag(tName);
+                                }}
+                              >
+                                &times;
+                              </span>
+                            </span>
+                          ))
+                        ) : (
+                          <span className="text-muted small">No tags</span>
+                        )}
+                      </div>
+                      <i className={`bi bi-chevron-${isTagsMenuOpen ? 'up' : 'down'} text-muted small`}></i>
+                    </div>
+
+                    {isTagsMenuOpen && (
+                      <div className="imp-v2-dropdown shadow-sm">
+                        <div className="p-2 border-bottom bg-light">
+                          <input
+                            type="text"
+                            className="form-control form-control-sm"
+                            placeholder="Search or type new tag..."
+                            value={step1TagSearch}
+                            onChange={(e) => setStep1TagSearch(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                if (step1TagSearch.trim()) {
+                                  toggleStep1Tag(step1TagSearch.trim());
+                                  setStep1TagSearch('');
+                                }
+                              }
+                            }}
+                          />
+                        </div>
+                        <div style={{ maxHeight: '180px', overflowY: 'auto' }}>
+                          {availableTags
+                            .filter(
+                              (t) =>
+                                !step1TagSearch.trim() ||
+                                t.name.toLowerCase().includes(step1TagSearch.trim().toLowerCase())
+                            )
+                            .map((t) => {
+                              const checked = selectedTagsList.includes(t.name);
+                              return (
+                                <div
+                                  key={t.id || t.name}
+                                  className={`imp-v2-dropdown-item ${checked ? 'active' : ''}`}
+                                  onClick={() => toggleStep1Tag(t.name)}
+                                >
+                                  <span>{t.name}</span>
+                                  {checked && <i className="bi bi-check-lg text-success"></i>}
+                                </div>
+                              );
+                            })}
+
+                          {step1TagSearch.trim() &&
+                            !availableTags.some(
+                              (t) => t.name.toLowerCase() === step1TagSearch.trim().toLowerCase()
+                            ) && (
+                              <div
+                                className="imp-v2-dropdown-item text-success fw-semibold"
+                                onClick={() => {
+                                  toggleStep1Tag(step1TagSearch.trim());
+                                  setStep1TagSearch('');
+                                }}
+                              >
+                                <span>
+                                  <i className="bi bi-plus-circle me-1"></i>
+                                  Add &ldquo;{step1TagSearch.trim()}&rdquo;
+                                </span>
+                              </div>
+                            )}
+
+                          {availableTags.length === 0 && !step1TagSearch.trim() && (
+                            <div className="px-3 py-2 small text-muted">
+                              No existing tags &mdash; type above to add one.
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Hidden File Picker + + Choose File Button */}
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  onChange={handleFileInputChange}
+                  accept=".csv, .xlsx, .xls, .xlsm, .ods, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel, text/csv"
+                  style={{ display: 'none' }}
+                />
+
+                <div>
+                  <button
+                    type="button"
+                    onClick={handleTriggerChooseFile}
+                    disabled={loading}
+                    className="imp-v2-choose-btn"
+                  >
+                    {loading ? (
+                      <>
+                        <span className="spinner-border spinner-border-sm" role="status"></span>
+                        <span>Analyzing File...</span>
+                      </>
+                    ) : (
+                      <>
+                        <i className="bi bi-plus-lg"></i>
+                        <span>Choose File</span>
+                      </>
+                    )}
+                  </button>
                 </div>
               </div>
             </div>
 
-            {/* Raw CSV Textarea Fallback */}
-            <div className="mb-4">
-              <label className="em-raw-label">Or Paste Raw CSV Text directly:</label>
-              <textarea
-                className="em-textarea"
-                rows="5"
-                placeholder="phone,name,email,consent&#10;9811122233,Ananya Gupta,ananya@test.com,yes..."
-                value={csvText}
-                onChange={(e) => {
-                  setCsvText(e.target.value);
-                  if (file) setFile(null);
-                }}
-              ></textarea>
-            </div>
+            {/* Right Column: Preparing your file Guide */}
+            <div className="col-12 col-lg-4">
+              <div className="wa-conn-guide-card">
+                <div className="wa-conn-guide-header">
+                  <i className="bi bi-info-circle text-success"></i>
+                  <h2 className="wa-conn-guide-title">Preparing your file</h2>
+                </div>
 
-            {/* Bottom Next Button */}
-            <div className="d-flex justify-content-end">
-              <button
-                type="button"
-                onClick={handleUploadAndPreview}
-                disabled={loading || (!file && !csvText.trim())}
-                className="em-btn-next"
-              >
-                {loading ? (
-                  <>
-                    <span className="spinner-border spinner-border-sm me-2" role="status"></span>
-                    <span>Analyzing File...</span>
-                  </>
-                ) : (
-                  <>
-                    <span>Next: Column Mapping & Options</span>
-                    <i className="bi bi-arrow-right"></i>
-                  </>
-                )}
-              </button>
+                <div className="wa-conn-guide-section">
+                  <h3>File format</h3>
+                  <p>
+                    Excel (.xlsx, .xls, .xlsm), OpenDocument (.ods) or CSV &mdash; whatever Excel, Google Sheets or Numbers gives you. Up to 8 MB.
+                  </p>
+                </div>
+
+                <div className="wa-conn-guide-section">
+                  <h3>Required columns</h3>
+                  <p>
+                    Your file needs exactly two column headers, spelled exactly as: name and phone. Extra columns are ignored.
+                  </p>
+                </div>
+
+                <div className="wa-conn-guide-section">
+                  <h3>Group &amp; Tags</h3>
+                  <p>
+                    Optionally apply one group and any tags to every contact in this file at once &mdash; this saves tagging them one by one afterwards.
+                  </p>
+                </div>
+
+                <div className="wa-conn-callout">
+                  After uploading, you&apos;ll see a preview marking each row as valid, duplicate, or invalid before anything is actually saved &mdash; remove any rows you don&apos;t want, then confirm.
+                </div>
+              </div>
             </div>
           </div>
         )}
