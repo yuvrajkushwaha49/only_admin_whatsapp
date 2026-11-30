@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import interactiveButtonsService from '../services/interactiveButtons.service';
 import CountryPhoneInput from '../components/CountryPhoneInput';
 import '../styles/interactiveButtons.css';
+import '../styles/dashboard.css';
 
 const QUICK_EMOJIS = ['👍', '👎', '✅', '❌', '📞', '🔗', '⭐', '😃'];
 
@@ -15,12 +16,10 @@ export default function InteractiveButtons() {
   const hasAccess = isSuper || ['superadmin', 'super_admin', 'owner', 'admin'].includes(userRole);
 
   const [buttons, setButtons] = useState([]);
-  const [stats, setStats] = useState({ total: 0, urlCount: 0, phoneCount: 0, quickReplyCount: 0, copyCodeCount: 0 });
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [selectedType, setSelectedType] = useState('ALL');
-  const [selectedButton, setSelectedButton] = useState(null);
-  const [viewMode, setViewMode] = useState('table'); // 'table' or 'box'
+  const [currentPage, setCurrentPage] = useState(1);
+  const PAGE_SIZE = 10;
+  const [showAnalyticsModal, setShowAnalyticsModal] = useState(false);
 
   // Modal State matching user reference screenshot
   const [showModal, setShowModal] = useState(false);
@@ -60,16 +59,9 @@ export default function InteractiveButtons() {
     if (!hasAccess) return;
     try {
       setLoading(true);
-      const res = await interactiveButtonsService.getButtons({
-        search,
-        type: selectedType
-      });
+      const res = await interactiveButtonsService.getButtons();
       if (res.success && res.data) {
         setButtons(res.data.buttons || []);
-        setStats(res.data.stats || { total: 0, urlCount: 0, phoneCount: 0, quickReplyCount: 0, copyCodeCount: 0 });
-        if (res.data.buttons?.length > 0 && !selectedButton) {
-          setSelectedButton(res.data.buttons[0]);
-        }
       }
     } catch (err) {
       console.error('Failed to load interactive buttons:', err);
@@ -81,7 +73,19 @@ export default function InteractiveButtons() {
 
   useEffect(() => {
     loadButtons();
-  }, [search, selectedType]);
+  }, []);
+
+  const totalPages = Math.max(1, Math.ceil(buttons.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedButtons = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return buttons.slice(start, start + PAGE_SIZE);
+  }, [buttons, safePage]);
+
+  const totalTaps = useMemo(
+    () => buttons.reduce((sum, b) => sum + Number(b.click_count || 0), 0),
+    [buttons]
+  );
 
   const handleOpenCreateModal = () => {
     setEditingId(null);
@@ -189,23 +193,32 @@ export default function InteractiveButtons() {
     }
   };
 
-  const handleCopySnippet = (btn, e) => {
+  const handleDuplicateButtonSet = async (btn, e) => {
     if (e) e.stopPropagation();
     const cardButtons = Array.isArray(btn.buttons_data) && btn.buttons_data.length > 0
       ? btn.buttons_data
-      : (btn.button_text ? [{ id: btn.value, label: btn.button_text }] : []);
+      : (btn.button_text ? [{ id: btn.value || 'btn_1', label: btn.button_text, when_chosen: 'Record feedback', auto_reply: '' }] : []);
 
-    const metaComponent = {
-      type: 'BUTTONS',
-      buttons: cardButtons.map((cb) => ({
-        type: cb.when_chosen === 'Open URL' ? 'URL' : (cb.when_chosen === 'Call phone number' ? 'PHONE_NUMBER' : 'QUICK_REPLY'),
-        text: cb.label,
-        ...(cb.when_chosen === 'Open URL' ? { url: cb.target } : {}),
-        ...(cb.when_chosen === 'Call phone number' ? { phone_number: cb.target } : {})
-      }))
-    };
-    navigator.clipboard.writeText(JSON.stringify(metaComponent, null, 2));
-    showToast('Meta WhatsApp JSON snippet copied!');
+    try {
+      const cloneName = `${btn.title || btn.name || 'button_set'}_copy`;
+      await interactiveButtonsService.createButton({
+        name: cloneName,
+        title: cloneName,
+        component_type: btn.component_type || 'Feedback',
+        delivery_type: btn.delivery_type || 'buttons',
+        message_text: btn.message_text || '',
+        buttons_data: cardButtons,
+        follow_up_enabled: btn.follow_up_enabled ? 1 : 0,
+        follow_up_text: btn.follow_up_text || '',
+        button_type: btn.button_type || 'QUICK_REPLY',
+        button_text: cardButtons[0]?.label || 'Button',
+        value: cardButtons[0]?.target || cardButtons[0]?.id || 'btn_1'
+      });
+      showToast('Button set duplicated!');
+      await loadButtons();
+    } catch (err) {
+      showToast(err.response?.data?.error?.message || 'Failed to duplicate button set', 'error');
+    }
   };
 
   const handleSaveButtonSet = async (e) => {
@@ -278,9 +291,6 @@ export default function InteractiveButtons() {
     try {
       await interactiveButtonsService.deleteButton(btn.id);
       showToast('Button set deleted');
-      if (selectedButton?.id === btn.id) {
-        setSelectedButton(null);
-      }
       await loadButtons();
     } catch (err) {
       showToast(err.response?.data?.error?.message || 'Failed to delete button set', 'error');
@@ -328,429 +338,291 @@ export default function InteractiveButtons() {
         </div>
       )}
 
-      {/* 1. Top Hero Title Bar (Matching Other Pages) */}
-      <div className="ib-hero-banner">
-        <div className="ib-hero-left">
-          <div className="ib-brand-square">
-            <i className="bi bi-grid-fill"></i>
-          </div>
-          <div>
-            <h1 className="ib-hero-title">
-              Manage Interactive Buttons
-              <span className="ib-role-tag">Super Admin & Owner & Admin</span>
-            </h1>
-            <p className="ib-hero-subtitle">
-              Pre-configure and manage interactive WhatsApp button presets for templates, campaigns, and instant replies.
-            </p>
-          </div>
-        </div>
-        <div className="ib-hero-actions">
-          <button className="ib-primary-btn" onClick={handleOpenCreateModal}>
-            <i className="bi bi-plus-lg"></i>
-            <span>Create Button Set</span>
-          </button>
-        </div>
-      </div>
+      {/* Main 2-Column Layout Matching Reference Design */}
+      <div className="row g-4 align-items-start">
+        {/* Left Column: Interactive Buttons Table Card */}
+        <div className="col-12 col-lg-8">
+          <div className="ib-v2-card">
+            {/* Top Card Header */}
+            <div className="ib-v2-card-header">
+              <h1 className="ib-v2-title">Interactive Buttons</h1>
+              <div className="d-flex align-items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  className="ib-v2-analytics-btn"
+                  onClick={() => setShowAnalyticsModal(true)}
+                >
+                  <i className="bi bi-bar-chart-line"></i>
+                  <span>Analytics</span>
+                </button>
+                <button
+                  type="button"
+                  className="ib-v2-new-btn"
+                  onClick={handleOpenCreateModal}
+                >
+                  <i className="bi bi-plus-lg"></i>
+                  <span>New button set</span>
+                </button>
+              </div>
+            </div>
 
-      {/* 2. Four KPI Metric Cards (Matching wa-kpi-grid & cnt-kpi-grid) */}
-      <div className="ib-kpi-grid">
-        <div className="ib-kpi-card">
-          <div className="ib-kpi-icon-circle purple">
-            <i className="bi bi-grid-fill"></i>
-          </div>
-          <div className="ib-kpi-info">
-            <span className="ib-kpi-value">{stats.total}</span>
-            <span className="ib-kpi-label">Total Button Sets</span>
-          </div>
-        </div>
-        <div className="ib-kpi-card">
-          <div className="ib-kpi-icon-circle green">
-            <i className="bi bi-chat-square-dots-fill"></i>
-          </div>
-          <div className="ib-kpi-info">
-            <span className="ib-kpi-value">{stats.quickReplyCount}</span>
-            <span className="ib-kpi-label">Feedback / Quick Replies</span>
-          </div>
-        </div>
-        <div className="ib-kpi-card">
-          <div className="ib-kpi-icon-circle blue">
-            <i className="bi bi-link-45deg"></i>
-          </div>
-          <div className="ib-kpi-info">
-            <span className="ib-kpi-value">{stats.urlCount}</span>
-            <span className="ib-kpi-label">Website URL CTAs</span>
-          </div>
-        </div>
-        <div className="ib-kpi-card">
-          <div className="ib-kpi-icon-circle amber">
-            <i className="bi bi-telephone-fill"></i>
-          </div>
-          <div className="ib-kpi-info">
-            <span className="ib-kpi-value">{stats.phoneCount}</span>
-            <span className="ib-kpi-label">Phone Call Buttons</span>
-          </div>
-        </div>
-      </div>
-
-      {/* 3. Filter Bar */}
-      <div className="ib-filter-bar">
-        <div className="ib-search-box">
-          <i className="bi bi-search"></i>
-          <input
-            type="text"
-            className="ib-search-input"
-            placeholder="Search button set name, label, or message..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-
-        <div className="ib-filter-controls-right">
-          <div className="ib-filter-tabs">
-            <button
-              className={`ib-tab-btn ${selectedType === 'ALL' ? 'active' : ''}`}
-              onClick={() => setSelectedType('ALL')}
-            >
-              All Types
-            </button>
-            <button
-              className={`ib-tab-btn ${selectedType === 'Feedback' ? 'active' : ''}`}
-              onClick={() => setSelectedType('Feedback')}
-            >
-              <i className="bi bi-hand-thumbs-up"></i> Feedback Sets
-            </button>
-            <button
-              className={`ib-tab-btn ${selectedType === 'Call to action' ? 'active' : ''}`}
-              onClick={() => setSelectedType('Call to action')}
-            >
-              <i className="bi bi-link-45deg"></i> Call To Action
-            </button>
-            <button
-              className={`ib-tab-btn ${selectedType === 'Quick reply' ? 'active' : ''}`}
-              onClick={() => setSelectedType('Quick reply')}
-            >
-              <i className="bi bi-reply"></i> Quick Reply
-            </button>
-          </div>
-
-          <div className="ib-view-switcher">
-            <button
-              type="button"
-              className={`ib-view-btn ${viewMode === 'table' ? 'active' : ''}`}
-              onClick={() => setViewMode('table')}
-              title="Table View"
-            >
-              <i className="bi bi-table"></i>
-              <span>Table</span>
-            </button>
-            <button
-              type="button"
-              className={`ib-view-btn ${viewMode === 'box' ? 'active' : ''}`}
-              onClick={() => setViewMode('box')}
-              title="Box / Cards View"
-            >
-              <i className="bi bi-grid-fill"></i>
-              <span>Box</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* 4. Button Sets Content (Box or Table View with Live Right-Side WhatsApp Preview) */}
-      {loading ? (
-        <div className="d-flex justify-content-center p-5">
-          <div className="spinner-border text-primary" role="status"></div>
-        </div>
-      ) : buttons.length === 0 ? (
-        <div className="ib-empty-state">
-          <i className="bi bi-grid ib-empty-icon"></i>
-          <div className="ib-empty-title">No Interactive Button Sets Found</div>
-          <p className="small mb-3">
-            Get started by creating your first pre-configured Interactive Button Set.
-          </p>
-          <button className="ib-primary-btn" onClick={handleOpenCreateModal}>
-            <i className="bi bi-plus-lg"></i> Create Button Set
-          </button>
-        </div>
-      ) : (
-        <div className="ib-split-layout">
-          {/* Left Column: Cards or Table */}
-          <div className="ib-split-left">
-            {viewMode === 'box' ? (
-              <div className="ib-cards-grid">
-                {buttons.map((btn) => {
-                  const isSelected = selectedButton?.id === btn.id;
-                  const cardButtons = Array.isArray(btn.buttons_data) && btn.buttons_data.length > 0
-                    ? btn.buttons_data
-                    : (btn.button_text ? [{ id: btn.value, label: btn.button_text }] : []);
-
-                  return (
-                    <div
-                      key={btn.id}
-                      className={`ib-card ${isSelected ? 'selected' : ''}`}
-                      onClick={() => setSelectedButton(btn)}
-                    >
-                      <div>
-                        <div className="ib-card-head">
-                          <h4 className="ib-card-title">{btn.title}</h4>
-                          <span className={`ib-badge-type ${btn.component_type ? btn.component_type.replace(/\s+/g, '_') : 'Feedback'}`}>
-                            {btn.component_type || btn.button_type}
-                          </span>
-                        </div>
-
-                        {btn.message_text && (
-                          <div className="ib-card-msg">
-                            "{btn.message_text}"
-                          </div>
-                        )}
-
-                        {/* Render the buttons list in the card */}
-                        <div className="ib-card-btns-list">
-                          {cardButtons.map((cb, idx) => (
-                            <div key={idx} className="ib-card-btn-item">
-                              <span>{cb.label}</span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="ib-card-actions">
-                        <span className="small text-muted">
-                          {cardButtons.length} button{cardButtons.length !== 1 ? 's' : ''}
-                        </span>
-                        <div className="d-flex align-items-center gap-1">
-                          <button
-                            className="ib-card-action-btn"
-                            onClick={(e) => handleCopySnippet(btn, e)}
-                            title="Copy Meta JSON Snippet"
-                          >
-                            <i className="bi bi-code-slash"></i>
-                          </button>
-                          <button
-                            className="ib-card-action-btn edit"
-                            onClick={(e) => handleOpenEditModal(btn, e)}
-                            title="Edit Button Set"
-                          >
-                            <i className="bi bi-pencil"></i> Edit
-                          </button>
-                          <button
-                            className="ib-card-action-btn delete"
-                            onClick={(e) => handleDeleteButtonSet(btn, e)}
-                            title="Delete Button Set"
-                          >
-                            <i className="bi bi-trash"></i>
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
+            {/* Table */}
+            {loading ? (
+              <div className="text-center py-5 text-muted">
+                <div className="spinner-border spinner-border-sm text-success me-2" role="status"></div>
+                <span className="small">Loading interactive button sets...</span>
+              </div>
+            ) : buttons.length === 0 ? (
+              <div className="text-center py-5 px-3">
+                <i className="bi bi-grid fs-2 text-muted d-block mb-2 opacity-50"></i>
+                <div className="fw-semibold text-dark mb-1">No button sets yet</div>
+                <p className="text-muted small mb-3">
+                  Create your first interactive button set to capture taps and automate lead updates.
+                </p>
+                <button type="button" className="ib-v2-new-btn" onClick={handleOpenCreateModal}>
+                  <i className="bi bi-plus-lg"></i>
+                  <span>New button set</span>
+                </button>
               </div>
             ) : (
-              <div className="ib-table-wrap">
-                <table className="ib-data-table">
+              <>
+                <div className="table-responsive">
+                  <table className="table ib-v2-table align-middle mb-0">
+                    <thead>
+                      <tr>
+                        <th>Name</th>
+                        <th>Type</th>
+                        <th>Delivery</th>
+                        <th>Options</th>
+                        <th>Taps</th>
+                        <th className="text-center">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {paginatedButtons.map((btn) => {
+                        const cardButtons = Array.isArray(btn.buttons_data) && btn.buttons_data.length > 0
+                          ? btn.buttons_data
+                          : (btn.button_text ? [{ id: btn.value, label: btn.button_text }] : []);
+
+                        const typeLabel = btn.component_type || (btn.button_type === 'URL' ? 'Call to action' : 'Quick Reply');
+                        const isFeedback = typeLabel.toLowerCase() === 'feedback';
+                        const isDeliveryKeyword = btn.delivery_type === 'keyword_list';
+                        const deliveryLabel = isDeliveryKeyword ? 'Keyword list' : 'Buttons';
+
+                        return (
+                          <tr key={btn.id}>
+                            <td className="ib-v2-name-cell">{btn.title || btn.name}</td>
+                            <td>
+                              <span className={`ib-v2-pill ${isFeedback ? 'is-green' : 'is-sky'}`}>
+                                {typeLabel}
+                              </span>
+                            </td>
+                            <td>
+                              <span className={`ib-v2-pill ${isDeliveryKeyword ? 'is-slate' : 'is-sky'}`}>
+                                {deliveryLabel}
+                              </span>
+                            </td>
+                            <td className="ib-v2-num-cell">{cardButtons.length}</td>
+                            <td className="ib-v2-num-cell">{Number(btn.click_count || 0)}</td>
+                            <td>
+                              <div className="ib-v2-actions">
+                                <button
+                                  type="button"
+                                  className="ib-v2-icon-btn is-green"
+                                  onClick={(e) => handleOpenEditModal(btn, e)}
+                                  title="Edit"
+                                >
+                                  <i className="bi bi-pencil"></i>
+                                </button>
+                                <button
+                                  type="button"
+                                  className="ib-v2-icon-btn is-green"
+                                  onClick={(e) => handleDuplicateButtonSet(btn, e)}
+                                  title="Duplicate"
+                                >
+                                  <i className="bi bi-files"></i>
+                                </button>
+                                <button
+                                  type="button"
+                                  className="ib-v2-icon-btn is-red"
+                                  onClick={(e) => handleDeleteButtonSet(btn, e)}
+                                  title="Delete"
+                                >
+                                  <i className="bi bi-trash"></i>
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Centered Minimal Pagination */}
+                <div className="ib-v2-pagination">
+                  <button
+                    type="button"
+                    className="ib-v2-page-btn"
+                    onClick={() => setCurrentPage(1)}
+                    disabled={safePage === 1}
+                    aria-label="First page"
+                  >
+                    &laquo;
+                  </button>
+                  <button
+                    type="button"
+                    className="ib-v2-page-btn"
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    disabled={safePage === 1}
+                    aria-label="Previous page"
+                  >
+                    &lsaquo;
+                  </button>
+                  {Array.from({ length: totalPages }, (_, idx) => idx + 1).map((pageNum) => (
+                    <button
+                      key={pageNum}
+                      type="button"
+                      className={`ib-v2-page-btn ${safePage === pageNum ? 'active' : ''}`}
+                      onClick={() => setCurrentPage(pageNum)}
+                    >
+                      {pageNum}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className="ib-v2-page-btn"
+                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                    disabled={safePage === totalPages}
+                    aria-label="Next page"
+                  >
+                    &rsaquo;
+                  </button>
+                  <button
+                    type="button"
+                    className="ib-v2-page-btn"
+                    onClick={() => setCurrentPage(totalPages)}
+                    disabled={safePage === totalPages}
+                    aria-label="Last page"
+                  >
+                    &raquo;
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Right Column: How Interactive Buttons Work Guide */}
+        <div className="col-12 col-lg-4">
+          <div className="wa-conn-guide-card">
+            <div className="wa-conn-guide-header">
+              <i className="bi bi-info-circle text-success"></i>
+              <h2 className="wa-conn-guide-title">How interactive buttons work</h2>
+            </div>
+
+            <p className="wa-conn-guide-text">
+              Buttons let a customer answer with a tap instead of typing. Every tap is recorded against the contact and can update their lead status, tag them, or assign the conversation.
+            </p>
+
+            <div className="wa-conn-guide-section">
+              <h3>Where they can be used</h3>
+              <p>
+                Inside the 24-hour window you can send buttons straight from the inbox. To reach contacts outside that window the buttons must be attached to a template and approved by Meta first.
+              </p>
+            </div>
+
+            <div className="wa-conn-guide-section">
+              <h3>Three buttons maximum</h3>
+              <p>
+                WhatsApp allows at most 3 reply buttons per message, and each label is capped at 20 characters. The form stops you before Meta would reject the send.
+              </p>
+            </div>
+
+            <div className="wa-conn-guide-section">
+              <h3>CTA links are separate</h3>
+              <p>
+                A link button is a different kind of WhatsApp message and cannot sit alongside reply buttons. Create a separate set for it &mdash; clicks are counted through a tracking redirect.
+              </p>
+            </div>
+
+            <div className="wa-conn-guide-section">
+              <h3>IDs, not labels</h3>
+              <p>
+                Each button keeps a stable ID so reporting survives a rename. Editing a set never rewrites the record of taps that already happened.
+              </p>
+            </div>
+
+            <div className="wa-conn-callout">
+              Attaching a set to a template that Meta has already approved requires submitting a new template &mdash; approved templates cannot be edited.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Analytics Modal */}
+      {showAnalyticsModal && (
+        <div className="ib-modal-overlay" onClick={() => setShowAnalyticsModal(false)}>
+          <div className="ib-modal-box" style={{ maxWidth: '640px' }} onClick={(e) => e.stopPropagation()}>
+            <div className="ib-modal-header">
+              <h2>Interactive Buttons Analytics</h2>
+              <button type="button" className="ib-modal-close" onClick={() => setShowAnalyticsModal(false)}>
+                ✕
+              </button>
+            </div>
+            <div className="p-4">
+              <div className="row g-3 mb-4">
+                <div className="col-6">
+                  <div className="p-3 rounded-3 border bg-light">
+                    <div className="small text-muted">Total Button Sets</div>
+                    <div className="fs-4 fw-bold text-dark">{buttons.length}</div>
+                  </div>
+                </div>
+                <div className="col-6">
+                  <div className="p-3 rounded-3 border bg-light">
+                    <div className="small text-muted">Total Recorded Taps</div>
+                    <div className="fs-4 fw-bold text-success">{totalTaps}</div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="table-responsive">
+                <table className="table table-sm align-middle mb-0">
                   <thead>
-                    <tr>
-                      <th>Name / ID</th>
-                      <th>Component Type</th>
-                      <th>Delivery</th>
-                      <th>Message Text</th>
-                      <th>Buttons</th>
-                      <th>Follow-up</th>
-                      <th style={{ textAlign: 'right' }}>Actions</th>
+                    <tr className="text-muted small">
+                      <th>Button Set</th>
+                      <th>Type</th>
+                      <th className="text-end">Options</th>
+                      <th className="text-end">Taps</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {buttons.map((btn) => {
-                      const isSelected = selectedButton?.id === btn.id;
-                      const cardButtons = Array.isArray(btn.buttons_data) && btn.buttons_data.length > 0
-                        ? btn.buttons_data
-                        : (btn.button_text ? [{ id: btn.value, label: btn.button_text }] : []);
-
+                    {buttons.map((b) => {
+                      const opts = Array.isArray(b.buttons_data) ? b.buttons_data.length : 1;
                       return (
-                        <tr
-                          key={btn.id}
-                          className={isSelected ? 'ib-table-row-selected' : ''}
-                          onClick={() => setSelectedButton(btn)}
-                          style={{ cursor: 'pointer' }}
-                        >
-                          <td>
-                            <span className="ib-table-name">{btn.title}</span>
-                            <span className="ib-table-sub">ID: #{btn.id}</span>
-                          </td>
-                          <td>
-                            <span className={`ib-table-badge ${btn.component_type ? btn.component_type.replace(/\s+/g, '_') : 'Feedback'}`}>
-                              {btn.component_type || 'Feedback'}
-                            </span>
-                          </td>
-                          <td>
-                            <span className="badge bg-light text-dark border">
-                              {btn.delivery_type === 'keyword_list' ? 'Keyword list' : 'Buttons'}
-                            </span>
-                          </td>
-                          <td>
-                            <div className="ib-table-msg" title={btn.message_text}>
-                              {btn.message_text ? `"${btn.message_text}"` : <span className="text-muted italic">No message text</span>}
-                            </div>
-                          </td>
-                          <td>
-                            <div className="ib-table-btns-wrap">
-                              {cardButtons.map((cb, idx) => (
-                                <span key={idx} className="ib-table-btn-chip">
-                                  {cb.label}
-                                </span>
-                              ))}
-                            </div>
-                          </td>
-                          <td>
-                            {btn.follow_up_enabled ? (
-                              <span className="badge bg-success-subtle text-success border border-success-subtle">
-                                <i className="bi bi-check-circle me-1"></i> Enabled
-                              </span>
-                            ) : (
-                              <span className="text-muted small">None</span>
-                            )}
-                          </td>
-                          <td style={{ textAlign: 'right' }}>
-                            <div className="ib-table-actions justify-content-end" onClick={(e) => e.stopPropagation()}>
-                              <button
-                                className="btn btn-sm btn-outline-secondary"
-                                onClick={(e) => handleCopySnippet(btn, e)}
-                                title="Copy Meta JSON Snippet"
-                              >
-                                <i className="bi bi-code-slash"></i>
-                              </button>
-                              <button
-                                className="btn btn-sm btn-outline-success"
-                                onClick={(e) => handleOpenEditModal(btn, e)}
-                                title="Edit"
-                              >
-                                <i className="bi bi-pencil"></i>
-                              </button>
-                              <button
-                                className="btn btn-sm btn-outline-danger"
-                                onClick={(e) => handleDeleteButtonSet(btn, e)}
-                                title="Delete"
-                              >
-                                <i className="bi bi-trash"></i>
-                              </button>
-                            </div>
-                          </td>
+                        <tr key={b.id}>
+                          <td className="fw-medium">{b.title || b.name}</td>
+                          <td className="small text-muted">{b.component_type || 'Quick Reply'}</td>
+                          <td className="text-end">{opts}</td>
+                          <td className="text-end fw-semibold text-success">{Number(b.click_count || 0)}</td>
                         </tr>
                       );
                     })}
+                    {buttons.length === 0 && (
+                      <tr>
+                        <td colSpan="4" className="text-center text-muted py-3 small">
+                          No button analytics recorded yet.
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
               </div>
-            )}
-          </div>
-
-          {/* Right Column: Live Sticky WhatsApp Preview of the Selected Button Set */}
-          <div className="ib-split-right">
-            <div className="ib-side-preview-card">
-              <div className="ib-side-preview-header">
-                <h4 className="ib-side-preview-title">
-                  <i className="bi bi-eye-fill text-primary"></i>
-                  <span>Live WhatsApp Preview</span>
-                </h4>
-                {selectedButton && (
-                  <span className="ib-side-preview-badge">
-                    {selectedButton.title}
-                  </span>
-                )}
-              </div>
-
-              {selectedButton ? (
-                <>
-                  {/* WhatsApp Brand Header Bar */}
-                  <div className="ib-device-bar">
-                    <div className="ib-device-avatar">
-                      <i className="bi bi-whatsapp"></i>
-                    </div>
-                    <div className="ib-device-info">
-                      <h5>{business?.name || 'DRT Life Sciences'} <i className="bi bi-patch-check-fill text-info"></i></h5>
-                      <span>Official WhatsApp Business</span>
-                    </div>
-                  </div>
-
-                  {/* WhatsApp Chat Wallpaper Screen */}
-                  <div className="ib-device-screen">
-                    {/* Bubble */}
-                    <div className="ib-device-bubble">
-                      <div className="ib-device-bubble-text">
-                        {selectedButton.message_text || 'Your message text appears here.'}
-                      </div>
-                      <div className="ib-device-bubble-time">
-                        <span>10:48 AM</span>
-                        <span className="text-primary fw-bold">✓✓</span>
-                      </div>
-                    </div>
-
-                    {/* Stack of Tappable Buttons */}
-                    <div className="ib-device-buttons-stack">
-                      {(Array.isArray(selectedButton.buttons_data) && selectedButton.buttons_data.length > 0
-                        ? selectedButton.buttons_data
-                        : (selectedButton.button_text ? [{ id: selectedButton.value, label: selectedButton.button_text }] : [])
-                      ).map((cb, idx) => (
-                        <div key={idx} className="ib-device-btn-pill">
-                          <span>{cb.label}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Metadata & Actions */}
-                  <div className="ib-side-preview-meta">
-                    <div className="ib-side-preview-row">
-                      <span>Preset Name:</span>
-                      <span>{selectedButton.title}</span>
-                    </div>
-                    <div className="ib-side-preview-row">
-                      <span>Component Type:</span>
-                      <span>{selectedButton.component_type || selectedButton.button_type}</span>
-                    </div>
-                    <div className="ib-side-preview-row">
-                      <span>Delivery Mode:</span>
-                      <span>{selectedButton.delivery_type === 'keyword_list' ? 'Keyword list' : 'Tappable buttons'}</span>
-                    </div>
-                    <div className="ib-side-preview-row">
-                      <span>Follow-up:</span>
-                      <span>{selectedButton.follow_up_enabled ? 'Enabled' : 'None'}</span>
-                    </div>
-
-                    <div className="ib-side-preview-actions">
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-outline-primary w-100 fw-semibold"
-                        onClick={(e) => handleCopySnippet(selectedButton, e)}
-                      >
-                        <i className="bi bi-clipboard me-1"></i> Copy Meta JSON Component
-                      </button>
-                      <div className="d-flex gap-2">
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-outline-success flex-fill fw-semibold"
-                          onClick={(e) => handleOpenEditModal(selectedButton, e)}
-                        >
-                          <i className="bi bi-pencil me-1"></i> Edit Preset
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-outline-danger flex-fill fw-semibold"
-                          onClick={(e) => handleDeleteButtonSet(selectedButton, e)}
-                        >
-                          <i className="bi bi-trash me-1"></i> Delete
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <div className="p-4 text-center text-muted small">
-                  <i className="bi bi-cursor fs-2 d-block mb-2 text-secondary opacity-50"></i>
-                  Click any button set on the left to preview it live here
-                </div>
-              )}
+            </div>
+            <div className="ib-modal-footer">
+              <button type="button" className="ib-btn-save-green" onClick={() => setShowAnalyticsModal(false)}>
+                Close
+              </button>
             </div>
           </div>
         </div>
