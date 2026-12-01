@@ -3,6 +3,7 @@
  */
 
 export const LEAD_STATUS_OPTIONS = [
+  { value: 'grey_lead', label: 'Grey Lead', color: '#475569', bg: '#e2e8f0' },
   { value: 'new_lead', label: 'New Lead', color: '#2563eb', bg: '#dbeafe' },
   { value: 'followup', label: 'Followup', color: '#b45309', bg: '#fef3c7' },
   { value: 'converted', label: 'Converted', color: '#ffffff', bg: '#16a34a' },

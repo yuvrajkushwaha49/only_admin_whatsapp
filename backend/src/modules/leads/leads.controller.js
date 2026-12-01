@@ -74,3 +74,78 @@ export async function upsertFromInbox(req, res, next) {
     next(error);
   }
 }
+
+export async function listCaptureKeywords(req, res, next) {
+  try {
+    const [keywords, settings] = await Promise.all([
+      leadsService.listCaptureKeywords(req.businessId),
+      leadsService.getCaptureSettings(req.businessId)
+    ]);
+    res.json({ success: true, data: { keywords, settings } });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function createCaptureKeyword(req, res, next) {
+  try {
+    const item = await leadsService.createCaptureKeyword(req.businessId, req.body);
+    res.status(201).json({ success: true, data: item });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function updateCaptureKeyword(req, res, next) {
+  try {
+    const item = await leadsService.updateCaptureKeyword(req.businessId, req.params.kwId, req.body);
+    res.json({ success: true, data: item });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function deleteCaptureKeyword(req, res, next) {
+  try {
+    const result = await leadsService.deleteCaptureKeyword(req.businessId, req.params.kwId);
+    res.json({ success: true, data: result });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function updateCaptureSettings(req, res, next) {
+  try {
+    const result = await leadsService.updateCaptureSettings(req.businessId, req.body);
+    res.json({ success: true, data: result });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function listLeadMeta(req, res, next) {
+  try {
+    const items = await leadsService.listLeadCustomMeta(req.businessId);
+    res.json({ success: true, data: items });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function createLeadMeta(req, res, next) {
+  try {
+    const item = await leadsService.createLeadCustomMeta(req.businessId, req.body);
+    res.status(201).json({ success: true, data: item });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function deleteLeadMeta(req, res, next) {
+  try {
+    const result = await leadsService.deleteLeadCustomMeta(req.businessId, req.params.metaId);
+    res.json({ success: true, data: result });
+  } catch (error) {
+    next(error);
+  }
+}

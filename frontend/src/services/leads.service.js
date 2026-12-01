@@ -49,5 +49,13 @@ export default {
   create: (data) => api.post('/leads', data),
   update: (id, data) => api.patch(`/leads/${id}`, data),
   addFollowUp: (id, data) => api.post(`/leads/${id}/follow-ups`, data),
-  remove: (id) => api.delete(`/leads/${id}`)
+  remove: (id) => api.delete(`/leads/${id}`),
+  listCaptureKeywords: () => api.get('/leads/capture-keywords'),
+  createCaptureKeyword: (data) => api.post('/leads/capture-keywords', data),
+  updateCaptureKeyword: (kwId, data) => api.patch(`/leads/capture-keywords/${kwId}`, data),
+  deleteCaptureKeyword: (kwId) => api.delete(`/leads/capture-keywords/${kwId}`),
+  updateCaptureSettings: (data) => api.put('/leads/capture-keywords/settings', data),
+  listMeta: () => api.get('/leads/meta'),
+  createMeta: (data) => api.post('/leads/meta', data),
+  deleteMeta: (metaId) => api.delete(`/leads/meta/${metaId}`)
 };

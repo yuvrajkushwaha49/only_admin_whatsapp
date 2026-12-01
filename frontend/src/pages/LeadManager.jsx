@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate, useOutletContext } from 'react-router-dom';
+import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
 import AiwavoHeader from '../components/AiwavoHeader';
 import LeadFormModal from '../components/LeadFormModal';
+import LeadManagementSettings from '../components/LeadManagementSettings';
+import { initSocket } from '../services/socket';
 import leadsService, {
   buildInboxUrlForLead,
   fetchTeamAgents,
@@ -22,10 +24,16 @@ import '../styles/campaigns.css';
 
 export default function LeadManager() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const outletContext = useOutletContext();
   const onToggleSidebar = outletContext?.onToggleSidebar;
   const { user, isSuperAdmin } = useAuth();
   const canDelete = Boolean((isSuperAdmin && isSuperAdmin()) || ['superadmin', 'owner', 'admin', 'marketer'].includes(user?.role));
+
+  const [activeView, setActiveView] = useState(
+    searchParams.get('tab') === 'keywords' || searchParams.get('tab') === 'settings' ? 'settings' : 'leads'
+  );
+  const [customMeta, setCustomMeta] = useState([]);
 
   const [leads, setLeads] = useState([]);
   const [total, setTotal] = useState(0);
@@ -58,13 +66,17 @@ export default function LeadManager() {
   const [modalError, setModalError] = useState('');
 
   const loadMetadata = async () => {
-    const [teamList, campRes] = await Promise.all([
+    const [teamList, campRes, metaRes] = await Promise.all([
       fetchTeamAgents(),
-      api.get('/campaigns').catch(() => null)
+      api.get('/campaigns').catch(() => null),
+      leadsService.listMeta().catch(() => null)
     ]);
     setAgents(teamList);
     if (campRes?.data?.success && Array.isArray(campRes.data.data)) {
       setCampaignNames(campRes.data.data.map((c) => c.name).filter(Boolean));
+    }
+    if (metaRes?.data?.success && Array.isArray(metaRes.data.data)) {
+      setCustomMeta(metaRes.data.data);
     }
   };
 
@@ -114,6 +126,25 @@ export default function LeadManager() {
 
   useEffect(() => {
     loadMetadata();
+
+    const socket = initSocket();
+    const handleLeadAutoCapture = (payload) => {
+      loadLeads(1);
+      if (payload?.matchedKeyword && payload?.lead?.name) {
+        setFeedback({
+          type: 'success',
+          text: `New reply captured (${payload.trigger === 'button' ? 'button' : 'keyword'} "${payload.matchedKeyword}"): ${payload.lead.name} added to Customer Leads.`
+        });
+      }
+    };
+    if (socket) {
+      socket.on('leads:updated', handleLeadAutoCapture);
+    }
+    return () => {
+      if (socket) {
+        socket.off('leads:updated', handleLeadAutoCapture);
+      }
+    };
   }, []);
 
   useEffect(() => {
@@ -188,7 +219,7 @@ export default function LeadManager() {
     setDistrictFilter('all');
   };
 
-  const newOrCallbackCount = leadStats.newOrCallback ?? leads.filter((l) => ['new_lead', 'callback_requested', 'followup'].includes(l.status)).length;
+  const newOrCallbackCount = leadStats.newOrCallback ?? leads.filter((l) => ['new_lead', 'grey_lead', 'callback_requested', 'followup'].includes(l.status)).length;
   const qualifiedOrConvertedCount = leadStats.qualifiedOrConverted ?? leads.filter((l) => ['qualified', 'converted'].includes(l.status)).length;
   const assignedCount = leadStats.assigned ?? leads.filter((l) => Boolean(l.assigned_to)).length;
   const totalLeadsStat = leadStats.total ?? total;
@@ -198,7 +229,23 @@ export default function LeadManager() {
     : [];
 
   const allCampaignOptions = Array.from(new Set([...campaignNames, ...(filtersMeta.campaigns || [])])).sort();
-  const allSourceOptions = Array.from(new Set([...LEAD_SOURCE_OPTIONS, ...(filtersMeta.sources || [])]));
+  const customStatusOptions = customMeta
+    .filter((m) => m.meta_type === 'status')
+    .map((m) => ({ value: m.meta_value, label: m.label }));
+  const allStatusOptions = [...LEAD_STATUS_OPTIONS, ...customStatusOptions];
+  const customSourceLabels = customMeta
+    .filter((m) => m.meta_type === 'source')
+    .map((m) => m.label);
+  const allSourceOptions = Array.from(new Set([...LEAD_SOURCE_OPTIONS, ...customSourceLabels, ...(filtersMeta.sources || [])]));
+
+  const switchView = (viewName) => {
+    setActiveView(viewName);
+    if (viewName === 'settings') {
+      setSearchParams({ tab: 'keywords' }, { replace: true });
+    } else {
+      setSearchParams({}, { replace: true });
+    }
+  };
 
   return (
     <div>
@@ -208,6 +255,17 @@ export default function LeadManager() {
         onToggleSidebar={onToggleSidebar}
       />
 
+      {activeView === 'settings' ? (
+        <div className="cg2-viewport">
+          <LeadManagementSettings
+            onBack={() => switchView('leads')}
+            onDataChanged={() => {
+              loadMetadata();
+              loadLeads();
+            }}
+          />
+        </div>
+      ) : (
       <div className="mc-page-container">
         {feedback && (
           <div className={`alert alert-${feedback.type} alert-dismissible fade show d-flex align-items-center gap-2 mb-3 shadow-sm`} role="alert">
@@ -230,17 +288,34 @@ export default function LeadManager() {
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setModalError('');
-              setShowAddModal(true);
-            }}
-            className="mc-hero-btn-create"
-          >
-            <i className="bi bi-plus-lg"></i>
-            <span>Add Lead</span>
-          </button>
+          <div className="d-flex align-items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => switchView('settings')}
+              className="btn btn-light d-inline-flex align-items-center gap-2 fw-semibold"
+              style={{
+                borderRadius: '10px',
+                border: '1px solid rgba(255,255,255,0.45)',
+                padding: '0.58rem 1rem',
+                fontSize: '0.88rem',
+                color: '#065f46'
+              }}
+            >
+              <i className="bi bi-key"></i>
+              <span>Capture Keywords</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setModalError('');
+                setShowAddModal(true);
+              }}
+              className="mc-hero-btn-create"
+            >
+              <i className="bi bi-plus-lg"></i>
+              <span>Add Lead</span>
+            </button>
+          </div>
         </div>
 
         {/* 4 Stats Cards Grid matching Campaigns */}
@@ -327,7 +402,7 @@ export default function LeadManager() {
                 onChange={(e) => setStatusFilter(e.target.value)}
               >
                 <option value="all">All statuses</option>
-                {LEAD_STATUS_OPTIONS.map((st) => (
+                {allStatusOptions.map((st) => (
                   <option key={st.value} value={st.value}>{st.label}</option>
                 ))}
               </select>
@@ -651,6 +726,7 @@ export default function LeadManager() {
           )}
         </div>
       </div>
+      )}
 
       <LeadFormModal
         isOpen={showAddModal}

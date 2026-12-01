@@ -654,8 +654,21 @@ export async function processWebhookPayload(payload) {
               emitToTenant(matchedBusinessId, 'inbox:new_message', payloadData);
               emitToTenant(matchedBusinessId, 'inbox:conversation_updated', { conversation: payloadData.conversation });
 
-              // Trigger Conversational Automation Engine if not opted-out
+              // Trigger Conversational Automation Engine & Auto Lead Capture if not opted-out
               if (!isOptOut) {
+                try {
+                  const { captureLeadFromInboundWebhook } = await import('../leads/leads.service.js');
+                  await captureLeadFromInboundWebhook(matchedBusinessId, {
+                    contactId: contact.id,
+                    phone: from,
+                    contactName: `${contact.first_name || ''} ${contact.last_name || ''}`.trim() || profileName || from,
+                    msgType,
+                    textBody,
+                    rawMsg: msg
+                  });
+                } catch (leadCapErr) {
+                  logger.warn('[Webhook:Fallback] Lead auto-capture notice:', leadCapErr.message);
+                }
                 try {
                   const { handleInboundEvent } = await import('../automations/automationEngine.service.js');
                   await handleInboundEvent({
@@ -810,8 +823,21 @@ export async function processWebhookPayload(payload) {
                 emitToTenant(matchedBusinessId, 'inbox:new_message', socketPayload);
                 emitToTenant(matchedBusinessId, 'inbox:conversation_updated', { conversation: socketPayload.conversation });
 
-                // Trigger Conversational Automation Engine if not opted-out
+                // Trigger Conversational Automation Engine & Auto Lead Capture if not opted-out
                 if (!isOptOut) {
+                  try {
+                    const { captureLeadFromInboundWebhook } = await import('../leads/leads.service.js');
+                    await captureLeadFromInboundWebhook(matchedBusinessId, {
+                      contactId,
+                      phone: from,
+                      contactName: `${contactObj.first_name || ''} ${contactObj.last_name || ''}`.trim() || profileName || from,
+                      msgType,
+                      textBody,
+                      rawMsg: msg
+                    });
+                  } catch (leadCapErr) {
+                    logger.warn('[Webhook:MySQL] Lead auto-capture notice:', leadCapErr.message);
+                  }
                   try {
                     const { handleInboundEvent } = await import('../automations/automationEngine.service.js');
                     await handleInboundEvent({

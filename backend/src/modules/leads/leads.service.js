@@ -1,6 +1,10 @@
 import { executeQuery, isUsingFallback, getMemoryStore, saveMemoryStore } from '../../database/db.js';
 import { encodeHashId, decodeHashId } from '../../utils/hashId.js';
 import { normalizePhone } from '../../utils/phone.js';
+import { emitToTenant } from '../../socket.js';
+import logger from '../../utils/logger.js';
+
+export const DEFAULT_CAPTURE_KEYWORDS = ['interested', 'price', 'rate', 'quotation', 'details'];
 
 export const LEAD_STATUS_OPTIONS_LABELS = {
   new_lead: 'New Lead',
@@ -67,6 +71,34 @@ async function ensureLeadsTables() {
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         INDEX idx_lead_activities_lead (lead_id, created_at),
         INDEX idx_lead_activities_business (business_id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+
+    await executeQuery(`
+      CREATE TABLE IF NOT EXISTS lead_capture_keywords (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        business_id BIGINT UNSIGNED NOT NULL,
+        keyword VARCHAR(120) NOT NULL,
+        sort_order INT NOT NULL DEFAULT 0,
+        is_active TINYINT(1) NOT NULL DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uniq_lck_biz_kw (business_id, keyword),
+        INDEX idx_lck_biz_order (business_id, sort_order)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+
+    await executeQuery(`
+      CREATE TABLE IF NOT EXISTS lead_custom_meta (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        business_id BIGINT UNSIGNED NOT NULL,
+        meta_type VARCHAR(40) NOT NULL,
+        meta_value VARCHAR(100) NOT NULL,
+        label VARCHAR(150) NOT NULL,
+        sort_order INT NOT NULL DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uniq_lcm_biz_type_val (business_id, meta_type, meta_value),
+        INDEX idx_lcm_biz_type (business_id, meta_type, sort_order)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     `);
 
@@ -866,4 +898,611 @@ export async function upsertLeadFromInbox(businessId, payload = {}, user = null)
     },
     user
   );
+}
+
+// =========================================================================
+// Capture Keywords, Lead Settings & Auto-Capture on Inbound WhatsApp Replies
+// =========================================================================
+
+function escapeRegExp(str) {
+  return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function buildKeywordMatcherRegex(keyword) {
+  const clean = String(keyword || '').trim();
+  if (!clean) return null;
+  const escaped = escapeRegExp(clean).replace(/\s+/g, '\\s+');
+  return new RegExp(`(?:^|[^\\p{L}\\p{N}_])${escaped}(?:[^\\p{L}\\p{N}_]|$)`, 'iu');
+}
+
+const NEGATIVE_REPLY_PATTERN = /\b(not\s+interested|no\s+thanks|stop|unsubscribe|stopall|opt\s*out|don'?t\s+(?:want|message|contact)|never\s+interested)\b/i;
+
+export async function ensureDefaultKeywordsSeeded(businessId) {
+  const numBusinessId = Number(businessId);
+  if (!numBusinessId) return;
+
+  await ensureLeadsTables();
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    if (!store.lead_capture_keywords) store.lead_capture_keywords = [];
+    if (!store.lead_custom_meta) store.lead_custom_meta = [];
+
+    const hasInit = store.lead_custom_meta.some(
+      (m) => Number(m.business_id) === numBusinessId && m.meta_type === 'keyword_init'
+    );
+    const hasExisting = store.lead_capture_keywords.some((k) => Number(k.business_id) === numBusinessId);
+
+    if (!hasInit && !hasExisting) {
+      let nextId = Math.max(0, ...store.lead_capture_keywords.map((k) => Number(k.id) || 0)) + 1;
+      DEFAULT_CAPTURE_KEYWORDS.forEach((kw, idx) => {
+        store.lead_capture_keywords.push({
+          id: nextId++,
+          business_id: numBusinessId,
+          keyword: kw,
+          sort_order: idx,
+          is_active: 1,
+          created_at: new Date(),
+          updated_at: new Date()
+        });
+      });
+      const nextMetaId = Math.max(0, ...store.lead_custom_meta.map((m) => Number(m.id) || 0)) + 1;
+      store.lead_custom_meta.push({
+        id: nextMetaId,
+        business_id: numBusinessId,
+        meta_type: 'keyword_init',
+        meta_value: '1',
+        label: 'Initialized',
+        sort_order: 0,
+        created_at: new Date()
+      });
+      saveMemoryStore();
+    }
+    return;
+  }
+
+  await ensureLeadsTables();
+
+  const initRows = await executeQuery(
+    'SELECT id FROM lead_custom_meta WHERE business_id = ? AND meta_type = "keyword_init" LIMIT 1',
+    [numBusinessId]
+  );
+  if (initRows && initRows.length > 0) return;
+
+  const existingRows = await executeQuery(
+    'SELECT COUNT(*) as total FROM lead_capture_keywords WHERE business_id = ?',
+    [numBusinessId]
+  );
+  if (Number(existingRows?.[0]?.total || 0) === 0) {
+    for (let i = 0; i < DEFAULT_CAPTURE_KEYWORDS.length; i += 1) {
+      await executeQuery(
+        `INSERT IGNORE INTO lead_capture_keywords (business_id, keyword, sort_order, is_active)
+         VALUES (?, ?, ?, 1)`,
+        [numBusinessId, DEFAULT_CAPTURE_KEYWORDS[i], i]
+      );
+    }
+  }
+
+  await executeQuery(
+    `INSERT IGNORE INTO lead_custom_meta (business_id, meta_type, meta_value, label, sort_order)
+     VALUES (?, 'keyword_init', '1', 'Initialized', 0)`,
+    [numBusinessId]
+  );
+}
+
+export async function getCaptureSettings(businessId) {
+  const numBusinessId = Number(businessId);
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    const row = (store.lead_custom_meta || []).find(
+      (m) => Number(m.business_id) === numBusinessId && m.meta_type === 'capture_default_status'
+    );
+    return { defaultStatus: row?.meta_value || 'grey_lead' };
+  }
+
+  await ensureLeadsTables();
+  const rows = await executeQuery(
+    'SELECT meta_value FROM lead_custom_meta WHERE business_id = ? AND meta_type = "capture_default_status" LIMIT 1',
+    [numBusinessId]
+  );
+  return { defaultStatus: rows?.[0]?.meta_value || 'grey_lead' };
+}
+
+export async function updateCaptureSettings(businessId, { defaultStatus = 'grey_lead' } = {}) {
+  const numBusinessId = Number(businessId);
+  const cleanStatus = String(defaultStatus || 'grey_lead').trim() || 'grey_lead';
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    if (!store.lead_custom_meta) store.lead_custom_meta = [];
+    const existing = store.lead_custom_meta.find(
+      (m) => Number(m.business_id) === numBusinessId && m.meta_type === 'capture_default_status'
+    );
+    if (existing) {
+      existing.meta_value = cleanStatus;
+    } else {
+      const nextId = Math.max(0, ...store.lead_custom_meta.map((m) => Number(m.id) || 0)) + 1;
+      store.lead_custom_meta.push({
+        id: nextId,
+        business_id: numBusinessId,
+        meta_type: 'capture_default_status',
+        meta_value: cleanStatus,
+        label: LEAD_STATUS_LABELS[cleanStatus] || cleanStatus,
+        sort_order: 0,
+        created_at: new Date()
+      });
+    }
+    saveMemoryStore();
+    return { defaultStatus: cleanStatus };
+  }
+
+  await ensureLeadsTables();
+  await executeQuery(
+    'DELETE FROM lead_custom_meta WHERE business_id = ? AND meta_type = "capture_default_status"',
+    [numBusinessId]
+  );
+  await executeQuery(
+    `INSERT INTO lead_custom_meta (business_id, meta_type, meta_value, label, sort_order)
+     VALUES (?, 'capture_default_status', ?, ?, 0)`,
+    [numBusinessId, cleanStatus, LEAD_STATUS_LABELS[cleanStatus] || cleanStatus]
+  );
+  return { defaultStatus: cleanStatus };
+}
+
+export async function listCaptureKeywords(businessId) {
+  const numBusinessId = Number(businessId);
+  await ensureDefaultKeywordsSeeded(numBusinessId);
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    return (store.lead_capture_keywords || [])
+      .filter((k) => Number(k.business_id) === numBusinessId)
+      .sort((a, b) => Number(a.sort_order || 0) - Number(b.sort_order || 0) || Number(a.id) - Number(b.id));
+  }
+
+  return executeQuery(
+    `SELECT id, business_id, keyword, sort_order, is_active, created_at, updated_at
+     FROM lead_capture_keywords
+     WHERE business_id = ?
+     ORDER BY sort_order ASC, id ASC`,
+    [numBusinessId]
+  );
+}
+
+export async function createCaptureKeyword(businessId, { keyword, sort_order } = {}) {
+  const numBusinessId = Number(businessId);
+  const cleanKw = String(keyword || '').trim().toLowerCase();
+  if (!cleanKw) {
+    const err = new Error('Keyword name is required.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  await ensureDefaultKeywordsSeeded(numBusinessId);
+  const existingList = await listCaptureKeywords(numBusinessId);
+  const nextOrder =
+    sort_order !== undefined && sort_order !== '' && Number.isFinite(Number(sort_order))
+      ? Number(sort_order)
+      : existingList.length > 0
+      ? Math.max(...existingList.map((k) => Number(k.sort_order || 0))) + 1
+      : 0;
+
+  if (existingList.some((k) => String(k.keyword || '').trim().toLowerCase() === cleanKw)) {
+    const err = new Error(`Keyword "${cleanKw}" already exists.`);
+    err.statusCode = 409;
+    throw err;
+  }
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    const nextId = Math.max(0, ...store.lead_capture_keywords.map((k) => Number(k.id) || 0)) + 1;
+    const item = {
+      id: nextId,
+      business_id: numBusinessId,
+      keyword: cleanKw,
+      sort_order: nextOrder,
+      is_active: 1,
+      created_at: new Date(),
+      updated_at: new Date()
+    };
+    store.lead_capture_keywords.push(item);
+    saveMemoryStore();
+    return item;
+  }
+
+  const res = await executeQuery(
+    `INSERT INTO lead_capture_keywords (business_id, keyword, sort_order, is_active)
+     VALUES (?, ?, ?, 1)`,
+    [numBusinessId, cleanKw, nextOrder]
+  );
+  const rows = await executeQuery(
+    'SELECT * FROM lead_capture_keywords WHERE id = ? AND business_id = ? LIMIT 1',
+    [res.insertId, numBusinessId]
+  );
+  return rows?.[0];
+}
+
+export async function updateCaptureKeyword(businessId, kwId, { keyword, sort_order, is_active } = {}) {
+  const numBusinessId = Number(businessId);
+  const idNum = Number(kwId);
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    const target = (store.lead_capture_keywords || []).find(
+      (k) => Number(k.id) === idNum && Number(k.business_id) === numBusinessId
+    );
+    if (!target) {
+      const err = new Error('Capture keyword not found.');
+      err.statusCode = 404;
+      throw err;
+    }
+    if (keyword !== undefined) {
+      const clean = String(keyword || '').trim().toLowerCase();
+      if (!clean) {
+        const err = new Error('Keyword name cannot be empty.');
+        err.statusCode = 400;
+        throw err;
+      }
+      target.keyword = clean;
+    }
+    if (sort_order !== undefined && Number.isFinite(Number(sort_order))) {
+      target.sort_order = Number(sort_order);
+    }
+    if (is_active !== undefined) {
+      target.is_active = is_active ? 1 : 0;
+    }
+    target.updated_at = new Date();
+    saveMemoryStore();
+    return target;
+  }
+
+  await ensureLeadsTables();
+  const rows = await executeQuery(
+    'SELECT * FROM lead_capture_keywords WHERE id = ? AND business_id = ? LIMIT 1',
+    [idNum, numBusinessId]
+  );
+  if (!rows || rows.length === 0) {
+    const err = new Error('Capture keyword not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const updates = [];
+  const params = [];
+  if (keyword !== undefined) {
+    const clean = String(keyword || '').trim().toLowerCase();
+    if (!clean) {
+      const err = new Error('Keyword name cannot be empty.');
+      err.statusCode = 400;
+      throw err;
+    }
+    updates.push('keyword = ?');
+    params.push(clean);
+  }
+  if (sort_order !== undefined && Number.isFinite(Number(sort_order))) {
+    updates.push('sort_order = ?');
+    params.push(Number(sort_order));
+  }
+  if (is_active !== undefined) {
+    updates.push('is_active = ?');
+    params.push(is_active ? 1 : 0);
+  }
+
+  if (updates.length > 0) {
+    params.push(idNum, numBusinessId);
+    await executeQuery(
+      `UPDATE lead_capture_keywords SET ${updates.join(', ')}, updated_at = NOW() WHERE id = ? AND business_id = ?`,
+      params
+    );
+  }
+
+  const updated = await executeQuery(
+    'SELECT * FROM lead_capture_keywords WHERE id = ? AND business_id = ? LIMIT 1',
+    [idNum, numBusinessId]
+  );
+  return updated?.[0];
+}
+
+export async function deleteCaptureKeyword(businessId, kwId) {
+  const numBusinessId = Number(businessId);
+  const idNum = Number(kwId);
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    const before = (store.lead_capture_keywords || []).length;
+    store.lead_capture_keywords = (store.lead_capture_keywords || []).filter(
+      (k) => !(Number(k.id) === idNum && Number(k.business_id) === numBusinessId)
+    );
+    if (store.lead_capture_keywords.length === before) {
+      const err = new Error('Capture keyword not found.');
+      err.statusCode = 404;
+      throw err;
+    }
+    saveMemoryStore();
+    return { deleted: true };
+  }
+
+  await ensureLeadsTables();
+  const res = await executeQuery(
+    'DELETE FROM lead_capture_keywords WHERE id = ? AND business_id = ?',
+    [idNum, numBusinessId]
+  );
+  if (!res?.affectedRows) {
+    const err = new Error('Capture keyword not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+  return { deleted: true };
+}
+
+export async function listLeadCustomMeta(businessId) {
+  const numBusinessId = Number(businessId);
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    return (store.lead_custom_meta || [])
+      .filter((m) => Number(m.business_id) === numBusinessId && (m.meta_type === 'status' || m.meta_type === 'source'))
+      .sort((a, b) => Number(a.sort_order || 0) - Number(b.sort_order || 0) || Number(a.id) - Number(b.id));
+  }
+
+  await ensureLeadsTables();
+  return executeQuery(
+    `SELECT id, meta_type, meta_value, label, sort_order, created_at
+     FROM lead_custom_meta
+     WHERE business_id = ? AND meta_type IN ('status', 'source')
+     ORDER BY sort_order ASC, id ASC`,
+    [numBusinessId]
+  );
+}
+
+export async function createLeadCustomMeta(businessId, { metaType, label, sort_order = 0 } = {}) {
+  const numBusinessId = Number(businessId);
+  const cleanType = metaType === 'source' ? 'source' : 'status';
+  const cleanLabel = String(label || '').trim();
+  if (!cleanLabel) {
+    const err = new Error('Name is required.');
+    err.statusCode = 400;
+    throw err;
+  }
+  const cleanValue =
+    cleanType === 'source'
+      ? cleanLabel
+      : cleanLabel.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    if (!store.lead_custom_meta) store.lead_custom_meta = [];
+    const dup = store.lead_custom_meta.find(
+      (m) => Number(m.business_id) === numBusinessId && m.meta_type === cleanType && m.meta_value === cleanValue
+    );
+    if (dup) {
+      const err = new Error(`"${cleanLabel}" already exists.`);
+      err.statusCode = 409;
+      throw err;
+    }
+    const nextId = Math.max(0, ...store.lead_custom_meta.map((m) => Number(m.id) || 0)) + 1;
+    const item = {
+      id: nextId,
+      business_id: numBusinessId,
+      meta_type: cleanType,
+      meta_value: cleanValue,
+      label: cleanLabel,
+      sort_order: Number(sort_order) || 0,
+      created_at: new Date()
+    };
+    store.lead_custom_meta.push(item);
+    saveMemoryStore();
+    return item;
+  }
+
+  await ensureLeadsTables();
+  const res = await executeQuery(
+    `INSERT INTO lead_custom_meta (business_id, meta_type, meta_value, label, sort_order)
+     VALUES (?, ?, ?, ?, ?)`,
+    [numBusinessId, cleanType, cleanValue, cleanLabel, Number(sort_order) || 0]
+  );
+  const rows = await executeQuery('SELECT * FROM lead_custom_meta WHERE id = ? LIMIT 1', [res.insertId]);
+  return rows?.[0];
+}
+
+export async function deleteLeadCustomMeta(businessId, metaId) {
+  const numBusinessId = Number(businessId);
+  const idNum = Number(metaId);
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    store.lead_custom_meta = (store.lead_custom_meta || []).filter(
+      (m) => !(Number(m.id) === idNum && Number(m.business_id) === numBusinessId)
+    );
+    saveMemoryStore();
+    return { deleted: true };
+  }
+  await ensureLeadsTables();
+  await executeQuery('DELETE FROM lead_custom_meta WHERE id = ? AND business_id = ?', [idNum, numBusinessId]);
+  return { deleted: true };
+}
+
+/**
+ * Evaluate incoming WhatsApp reply (free-text or interactive/template button click)
+ * against company Capture Keywords and automatically add/update Lead in Manage Customer Leads.
+ */
+export async function captureLeadFromInboundWebhook(
+  businessId,
+  { contactId = null, phone = null, contactName = null, msgType = 'text', textBody = '', rawMsg = null } = {}
+) {
+  try {
+    const numBusinessId = Number(businessId);
+    if (!numBusinessId || !phone) return null;
+
+    const btnTitle =
+      rawMsg?.interactive?.button_reply?.title ||
+      rawMsg?.interactive?.list_reply?.title ||
+      rawMsg?.button?.text ||
+      '';
+    const btnPayload =
+      rawMsg?.interactive?.button_reply?.id ||
+      rawMsg?.interactive?.list_reply?.id ||
+      rawMsg?.button?.payload ||
+      '';
+
+    const candidates = [textBody, btnTitle, btnPayload]
+      .map((v) => String(v || '').trim())
+      .filter(Boolean);
+
+    if (candidates.length === 0) return null;
+
+    const keywords = await listCaptureKeywords(numBusinessId);
+    const activeKeywords = (keywords || []).filter((k) => k.is_active !== 0 && String(k.keyword || '').trim());
+    if (activeKeywords.length === 0) return null;
+
+    let matchedKeyword = null;
+    let matchedCandidate = candidates[0];
+
+    for (const candidate of candidates) {
+      const isNegativeCandidate = NEGATIVE_REPLY_PATTERN.test(candidate);
+      for (const kwRow of activeKeywords) {
+        const kwText = String(kwRow.keyword || '').trim();
+        // Do not let "Not Interested" trigger a positive keyword like "interested" unless keyword itself starts with "not "/"no "
+        if (isNegativeCandidate && !/^(not|no|never)\b/i.test(kwText)) {
+          continue;
+        }
+        const regex = buildKeywordMatcherRegex(kwText);
+        if (regex && regex.test(candidate)) {
+          matchedKeyword = kwText;
+          matchedCandidate = candidate;
+          break;
+        }
+      }
+      if (matchedKeyword) break;
+    }
+
+    if (!matchedKeyword) return null;
+
+    const isButtonReply =
+      msgType === 'button' ||
+      msgType === 'interactive' ||
+      Boolean(btnTitle || btnPayload);
+
+    // Resolve most recent campaign sent to this contact for attribution
+    let campaignName = null;
+    try {
+      if (isUsingFallback()) {
+        const store = getMemoryStore();
+        const normPhone = String(phone).replace(/\D/g, '').slice(-10);
+        const rec = (store.campaign_recipients || [])
+          .filter(
+            (r) =>
+              Number(r.business_id) === numBusinessId &&
+              ((contactId && Number(r.contact_id) === Number(contactId)) ||
+                (normPhone && String(r.phone || '').replace(/\D/g, '').slice(-10) === normPhone))
+          )
+          .sort((a, b) => Number(b.id) - Number(a.id))[0];
+        if (rec) {
+          const camp = (store.campaigns || []).find((c) => Number(c.id) === Number(rec.campaign_id));
+          if (camp?.name) campaignName = camp.name;
+        }
+      } else {
+        const normPhone = String(phone).replace(/\D/g, '').slice(-10);
+        const campRows = await executeQuery(
+          `SELECT c.name
+           FROM campaign_recipients cr
+           JOIN campaigns c ON c.id = cr.campaign_id
+           WHERE cr.business_id = ?
+             AND (
+               (? IS NOT NULL AND cr.contact_id = ?)
+               OR RIGHT(REPLACE(REPLACE(cr.phone, '+', ''), ' ', ''), 10) = ?
+             )
+           ORDER BY COALESCE(cr.sent_at, cr.created_at) DESC, cr.id DESC
+           LIMIT 1`,
+          [numBusinessId, contactId || null, contactId || null, normPhone]
+        );
+        if (campRows?.[0]?.name) {
+          campaignName = campRows[0].name;
+        }
+      }
+    } catch (_) {}
+
+    const { defaultStatus } = await getCaptureSettings(numBusinessId);
+    const triggerDesc = isButtonReply
+      ? `Button clicked: "${matchedCandidate}" (matched keyword "${matchedKeyword}")`
+      : `Chat reply: "${matchedCandidate}" (matched keyword "${matchedKeyword}")`;
+
+    const existingLead = await findLeadByContactOrPhone(numBusinessId, {
+      contactId,
+      phone
+    });
+
+    let resultLead = existingLead;
+
+    if (existingLead) {
+      // Update campaign_name if not previously recorded and log the reply activity
+      if (campaignName && !existingLead.campaign_name) {
+        if (isUsingFallback()) {
+          const store = getMemoryStore();
+          const target = (store.leads || []).find((l) => Number(l.id) === existingLead.id);
+          if (target) {
+            target.campaign_name = campaignName;
+            saveMemoryStore();
+          }
+        } else {
+          await executeQuery(
+            'UPDATE leads SET campaign_name = ?, updated_at = NOW() WHERE id = ? AND business_id = ?',
+            [campaignName, existingLead.id, numBusinessId]
+          );
+        }
+      }
+
+      await recordLeadActivity({
+        leadId: existingLead.id,
+        businessId: numBusinessId,
+        activityType: 'keyword_capture',
+        title: `Auto-Capture Keyword: "${matchedKeyword}"`,
+        description: triggerDesc,
+        actorName: 'WhatsApp Auto-Capture'
+      });
+
+      resultLead = await getLeadById(numBusinessId, existingLead.id);
+    } else {
+      resultLead = await createLead(
+        numBusinessId,
+        {
+          name: contactName || phone || 'WhatsApp Contact',
+          phone,
+          source: 'WhatsApp',
+          status: defaultStatus || 'grey_lead',
+          campaign_name: campaignName,
+          added_by: isButtonReply
+            ? `Auto-Capture (Button: ${matchedKeyword})`
+            : `Auto-Capture (Keyword: ${matchedKeyword})`
+        },
+        { name: 'WhatsApp Auto-Capture' }
+      );
+
+      if (resultLead?.id) {
+        await recordLeadActivity({
+          leadId: resultLead.id,
+          businessId: numBusinessId,
+          activityType: 'keyword_capture',
+          title: `Captured via "${matchedKeyword}"`,
+          description: triggerDesc,
+          actorName: 'WhatsApp Auto-Capture'
+        });
+      }
+    }
+
+    try {
+      emitToTenant(numBusinessId, 'leads:updated', {
+        lead: resultLead,
+        matchedKeyword,
+        trigger: isButtonReply ? 'button' : 'keyword'
+      });
+    } catch (_) {}
+
+    logger.info(
+      `🎯 [LeadAutoCapture] Captured lead ${phone} for biz ${numBusinessId} via ${isButtonReply ? 'button' : 'keyword'} "${matchedKeyword}"`
+    );
+
+    return resultLead;
+  } catch (err) {
+    logger.warn(`[LeadAutoCapture] Non-fatal error while evaluating inbound lead capture: ${err.message}`);
+    return null;
+  }
 }
