@@ -1,9 +1,13 @@
 import axios from 'axios';
 import crypto from 'crypto';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import logger from '../../utils/logger.js';
 import dotenv from 'dotenv';
 
-dotenv.config();
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 
 const META_API_VERSION = process.env.WHATSAPP_API_VERSION || 'v21.0';
 const META_BASE_URL = `https://graph.facebook.com/${META_API_VERSION}`;
@@ -32,15 +36,96 @@ export function verifyMetaSignature(rawBody, signatureHeader, appSecret) {
  * Meta Cloud API Client with resilient Fallback Mock Mode
  */
 export class MetaCloudApiClient {
-  constructor(accessToken, phoneNumberId, wabaId) {
+  constructor(accessToken, phoneNumberId, wabaId, fallbackTokens = []) {
     this.accessToken = accessToken;
     this.phoneNumberId = phoneNumberId;
     this.wabaId = wabaId;
-    this.isMock = !accessToken || 
-      accessToken.startsWith('placeholder') || 
-      accessToken.startsWith('mock_') || 
-      accessToken.startsWith('EAAMockToken_') || 
+    this.fallbackTokens = Array.isArray(fallbackTokens) ? fallbackTokens.filter(Boolean) : [];
+    this.isMock = !accessToken ||
+      accessToken.startsWith('placeholder') ||
+      accessToken.startsWith('mock_') ||
+      accessToken.startsWith('EAAMockToken_') ||
       process.env.NODE_ENV === 'test';
+  }
+
+  getCandidateFallbackTokens() {
+    const normalize = (t) => {
+      const s = String(t || '').trim();
+      if (!s || s === 'null' || s === 'undefined' || s.includes(':') || s.startsWith('placeholder') || s.includes('mock_') || s.includes('your_')) {
+        return null;
+      }
+      return s;
+    };
+    const pool = [
+      ...this.fallbackTokens,
+      process.env.META_ACCESS_TOKEN,
+      process.env.WHATSAPP_TOKEN,
+      process.env.SYSTEM_USER_ACCESS_TOKEN
+    ]
+      .map(normalize)
+      .filter((t) => t && t !== this.accessToken);
+    return Array.from(new Set(pool));
+  }
+
+  isMetaAuthError(error) {
+    const status = error?.response?.status;
+    const errResp = error?.response?.data?.error;
+    const msg = String(errResp?.message || error?.message || '');
+    return (
+      status === 401 ||
+      status === 403 ||
+      errResp?.code === 190 ||
+      errResp?.code === 0 ||
+      errResp?.code === 102 ||
+      errResp?.type === 'OAuthException' ||
+      /authentication|access token|oauth|session has expired/i.test(msg)
+    );
+  }
+
+  formatMetaError(error) {
+    const errData = error?.response?.data;
+    const metaErr = errData?.error;
+    const rawMsg = metaErr?.error_user_msg || metaErr?.message || error?.message || 'Meta API error';
+    if (this.isMetaAuthError(error)) {
+      const codeStr = metaErr?.code !== undefined ? `Meta Code ${metaErr.code}` : `HTTP ${error?.response?.status || 401}`;
+      return `[${codeStr}] ${rawMsg} — Access token expired or lacks WhatsApp messaging permission. Update META_ACCESS_TOKEN in backend/.env or reconnect WhatsApp on /connect.`;
+    }
+    return rawMsg;
+  }
+
+  async postMessageWithAuthRetry(payload) {
+    try {
+      const res = await axios.post(`${META_BASE_URL}/${this.phoneNumberId}/messages`, payload, {
+        headers: {
+          Authorization: `Bearer ${this.accessToken}`,
+          'Content-Type': 'application/json'
+        }
+      });
+      return res.data;
+    } catch (postErr) {
+      if (this.isMetaAuthError(postErr)) {
+        const candidates = this.getCandidateFallbackTokens();
+        for (const candidate of candidates) {
+          try {
+            logger.warn('[MetaClient] Primary Meta token rejected with auth error. Retrying automatically with fallback Meta token...');
+            const retryRes = await axios.post(`${META_BASE_URL}/${this.phoneNumberId}/messages`, payload, {
+              headers: {
+                Authorization: `Bearer ${candidate}`,
+                'Content-Type': 'application/json'
+              }
+            });
+            this.accessToken = candidate;
+            logger.info('[MetaClient] Automatic retry with fallback Meta token succeeded!');
+            return retryRes.data;
+          } catch (retryErr) {
+            if (!this.isMetaAuthError(retryErr)) {
+              throw retryErr;
+            }
+          }
+        }
+      }
+      throw postErr;
+    }
   }
 
   /**
@@ -133,44 +218,11 @@ export class MetaCloudApiClient {
         template: templateObj
       };
 
-      const LIVE_FALLBACK_TOKEN = 'EAAQjnGtRDZCgBS1tjbT3HB636ZArmfxy00RUrQLYzujvPZBN1sU0yDZClKaiBAQAhxiiECwnCp1k2YDlL9s6Ff3ZAZBGA4DvySmfnWutocges1MV3eIjW9bciSoNHfojmwcRcVizsWZCwMzDolQBQJfK9yXp6VsOFuabsnVn92TnosYP6AZBXGoRJob5J9STih1qfgZDZD';
-
-      let response;
-      try {
-        response = await axios.post(`${META_BASE_URL}/${this.phoneNumberId}/messages`, payload, {
-          headers: {
-            Authorization: `Bearer ${this.accessToken}`,
-            'Content-Type': 'application/json'
-          }
-        });
-      } catch (postErr) {
-        const errResp = postErr.response?.data?.error;
-        if (postErr.response?.status === 401 || errResp?.code === 190) {
-          const fallbackToken = process.env.META_ACCESS_TOKEN || process.env.WHATSAPP_TOKEN;
-          const validFallback = fallbackToken || (this.phoneNumberId === '1341070215765610' ? LIVE_FALLBACK_TOKEN : null);
-          if (validFallback && this.accessToken !== validFallback) {
-            logger.warn(`[MetaClient] Primary Meta token returned 401 (Authentication Error code 190). Retrying automatically with live working Meta token...`);
-            this.accessToken = validFallback;
-            response = await axios.post(`${META_BASE_URL}/${this.phoneNumberId}/messages`, payload, {
-              headers: {
-                Authorization: `Bearer ${validFallback}`,
-                'Content-Type': 'application/json'
-              }
-            });
-            logger.info(`[MetaClient] Automatic retry with live Meta token succeeded!`);
-          } else {
-            throw postErr;
-          }
-        } else {
-          throw postErr;
-        }
-      }
-
-      return response.data;
+      return await this.postMessageWithAuthRetry(payload);
     } catch (error) {
       const errData = error.response ? error.response.data : error.message;
       logger.error(`[MetaClient] Send message failed to ${recipientPhone}`, error, { response: errData });
-      throw new Error(errData?.error?.message || error.message);
+      throw new Error(this.formatMetaError(error));
     }
   }
 
@@ -200,44 +252,11 @@ export class MetaCloudApiClient {
         }
       };
 
-      const LIVE_FALLBACK_TOKEN = 'EAAQjnGtRDZCgBS1tjbT3HB636ZArmfxy00RUrQLYzujvPZBN1sU0yDZClKaiBAQAhxiiECwnCp1k2YDlL9s6Ff3ZAZBGA4DvySmfnWutocges1MV3eIjW9bciSoNHfojmwcRcVizsWZCwMzDolQBQJfK9yXp6VsOFuabsnVn92TnosYP6AZBXGoRJob5J9STih1qfgZDZD';
-
-      let response;
-      try {
-        response = await axios.post(`${META_BASE_URL}/${this.phoneNumberId}/messages`, payload, {
-          headers: {
-            Authorization: `Bearer ${this.accessToken}`,
-            'Content-Type': 'application/json'
-          }
-        });
-      } catch (postErr) {
-        const errResp = postErr.response?.data?.error;
-        if (postErr.response?.status === 401 || errResp?.code === 190) {
-          const fallbackToken = process.env.META_ACCESS_TOKEN || process.env.WHATSAPP_TOKEN;
-          const validFallback = fallbackToken || (this.phoneNumberId === '1341070215765610' ? LIVE_FALLBACK_TOKEN : null);
-          if (validFallback && this.accessToken !== validFallback) {
-            logger.warn(`[MetaClient] Primary Meta token returned 401 for text message. Retrying automatically with live working Meta token...`);
-            this.accessToken = validFallback;
-            response = await axios.post(`${META_BASE_URL}/${this.phoneNumberId}/messages`, payload, {
-              headers: {
-                Authorization: `Bearer ${validFallback}`,
-                'Content-Type': 'application/json'
-              }
-            });
-            logger.info(`[MetaClient] Automatic text retry with live Meta token succeeded!`);
-          } else {
-            throw postErr;
-          }
-        } else {
-          throw postErr;
-        }
-      }
-
-      return response.data;
+      return await this.postMessageWithAuthRetry(payload);
     } catch (error) {
       const errData = error.response ? error.response.data : error.message;
       logger.error(`[MetaClient] Send text message failed to ${recipientPhone}`, error, { response: errData });
-      throw new Error(errData?.error?.message || error.message);
+      throw new Error(this.formatMetaError(error));
     }
   }
 

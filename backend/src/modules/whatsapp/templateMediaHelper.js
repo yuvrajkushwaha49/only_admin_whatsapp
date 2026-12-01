@@ -202,28 +202,42 @@ export async function uploadLocalFileToMetaMedia(client, filePath, mimeType, fil
   }
 
   const buffer = fs.readFileSync(filePath);
-  const form = new FormData();
-  form.append('messaging_product', 'whatsapp');
-  form.append('type', mimeType);
-  form.append('file', new Blob([buffer], { type: mimeType }), filename || path.basename(filePath));
+  const tokensToTry = [
+    client.accessToken,
+    ...(typeof client.getCandidateFallbackTokens === 'function' ? client.getCandidateFallbackTokens() : [])
+  ].filter(Boolean);
 
-  const res = await fetch(`${META_BASE_URL}/${client.phoneNumberId}/media`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${client.accessToken}`
-    },
-    body: form,
-    signal: AbortSignal.timeout(60000)
-  });
+  let lastErrMsg = 'Failed to upload media file to Meta';
+  for (const tok of tokensToTry) {
+    const form = new FormData();
+    form.append('messaging_product', 'whatsapp');
+    form.append('type', mimeType);
+    form.append('file', new Blob([buffer], { type: mimeType }), filename || path.basename(filePath));
 
-  const data = await res.json();
-  if (!res.ok || !data?.id) {
-    const errMsg = data?.error?.error_user_msg || data?.error?.message || 'Failed to upload media file to Meta';
-    throw new Error(errMsg);
+    const res = await fetch(`${META_BASE_URL}/${client.phoneNumberId}/media`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${tok}`
+      },
+      body: form,
+      signal: AbortSignal.timeout(60000)
+    });
+
+    const data = await res.json();
+    if (res.ok && data?.id) {
+      if (tok !== client.accessToken) {
+        client.accessToken = tok;
+      }
+      logger.info(`[TemplateMediaHelper] Uploaded "${filename || path.basename(filePath)}" to Meta Media API -> id: ${data.id}`);
+      return data.id;
+    }
+
+    lastErrMsg = data?.error?.error_user_msg || data?.error?.message || 'Failed to upload media file to Meta';
+    const isAuthErr = res.status === 401 || res.status === 403 || data?.error?.code === 190 || data?.error?.code === 0 || /authentication|access token|oauth/i.test(lastErrMsg);
+    if (!isAuthErr) break;
   }
 
-  logger.info(`[TemplateMediaHelper] Uploaded "${filename || path.basename(filePath)}" to Meta Media API -> id: ${data.id}`);
-  return data.id;
+  throw new Error(lastErrMsg);
 }
 
 /**

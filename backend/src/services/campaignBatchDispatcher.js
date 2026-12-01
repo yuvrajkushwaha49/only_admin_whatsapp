@@ -73,6 +73,13 @@ export async function processCampaignBatch(campaign) {
       const single = await executeQuery('SELECT * FROM whatsapp_accounts WHERE id = ? LIMIT 1', [campaign.whatsapp_account_id]);
       if (single?.[0]) senderAccounts = [single[0]];
     }
+    if (senderAccounts.length === 0) {
+      const primaryAcc = await executeQuery(
+        'SELECT * FROM whatsapp_accounts WHERE business_id = ? AND status = "connected" ORDER BY is_primary DESC, id DESC LIMIT 1',
+        [businessId]
+      );
+      if (primaryAcc?.[0]) senderAccounts = [primaryAcc[0]];
+    }
   }
 
   // Safety: Template Approval Check
@@ -176,31 +183,35 @@ export async function processCampaignBatch(campaign) {
         return t;
       };
 
-      const liveFallbackToken = 'EAAQjnGtRDZCgBS1tjbT3HB636ZArmfxy00RUrQLYzujvPZBN1sU0yDZClKaiBAQAhxiiECwnCp1k2YDlL9s6Ff3ZAZBGA4DvySmfnWutocges1MV3eIjW9bciSoNHfojmwcRcVizsWZCwMzDolQBQJfK9yXp6VsOFuabsnVn92TnosYP6AZBXGoRJob5J9STih1qfgZDZD';
+      const envToken = normalizeUsableToken(
+        process.env.META_ACCESS_TOKEN || process.env.WHATSAPP_TOKEN || process.env.SYSTEM_USER_ACCESS_TOKEN
+      );
 
       let tokenToUse = activeAccount?.access_token_encrypted
         ? normalizeUsableToken(decryptToken(activeAccount.access_token_encrypted))
         : null;
 
-      // Try sibling connected accounts in same workspace/WABA if primary token couldn't decrypt
-      if (!tokenToUse && senderAccounts.length > 1) {
-        for (const altAcc of senderAccounts) {
-          const candidate = normalizeUsableToken(decryptToken(altAcc?.access_token_encrypted));
-          if (candidate) {
-            tokenToUse = candidate;
-            break;
-          }
+      const fallbackTokens = [];
+      for (const altAcc of senderAccounts) {
+        const candidate = normalizeUsableToken(decryptToken(altAcc?.access_token_encrypted));
+        if (candidate && candidate !== tokenToUse) {
+          fallbackTokens.push(candidate);
         }
+      }
+      if (envToken && envToken !== tokenToUse) {
+        fallbackTokens.push(envToken);
+      }
+
+      if (!tokenToUse && fallbackTokens.length > 0) {
+        tokenToUse = fallbackTokens.shift();
       }
 
       if (process.env.NODE_ENV === 'test') {
         tokenToUse = 'mock_token_test';
-      } else if (!tokenToUse) {
-        tokenToUse = normalizeUsableToken(process.env.META_ACCESS_TOKEN || process.env.WHATSAPP_TOKEN) || liveFallbackToken;
       }
 
-      const phoneIdToUse = activeAccount?.phone_number_id || process.env.META_PHONE_NUMBER_ID || '1341070215765610';
-      const wabaIdToUse = activeAccount?.waba_id || process.env.META_WABA_ID || '1618945099958602';
+      const phoneIdToUse = activeAccount?.phone_number_id || process.env.META_PHONE_NUMBER_ID || process.env.WHATSAPP_PHONE_NUMBER_ID;
+      const wabaIdToUse = activeAccount?.waba_id || process.env.META_WABA_ID || process.env.WHATSAPP_WABA_ID;
 
       if (!tokenToUse || !phoneIdToUse) {
         totalFailedInRun++;
@@ -209,12 +220,12 @@ export async function processCampaignBatch(campaign) {
           status: 'failed',
           skipReason: null,
           providerMessageId: null,
-          errorMessage: 'Missing WhatsApp Cloud API credentials'
+          errorMessage: 'Missing WhatsApp Cloud API credentials (access token or phone_number_id)'
         });
         continue;
       }
 
-      const client = new MetaCloudApiClient(tokenToUse, phoneIdToUse, wabaIdToUse);
+      const client = new MetaCloudApiClient(tokenToUse, phoneIdToUse, wabaIdToUse, fallbackTokens);
 
       let templateName = template?.name || 'welcome_msg';
       let languageCode = template?.language || (templateName === 'welcome_msg' ? 'en' : 'en_US');
