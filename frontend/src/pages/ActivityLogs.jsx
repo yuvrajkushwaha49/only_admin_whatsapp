@@ -350,13 +350,6 @@ export default function ActivityLogs() {
             >
               Team & Roles
             </button>
-            <button
-              type="button"
-              className={`logs-category-btn ${category === 'BILLING' ? 'active' : ''}`}
-              onClick={() => { setCategory('BILLING'); setCurrentPage(1); }}
-            >
-              Billing
-            </button>
           </div>
         </div>
 
