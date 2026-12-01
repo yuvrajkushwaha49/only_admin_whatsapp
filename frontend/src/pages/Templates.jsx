@@ -70,11 +70,9 @@ export default function Templates() {
   const [activeFilter, setActiveFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
-  const [languageFilter, setLanguageFilter] = useState('ALL');
 
-  // Multi-Tenant Account State
+  // Account State (Single Primary Number)
   const [accounts, setAccounts] = useState([]);
-  const [selectedAccountId, setSelectedAccountId] = useState('ALL');
   const [formAccountId, setFormAccountId] = useState('');
 
   // Modals & Feedback
@@ -222,7 +220,7 @@ export default function Templates() {
 
   useEffect(() => {
     fetchTemplates();
-  }, [activeFilter, categoryFilter, languageFilter, selectedAccountId]);
+  }, [activeFilter, categoryFilter]);
 
   // Debounce search query so typing automatically updates templates and stats
   useEffect(() => {
@@ -253,9 +251,7 @@ export default function Templates() {
 
   const handleOpenCreateModal = () => {
     setFormError('');
-    if (selectedAccountId && selectedAccountId !== 'ALL') {
-      setFormAccountId(selectedAccountId);
-    } else if (accounts.length > 0) {
+    if (accounts.length > 0) {
       const defaultAcc = accounts.find(a => a.is_primary) || accounts.find(a => a.is_default) || accounts[0];
       setFormAccountId(defaultAcc.id);
     }
@@ -268,8 +264,6 @@ export default function Templates() {
       const params = {};
       if (activeFilter !== 'ALL') params.status = activeFilter;
       if (categoryFilter !== 'ALL') params.category = categoryFilter;
-      if (languageFilter !== 'ALL') params.language = languageFilter;
-      if (selectedAccountId !== 'ALL') params.accountId = selectedAccountId;
       if (searchQuery.trim()) params.search = searchQuery.trim();
 
       const res = await api.get('/whatsapp/templates', { params });
@@ -341,9 +335,7 @@ export default function Templates() {
     try {
       setSyncing(true);
       setFeedbackMsg(null);
-      const res = await api.post('/whatsapp/templates/sync', {
-        accountId: selectedAccountId !== 'ALL' ? selectedAccountId : undefined
-      });
+      const res = await api.post('/whatsapp/templates/sync', {});
       const nextUntil = res.data?.nextSyncAt
         ? new Date(res.data.nextSyncAt).getTime()
         : Date.now() + META_SYNC_COOLDOWN_MS;
@@ -453,7 +445,6 @@ export default function Templates() {
     setQuickTestPhone('');
     setQuickTestSenderAccountId(
       tpl.whatsapp_account_id ||
-      (selectedAccountId && selectedAccountId !== 'ALL' ? selectedAccountId : '') ||
       accounts[0]?.id ||
       ''
     );
@@ -642,13 +633,11 @@ export default function Templates() {
     }
   };
 
-  const hasActiveFilters = activeFilter !== 'ALL' || categoryFilter !== 'ALL' || languageFilter !== 'ALL' || selectedAccountId !== 'ALL' || searchQuery.trim() !== '';
+  const hasActiveFilters = activeFilter !== 'ALL' || categoryFilter !== 'ALL' || searchQuery.trim() !== '';
 
   const clearAllFilters = () => {
     setActiveFilter('ALL');
     setCategoryFilter('ALL');
-    setLanguageFilter('ALL');
-    setSelectedAccountId('ALL');
     setSearchQuery('');
   };
 
@@ -973,23 +962,6 @@ export default function Templates() {
           <div className="mt-filter-selects">
             <select
               className="mt-filter-select"
-              value={selectedAccountId}
-              onChange={(e) => setSelectedAccountId(e.target.value)}
-            >
-              <option value="ALL">All Accounts</option>
-              {accounts.map(acc => {
-                const name = acc.display_name || acc.verified_name || acc.account_name || 'WhatsApp Account';
-                const phone = acc.phone_number || acc.display_phone_number;
-                return (
-                  <option key={acc.id} value={acc.id}>
-                    {phone ? `${name} (${phone})` : name}
-                  </option>
-                );
-              })}
-            </select>
-
-            <select
-              className="mt-filter-select"
               value={activeFilter}
               onChange={(e) => setActiveFilter(e.target.value)}
             >
@@ -1009,17 +981,6 @@ export default function Templates() {
               <option value="MARKETING">Marketing</option>
               <option value="UTILITY">Utility</option>
               <option value="AUTHENTICATION">Authentication</option>
-            </select>
-
-            <select
-              className="mt-filter-select"
-              value={languageFilter}
-              onChange={(e) => setLanguageFilter(e.target.value)}
-            >
-              <option value="ALL">All Languages</option>
-              {LANGUAGES.map(l => (
-                <option key={l.code} value={l.code}>{l.label}</option>
-              ))}
             </select>
 
             <div className="mt-view-toggle">
