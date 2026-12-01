@@ -121,35 +121,65 @@
   z-index: 1;
 }
 
-.auth-top-badge-core::before,
-.auth-top-badge-core::after {
+.auth-top-badge-core::before {
   content: '';
   position: absolute;
   inset: 0;
   border-radius: 50%;
   border: 2px solid #1cc861;
   pointer-events: none;
-  animation: authBadgeBorderPulse 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-}
-
-.auth-top-badge-core::after {
-  animation-delay: 1.1s;
+  animation: authBadgeBorderPulse 4.5s ease-out infinite;
 }
 
 @keyframes authBadgeBorderPulse {
+  /* Pulse 1 */
   0% {
     transform: scale(1);
-    opacity: 0.78;
+    opacity: 0.8;
   }
-  100% {
+  21% {
     transform: scale(2.2);
+    opacity: 0;
+  }
+  22% {
+    transform: scale(1);
+    opacity: 0;
+  }
+
+  /* Pulse 2 */
+  23% {
+    transform: scale(1);
+    opacity: 0.8;
+  }
+  44% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+  45% {
+    transform: scale(1);
+    opacity: 0;
+  }
+
+  /* Pulse 3 */
+  46% {
+    transform: scale(1);
+    opacity: 0.8;
+  }
+  67% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+
+  /* Wait / Pause before repeating */
+  68%,
+  100% {
+    transform: scale(1);
     opacity: 0;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .auth-top-badge-core::before,
-  .auth-top-badge-core::after {
+  .auth-top-badge-core::before {
     animation: none;
     opacity: 0;
   }
