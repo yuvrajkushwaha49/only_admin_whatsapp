@@ -50,17 +50,17 @@
 
 /* Custom sleek scrollbar */
 .aiveexa-sidebar-scroll::-webkit-scrollbar {
-  width: 5px;
+  width: 10px;
 }
 .aiveexa-sidebar-scroll::-webkit-scrollbar-track {
-  background: transparent;
+  background: #f8fafc;
 }
 .aiveexa-sidebar-scroll::-webkit-scrollbar-thumb {
-  background: #e2e8f0;
+  background: #cbd5e1;
   border-radius: 9999px;
 }
 .aiveexa-sidebar-scroll::-webkit-scrollbar-thumb:hover {
-  background: #cbd5e1;
+  background: #94a3b8;
 }
 
 /* Section Headings */
