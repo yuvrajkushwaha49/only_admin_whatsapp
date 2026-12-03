@@ -340,6 +340,91 @@ export async function preflightCheck(businessId, { campaignId, whatsappAccountId
   };
 }
 
+async function resolveAndReplaceCampaignRecipients(businessId, campaignId, { tagIds = [], contactIds = [], groupIds = [] } = {}) {
+  const numBusinessId = Number(businessId);
+  const numCampaignId = Number(campaignId);
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    store.campaign_recipients = (store.campaign_recipients || []).filter(r => r.campaign_id !== numCampaignId);
+
+    let eligibleContacts = (store.contacts || []).filter(
+      c => c.business_id === numBusinessId &&
+        (c.status === 'active' || !c.status) &&
+        (c.is_opted_in === null || c.is_opted_in === undefined || c.is_opted_in === true || c.is_opted_in === 1)
+    );
+    if (Array.isArray(contactIds) && contactIds.length > 0) {
+      const cIdNums = contactIds.map(Number);
+      eligibleContacts = eligibleContacts.filter(c => cIdNums.includes(c.id));
+    } else if (Array.isArray(groupIds) && groupIds.length > 0) {
+      const gIdNums = groupIds.map(Number);
+      const matchContactIds = (store.contact_group_members || []).filter(m => gIdNums.includes(m.group_id)).map(m => m.contact_id);
+      eligibleContacts = eligibleContacts.filter(c => matchContactIds.includes(c.id));
+    } else if (Array.isArray(tagIds) && tagIds.length > 0) {
+      const tIdNums = tagIds.map(Number);
+      const matchContactIds = (store.contact_tags || []).filter(ct => tIdNums.includes(ct.tag_id)).map(ct => ct.contact_id);
+      eligibleContacts = eligibleContacts.filter(c => matchContactIds.includes(c.id));
+    }
+
+    eligibleContacts.forEach((c) => {
+      store.campaign_recipients.push({
+        id: store.campaign_recipients.length + 1,
+        business_id: numBusinessId,
+        campaign_id: numCampaignId,
+        contact_id: c.id,
+        phone: c.phone,
+        status: 'pending',
+        created_at: new Date()
+      });
+    });
+
+    return eligibleContacts.length;
+  }
+
+  let contactSelectSql = `
+    SELECT c.id, c.phone 
+    FROM contacts c 
+    WHERE c.business_id = ? 
+      AND (c.status = 'active' OR c.status IS NULL)
+      AND (c.is_opted_in IS NULL OR c.is_opted_in = TRUE OR c.is_opted_in = 1)
+  `;
+  const params = [numBusinessId];
+
+  if (Array.isArray(contactIds) && contactIds.length > 0) {
+    const cPlaceholders = contactIds.map(() => '?').join(',');
+    contactSelectSql += ` AND c.id IN (${cPlaceholders})`;
+    params.push(...contactIds.map(Number));
+  } else if (Array.isArray(groupIds) && groupIds.length > 0) {
+    const gPlaceholders = groupIds.map(() => '?').join(',');
+    contactSelectSql += ` AND EXISTS (SELECT 1 FROM contact_group_members gm WHERE gm.contact_id = c.id AND gm.group_id IN (${gPlaceholders}))`;
+    params.push(...groupIds.map(Number));
+  } else if (Array.isArray(tagIds) && tagIds.length > 0) {
+    const tPlaceholders = tagIds.map(() => '?').join(',');
+    contactSelectSql += ` AND EXISTS (SELECT 1 FROM contact_tags ct WHERE ct.contact_id = c.id AND ct.tag_id IN (${tPlaceholders}))`;
+    params.push(...tagIds.map(Number));
+  }
+
+  const contacts = await executeQuery(contactSelectSql, params);
+  await executeQuery('DELETE FROM campaign_recipients WHERE campaign_id = ? AND business_id = ?', [numCampaignId, numBusinessId]);
+
+  const BATCH_SIZE = 500;
+  for (let i = 0; i < contacts.length; i += BATCH_SIZE) {
+    const chunk = contacts.slice(i, i + BATCH_SIZE);
+    const placeholders = chunk.map(() => '(?, ?, ?, ?, "pending")').join(', ');
+    const values = [];
+    for (const c of chunk) {
+      values.push(numBusinessId, numCampaignId, c.id, c.phone);
+    }
+    await executeQuery(
+      `INSERT IGNORE INTO campaign_recipients (business_id, campaign_id, contact_id, phone, status) VALUES ${placeholders}`,
+      values
+    );
+  }
+
+  await executeQuery('UPDATE campaigns SET total_recipients = ? WHERE id = ?', [contacts.length, numCampaignId]);
+  return contacts.length;
+}
+
 export async function createCampaign(businessId, { name, purpose, whatsappAccountId, whatsappAccountIds = [], templateId, tagIds = [], contactIds = [], groupIds = [], variableMappings = {}, headerMediaUrl = null, scheduledAt = null }, userId = null, ipAddress = '127.0.0.1') {
   const audience = await previewAudience(businessId, { tagIds, contactIds, groupIds });
 
@@ -353,6 +438,7 @@ export async function createCampaign(businessId, { name, purpose, whatsappAccoun
   const enrichedMappings = {
     ...variableMappings,
     sender_account_ids: accountIdsList,
+    audience_selection: { tagIds, contactIds, groupIds },
     ...(resolvedHeaderMediaUrl ? { header_media_url: resolvedHeaderMediaUrl } : {})
   };
 
@@ -382,35 +468,7 @@ export async function createCampaign(businessId, { name, purpose, whatsappAccoun
       created_at: new Date()
     };
     store.campaigns.push(campaign);
-
-    // Populate recipients
-    let eligibleContacts = (store.contacts || []).filter(c => c.business_id === Number(businessId) && (c.status === 'active' || !c.status) && (c.is_opted_in === null || c.is_opted_in === undefined || c.is_opted_in === true || c.is_opted_in === 1));
-    if (Array.isArray(contactIds) && contactIds.length > 0) {
-      const cIdNums = contactIds.map(Number);
-      eligibleContacts = eligibleContacts.filter(c => cIdNums.includes(c.id));
-    } else if (Array.isArray(groupIds) && groupIds.length > 0) {
-      const gIdNums = groupIds.map(Number);
-      const matchContactIds = (store.contact_group_members || []).filter(m => gIdNums.includes(m.group_id)).map(m => m.contact_id);
-      eligibleContacts = eligibleContacts.filter(c => matchContactIds.includes(c.id));
-    } else if (Array.isArray(tagIds) && tagIds.length > 0) {
-      const tIdNums = tagIds.map(Number);
-      const matchContactIds = (store.contact_tags || []).filter(ct => tIdNums.includes(ct.tag_id)).map(ct => ct.contact_id);
-      eligibleContacts = eligibleContacts.filter(c => matchContactIds.includes(c.id));
-    }
-
-    eligibleContacts.forEach((c) => {
-      store.campaign_recipients.push({
-        id: store.campaign_recipients.length + 1,
-        business_id: Number(businessId),
-        campaign_id: newId,
-        contact_id: c.id,
-        phone: c.phone,
-        status: 'pending',
-        created_at: new Date()
-      });
-    });
-
-    campaign.total_recipients = eligibleContacts.length;
+    campaign.total_recipients = await resolveAndReplaceCampaignRecipients(businessId, newId, { tagIds, contactIds, groupIds });
 
     if (isScheduled) {
       createAuditLog({
@@ -441,55 +499,9 @@ export async function createCampaign(businessId, { name, purpose, whatsappAccoun
     [businessId, primaryAccountId, templateId, userId || null, name, purpose, initialStatus, audience.estimatedCount, JSON.stringify(enrichedMappings), parsedScheduledAt]
   );
   const campaignId = result.insertId;
+  const recipientCount = await resolveAndReplaceCampaignRecipients(businessId, campaignId, { tagIds, contactIds, groupIds });
 
-  // Insert campaign recipients with expanded parameter placeholders
-  let contactSelectSql = `
-    SELECT c.id, c.phone 
-    FROM contacts c 
-    WHERE c.business_id = ? 
-      AND (c.status = 'active' OR c.status IS NULL)
-      AND (c.is_opted_in IS NULL OR c.is_opted_in = TRUE OR c.is_opted_in = 1)
-  `;
-  const params = [businessId];
-
-  if (Array.isArray(contactIds) && contactIds.length > 0) {
-    const cPlaceholders = contactIds.map(() => '?').join(',');
-    contactSelectSql += ` AND c.id IN (${cPlaceholders})`;
-    params.push(...contactIds.map(Number));
-  } else if (Array.isArray(groupIds) && groupIds.length > 0) {
-    const gPlaceholders = groupIds.map(() => '?').join(',');
-    contactSelectSql += ` AND EXISTS (SELECT 1 FROM contact_group_members gm WHERE gm.contact_id = c.id AND gm.group_id IN (${gPlaceholders}))`;
-    params.push(...groupIds.map(Number));
-  } else if (Array.isArray(tagIds) && tagIds.length > 0) {
-    const tPlaceholders = tagIds.map(() => '?').join(',');
-    contactSelectSql += ` AND EXISTS (SELECT 1 FROM contact_tags ct WHERE ct.contact_id = c.id AND ct.tag_id IN (${tPlaceholders}))`;
-    params.push(...tagIds.map(Number));
-  }
-
-  const contacts = await executeQuery(contactSelectSql, params);
-
-  logger.info(`[CreateCampaign] Found ${contacts.length} recipients for Campaign #${campaignId} (Status: ${initialStatus})`);
-
-  // Bulk INSERT recipients in batches of 500 for high performance and low server load
-  const BATCH_SIZE = 500;
-  for (let i = 0; i < contacts.length; i += BATCH_SIZE) {
-    const chunk = contacts.slice(i, i + BATCH_SIZE);
-    const placeholders = chunk.map(() => '(?, ?, ?, ?, "pending")').join(', ');
-    const values = [];
-    for (const c of chunk) {
-      values.push(businessId, campaignId, c.id, c.phone);
-    }
-    await executeQuery(
-      `INSERT IGNORE INTO campaign_recipients (business_id, campaign_id, contact_id, phone, status) VALUES ${placeholders}`,
-      values
-    );
-  }
-
-  // Update total_recipients to exact count of inserted recipients
-  await executeQuery(
-    `UPDATE campaigns SET total_recipients = ? WHERE id = ?`,
-    [contacts.length, campaignId]
-  );
+  logger.info(`[CreateCampaign] Saved ${recipientCount} recipients for Campaign #${campaignId} (Status: ${initialStatus})`);
 
   if (isScheduled) {
     createAuditLog({
@@ -516,7 +528,7 @@ export async function createCampaign(businessId, { name, purpose, whatsappAccoun
       action: 'CAMPAIGN_CREATE',
       entityType: 'CAMPAIGNS',
       entityId: campaignId,
-      details: { message: `Campaign "${name}" created with ${contacts.length} recipients` },
+      details: { message: `Campaign "${name}" saved as draft with ${recipientCount} recipients` },
       ipAddress
     }).catch(() => {});
   }
@@ -525,10 +537,124 @@ export async function createCampaign(businessId, { name, purpose, whatsappAccoun
     id: campaignId,
     hash_id: encodeHashId(campaignId),
     name,
-    total_recipients: contacts.length,
+    total_recipients: recipientCount,
     status: initialStatus,
     scheduled_at: parsedScheduledAt
   };
+}
+
+export async function updateCampaign(businessId, campaignId, { name, purpose, whatsappAccountId, whatsappAccountIds = [], templateId, tagIds = [], contactIds = [], groupIds = [], variableMappings = {}, headerMediaUrl = null, scheduledAt = null }, userId = null, ipAddress = '127.0.0.1') {
+  const bId = Number(businessId);
+  const cId = decodeHashId(campaignId);
+  if (!cId) {
+    const error = new Error('Campaign not found or invalid identifier');
+    error.statusCode = 404;
+    throw error;
+  }
+
+  const accountIdsList = Array.isArray(whatsappAccountIds) && whatsappAccountIds.length > 0
+    ? whatsappAccountIds.map(Number)
+    : [Number(whatsappAccountId)];
+  const primaryAccountId = accountIdsList[0];
+
+  const resolvedHeaderMediaUrl = (headerMediaUrl || variableMappings?.header_media_url || '').trim();
+  const enrichedMappings = {
+    ...variableMappings,
+    sender_account_ids: accountIdsList,
+    audience_selection: { tagIds, contactIds, groupIds },
+    ...(resolvedHeaderMediaUrl ? { header_media_url: resolvedHeaderMediaUrl } : {})
+  };
+
+  const isScheduled = Boolean(scheduledAt && new Date(scheduledAt).getTime() > Date.now());
+  const nextStatus = isScheduled ? 'scheduled' : 'draft';
+  const parsedScheduledAt = isScheduled ? new Date(scheduledAt) : null;
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    const camp = (store.campaigns || []).find(c => c.id === cId && c.business_id === bId);
+    if (!camp) {
+      const error = new Error('Campaign not found');
+      error.statusCode = 404;
+      throw error;
+    }
+    if (!['draft', 'scheduled'].includes(String(camp.status || '').toLowerCase())) {
+      const error = new Error('Only draft or scheduled campaigns can be edited');
+      error.statusCode = 400;
+      throw error;
+    }
+    camp.name = name || camp.name;
+    camp.purpose = purpose ?? camp.purpose;
+    camp.whatsapp_account_id = primaryAccountId || camp.whatsapp_account_id;
+    camp.template_id = Number(templateId) || camp.template_id;
+    camp.variable_mappings = enrichedMappings;
+    camp.scheduled_at = parsedScheduledAt;
+    camp.status = nextStatus;
+    camp.total_recipients = await resolveAndReplaceCampaignRecipients(bId, cId, { tagIds, contactIds, groupIds });
+    return { ...camp, hash_id: encodeHashId(cId) };
+  }
+
+  const rows = await executeQuery('SELECT id, status FROM campaigns WHERE id = ? AND business_id = ? LIMIT 1', [cId, bId]);
+  if (!rows.length) {
+    const error = new Error('Campaign not found');
+    error.statusCode = 404;
+    throw error;
+  }
+  if (!['draft', 'scheduled'].includes(String(rows[0].status || '').toLowerCase())) {
+    const error = new Error('Only draft or scheduled campaigns can be edited');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  await executeQuery(
+    `UPDATE campaigns
+     SET name = ?, purpose = ?, whatsapp_account_id = ?, template_id = ?, variable_mappings = ?, scheduled_at = ?, status = ?, updated_at = NOW()
+     WHERE id = ? AND business_id = ?`,
+    [name, purpose || null, primaryAccountId, Number(templateId), JSON.stringify(enrichedMappings), parsedScheduledAt, nextStatus, cId, bId]
+  );
+
+  const recipientCount = await resolveAndReplaceCampaignRecipients(bId, cId, { tagIds, contactIds, groupIds });
+  return {
+    id: cId,
+    hash_id: encodeHashId(cId),
+    name,
+    total_recipients: recipientCount,
+    status: nextStatus,
+    scheduled_at: parsedScheduledAt
+  };
+}
+
+export async function deleteCampaign(businessId, campaignId) {
+  const bId = Number(businessId);
+  const cId = decodeHashId(campaignId);
+  if (!cId) {
+    const error = new Error('Campaign not found or invalid identifier');
+    error.statusCode = 404;
+    throw error;
+  }
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    const exists = (store.campaigns || []).some(c => c.id === cId && c.business_id === bId);
+    if (!exists) {
+      const error = new Error('Campaign not found');
+      error.statusCode = 404;
+      throw error;
+    }
+    store.campaign_recipients = (store.campaign_recipients || []).filter(r => r.campaign_id !== cId);
+    store.campaigns = (store.campaigns || []).filter(c => !(c.id === cId && c.business_id === bId));
+    return { success: true };
+  }
+
+  const rows = await executeQuery('SELECT id FROM campaigns WHERE id = ? AND business_id = ? LIMIT 1', [cId, bId]);
+  if (!rows.length) {
+    const error = new Error('Campaign not found');
+    error.statusCode = 404;
+    throw error;
+  }
+
+  await executeQuery('DELETE FROM campaign_recipients WHERE campaign_id = ? AND business_id = ?', [cId, bId]);
+  await executeQuery('DELETE FROM campaigns WHERE id = ? AND business_id = ?', [cId, bId]);
+  return { success: true };
 }
 
 export async function startCampaign(businessId, campaignId, userId = null, ipAddress = '127.0.0.1') {
@@ -907,6 +1033,8 @@ export default {
   previewAudience,
   preflightCheck,
   createCampaign,
+  updateCampaign,
+  deleteCampaign,
   startCampaign,
   pauseCampaign,
   cancelCampaign,

@@ -66,6 +66,8 @@ router.get('/templates/media', whatsappController.listTemplateMedia);
 router.patch('/templates/media/:filename', requireRole(['owner', 'admin', 'marketer']), whatsappController.renameTemplateMedia);
 router.delete('/templates/media/:filename', requireRole(['owner', 'admin', 'marketer']), whatsappController.deleteTemplateMedia);
 router.post('/templates', requireRole(['owner', 'admin', 'marketer']), whatsappController.createTemplate);
+router.put('/templates/:id', requireRole(['owner', 'admin', 'marketer']), whatsappController.updateTemplate);
+router.post('/templates/:id/submit', requireRole(['owner', 'admin', 'marketer']), whatsappController.submitDraftTemplate);
 router.post('/templates/upload-media', requireRole(['owner', 'admin', 'marketer']), templateMediaUpload.single('file'), whatsappController.uploadTemplateMedia);
 router.post('/templates/upload-chunk', requireRole(['owner', 'admin', 'marketer']), chunkUpload.single('file'), whatsappController.uploadTemplateMediaChunk);
 router.post('/templates/sync', requireRole(['owner', 'admin', 'marketer']), whatsappController.syncTemplates);

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { useNavigate, Link, useOutletContext } from 'react-router-dom';
+import { useNavigate, useSearchParams, Link, useOutletContext } from 'react-router-dom';
 import api from '../services/api';
 import AiwavoHeader from '../components/AiwavoHeader';
 import TemplateMediaSelector from '../components/TemplateMediaSelector';
@@ -8,6 +8,9 @@ import '../styles/dashboard.css';
 
 export default function CampaignBuilder() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const editCampaignId = searchParams.get('edit') || '';
+  const isEditMode = Boolean(editCampaignId);
   const outletContext = useOutletContext();
   const onToggleSidebar = outletContext?.onToggleSidebar;
 
@@ -84,12 +87,13 @@ export default function CampaignBuilder() {
   const loadPrerequisites = async () => {
     try {
       setLoadingPrereqs(true);
-      const [accRes, tagRes, tplRes, contactRes, groupRes] = await Promise.all([
+      const [accRes, tagRes, tplRes, contactRes, groupRes, editRes] = await Promise.all([
         api.get('/whatsapp/accounts'),
         api.get('/contacts/tags'),
         api.get('/whatsapp/templates?status=APPROVED&limit=100'),
         api.get('/contacts?limit=500'),
-        api.get('/contact-groups')
+        api.get('/contact-groups'),
+        editCampaignId ? api.get(`/campaigns/${editCampaignId}`) : Promise.resolve(null)
       ]);
 
       if (accRes.data?.success && accRes.data.data?.length > 0) {
@@ -100,6 +104,36 @@ export default function CampaignBuilder() {
       if (groupRes.data?.success) setGroups(groupRes.data.data || []);
       if (tplRes.data?.success) setTemplates(tplRes.data.data || []);
       if (contactRes.data?.contacts) setContacts(contactRes.data.contacts || []);
+
+      if (editRes?.data?.success && editRes.data.data?.campaign) {
+        const camp = editRes.data.data.campaign;
+        setCampaignName(camp.name || '');
+        if (camp.template_id) setTemplateId(String(camp.template_id));
+        if (camp.whatsapp_account_id) setSelectedAccountIds([camp.whatsapp_account_id]);
+        let mappings = camp.variable_mappings || {};
+        if (typeof mappings === 'string') {
+          try { mappings = JSON.parse(mappings); } catch { mappings = {}; }
+        }
+        if (mappings.header_media_url) setHeaderMediaUrl(mappings.header_media_url);
+        if (mappings.audience_selection) {
+          if (Array.isArray(mappings.audience_selection.groupIds)) setSelectedGroupIds(mappings.audience_selection.groupIds);
+          if (Array.isArray(mappings.audience_selection.tagIds)) setSelectedTagIds(mappings.audience_selection.tagIds);
+        }
+        const cleanedVars = {};
+        Object.entries(mappings).forEach(([k, v]) => {
+          if (!['sender_account_ids', 'audience_selection', 'header_media_url'].includes(k)) {
+            cleanedVars[k] = v;
+          }
+        });
+        setVariableMappings(cleanedVars);
+        if (camp.scheduled_at) {
+          const dt = new Date(camp.scheduled_at);
+          if (!isNaN(dt.getTime())) {
+            const pad = (n) => String(n).padStart(2, '0');
+            setScheduledDateTime(`${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`);
+          }
+        }
+      }
     } catch (err) {
       console.error('Failed to load campaign builder prerequisites:', err);
       showToast('danger', 'Failed to load templates, groups, or tags.');
@@ -388,7 +422,7 @@ export default function CampaignBuilder() {
 
     try {
       setLoading(true);
-      const createRes = await api.post('/campaigns', {
+      const requestBody = {
         name: campaignName.trim(),
         whatsappAccountId: accountIdToSend,
         whatsappAccountIds: [accountIdToSend],
@@ -397,17 +431,27 @@ export default function CampaignBuilder() {
         headerMediaUrl: headerMediaUrl.trim() || undefined,
         scheduledAt,
         ...cleanAudience
-      });
+      };
 
-      const created = createRes.data?.data;
-      const campaignHashId = created?.hash_id || encodeHashId(created?.id);
-
-      if (!isScheduled && campaignHashId) {
-        await api.post(`/campaigns/${campaignHashId}/start`);
+      if (isEditMode) {
+        await api.put(`/campaigns/${editCampaignId}`, requestBody);
+      } else {
+        await api.post('/campaigns', requestBody);
       }
 
       setShowReviewModal(false);
-      navigate(`/campaigns/${campaignHashId}`);
+      navigate('/campaigns', {
+        state: {
+          toast: {
+            type: 'success',
+            text: isScheduled
+              ? `Campaign "${campaignName.trim()}" scheduled!`
+              : isEditMode
+                ? `Draft campaign "${campaignName.trim()}" updated!`
+                : `Campaign "${campaignName.trim()}" saved in Draft! Click Shoot to send.`
+          }
+        }
+      });
     } catch (err) {
       console.error('Failed to create campaign:', err);
       showToast(
@@ -459,8 +503,8 @@ export default function CampaignBuilder() {
   return (
     <div>
       <AiwavoHeader
-        title="New Campaign"
-        subtitle="Create and launch an approved WhatsApp template campaign"
+        title={isEditMode ? 'Edit Campaign' : 'New Campaign'}
+        subtitle="Create and save your campaign as a draft, then shoot it from Campaigns"
         onToggleSidebar={onToggleSidebar}
       />
 
@@ -494,7 +538,7 @@ export default function CampaignBuilder() {
 
         {/* Top Card: New Campaign Form + WhatsApp Preview */}
         <div className="cnt-v2-card mb-3">
-          <h1 className="cnt-v2-title mb-3">New Campaign</h1>
+          <h1 className="cnt-v2-title mb-3">{isEditMode ? 'Edit Campaign' : 'New Campaign'}</h1>
 
           <div className="row g-4 align-items-start">
             {/* Left Side: Campaign Inputs */}
@@ -1475,12 +1519,12 @@ export default function CampaignBuilder() {
                           role="status"
                           aria-hidden="true"
                         />
-                        <span>Creating...</span>
+                        <span>{isEditMode ? 'Saving...' : 'Saving Draft...'}</span>
                       </>
                     ) : (
                       <>
                         <i className="bi bi-check2"></i>
-                        <span>Create Campaign</span>
+                        <span>{isEditMode ? 'Update Draft' : (scheduledDateTime ? 'Schedule Campaign' : 'Save as Draft')}</span>
                       </>
                     )}
                   </button>

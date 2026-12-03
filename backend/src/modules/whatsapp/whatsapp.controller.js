@@ -140,6 +140,34 @@ export async function createTemplate(req, res, next) {
     const result = await whatsappService.createTemplate(req.businessId, req.user?.id, req.body);
     res.status(201).json({
       success: true,
+      message: result?.status === 'DRAFT'
+        ? 'Template saved as draft'
+        : 'Template submitted to Meta successfully for review',
+      data: result
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function updateTemplate(req, res, next) {
+  try {
+    const result = await whatsappService.updateTemplate(req.businessId, req.params.id, req.user?.id, req.body);
+    res.json({
+      success: true,
+      message: 'Draft template updated successfully',
+      data: result
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function submitDraftTemplate(req, res, next) {
+  try {
+    const result = await whatsappService.submitDraftTemplate(req.businessId, req.params.id, req.user?.id);
+    res.json({
+      success: true,
       message: 'Template submitted to Meta successfully for review',
       data: result
     });

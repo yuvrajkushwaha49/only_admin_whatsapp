@@ -150,6 +150,16 @@
   display: inline-block;
 }
 
+.badge-draft {
+  background-color: #e0f2fe;
+  color: #0369a1;
+  border: 1px solid #bae6fd;
+}
+
+.badge-draft .status-dot {
+  background-color: #0284c7;
+}
+
 .badge-approved {
   background-color: #ecfdf5;
   color: #065f46;
@@ -1519,6 +1529,11 @@
   gap: 4px;
   letter-spacing: 0.02em;
   flex-shrink: 0;
+}
+
+.mt-status-badge.draft {
+  background: #e0f2fe;
+  color: #0284c7;
 }
 
 .mt-status-badge.approved {

@@ -107,6 +107,8 @@ export default function Templates() {
   const [buttons, setButtons] = useState([]);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
+  const [editingDraftId, setEditingDraftId] = useState(null);
+  const [submittingDraftId, setSubmittingDraftId] = useState(null);
 
   // Interactive Button Presets for Call to Action buttons builder
   const [interactivePresets, setInteractivePresets] = useState([]);
@@ -267,11 +269,97 @@ export default function Templates() {
 
   const handleOpenCreateModal = () => {
     setFormError('');
+    setEditingDraftId(null);
+    setFormName('');
+    setFormCategory('MARKETING');
+    setFormLanguage('en');
+    setHeaderType('NONE');
+    setHeaderText('');
+    setHeaderExample('');
+    setBodyText('Hello {{1}}, welcome to our official WhatsApp channel!');
+    setVariableExamples({ '1': 'Customer' });
+    setFooterText('');
+    setButtons([]);
     if (accounts.length > 0) {
       const defaultAcc = accounts.find(a => a.is_primary) || accounts.find(a => a.is_default) || accounts[0];
       setFormAccountId(defaultAcc.id);
     }
     setShowCreateModal(true);
+  };
+
+  const handleOpenEditDraft = (tpl) => {
+    setFormError('');
+    const secureId = tpl.hash_id || encodeHashId(tpl.id);
+    setEditingDraftId(secureId);
+    setFormName(tpl.name || '');
+    setFormCategory(tpl.category || 'MARKETING');
+    setFormLanguage(tpl.language || 'en');
+    setFormAccountId(tpl.whatsapp_account_id || accounts[0]?.id || '');
+
+    const comps = Array.isArray(tpl.components)
+      ? tpl.components
+      : (typeof tpl.components === 'string' ? JSON.parse(tpl.components || '[]') : []);
+    const hComp = comps.find(c => (c.type || '').toUpperCase() === 'HEADER');
+    const bComp = comps.find(c => (c.type || '').toUpperCase() === 'BODY');
+    const fComp = comps.find(c => (c.type || '').toUpperCase() === 'FOOTER');
+    const btnsComp = comps.find(c => (c.type || '').toUpperCase() === 'BUTTONS');
+
+    if (hComp) {
+      const fmt = (hComp.format || 'NONE').toUpperCase();
+      setHeaderType(fmt);
+      setHeaderText(hComp.text || '');
+      setHeaderExample(
+        hComp.example?.header_text?.[0] ||
+        hComp.example?.header_handle?.[0] ||
+        ''
+      );
+    } else {
+      setHeaderType('NONE');
+      setHeaderText('');
+      setHeaderExample('');
+    }
+
+    const nextBody = bComp?.text || '';
+    setBodyText(nextBody);
+    const nextExamples = {};
+    if (bComp?.example?.body_text?.[0]) {
+      bComp.example.body_text[0].forEach((val, idx) => {
+        nextExamples[String(idx + 1)] = val;
+      });
+    } else if (Array.isArray(bComp?.example?.body_text_named_params)) {
+      bComp.example.body_text_named_params.forEach((item) => {
+        if (item.param_name) nextExamples[item.param_name] = item.example;
+      });
+    }
+    setVariableExamples(nextExamples);
+    setFooterText(fComp?.text || '');
+    setButtons(Array.isArray(btnsComp?.buttons) ? btnsComp.buttons.map(b => ({ ...b })) : []);
+    setShowCreateModal(true);
+  };
+
+  const handleShootDraftTemplate = async (tpl) => {
+    const secureId = tpl.hash_id || encodeHashId(tpl.id);
+    if (!window.confirm(`Shoot & submit template "${tpl.name}" to Meta for approval now?`)) return;
+    try {
+      setSubmittingDraftId(secureId);
+      setFeedbackMsg(null);
+      const res = await api.post(`/whatsapp/templates/${secureId}/submit`);
+      if (res.data?.success) {
+        const nextStatus = res.data?.data?.status || 'PENDING';
+        setFeedbackMsg({
+          type: 'success',
+          text: `Template "${tpl.name}" submitted to Meta! Status: ${nextStatus}.`
+        });
+        fetchTemplates();
+      }
+    } catch (err) {
+      setFeedbackMsg({
+        type: 'danger',
+        text: formatErrorString(err, 'Failed to submit draft template to Meta.')
+      });
+    } finally {
+      setSubmittingDraftId(null);
+    }
   };
 
   const fetchTemplates = async () => {
@@ -625,15 +713,21 @@ export default function Templates() {
           examples: variableExamples
         },
         footer: footerText.trim() ? { text: footerText.trim() } : null,
-        buttons: buttons.length > 0 ? buttons : []
+        buttons: buttons.length > 0 ? buttons : [],
+        isDraft: true
       };
 
-      const res = await api.post('/whatsapp/templates', payload);
+      const res = editingDraftId
+        ? await api.put(`/whatsapp/templates/${editingDraftId}`, payload)
+        : await api.post('/whatsapp/templates', payload);
       if (res.data?.success) {
         setShowCreateModal(false);
+        setEditingDraftId(null);
         setFeedbackMsg({
           type: 'success',
-          text: `Template "${cleanName}" submitted to Meta! Current Status: PENDING review.`
+          text: editingDraftId
+            ? `Draft template "${cleanName}" updated! Click Shoot to submit it to Meta.`
+            : `Template "${cleanName}" saved as DRAFT! Click Shoot to submit it to Meta.`
         });
         setFormName('');
         setBodyText('Hello {{1}}, welcome to our official WhatsApp channel!');
@@ -642,8 +736,8 @@ export default function Templates() {
         fetchTemplates();
       }
     } catch (err) {
-      console.error('Submit template failed', err.response?.data || err);
-      setFormError(formatErrorString(err, 'Failed to submit template to Meta.'));
+      console.error('Save template draft failed', err.response?.data || err);
+      setFormError(formatErrorString(err, 'Failed to save template draft.'));
     } finally {
       setSubmitting(false);
     }
@@ -991,6 +1085,7 @@ export default function Templates() {
               onChange={(e) => setActiveFilter(e.target.value)}
             >
               <option value="ALL">All Statuses</option>
+              <option value="DRAFT">Draft</option>
               <option value="APPROVED">Approved Only</option>
               <option value="PENDING">Pending Review</option>
               <option value="REJECTED">Rejected</option>
@@ -1166,15 +1261,43 @@ export default function Templates() {
 
                   {/* Actions Footer */}
                   <div className="mt-card-actions">
-                    <button
-                      type="button"
-                      className="mt-btn-quick-test"
-                      onClick={() => handleOpenQuickTest(tpl)}
-                      title="Send instant test message to your WhatsApp"
-                    >
-                      <i className="bi bi-send-fill" style={{ fontSize: '0.75rem' }}></i>
-                      <span>Quick Test</span>
-                    </button>
+                    {tpl.status === 'DRAFT' ? (
+                      <>
+                        <button
+                          type="button"
+                          className="mt-btn-quick-test"
+                          disabled={submittingDraftId === (tpl.hash_id || encodeHashId(tpl.id))}
+                          onClick={() => handleShootDraftTemplate(tpl)}
+                          title="Shoot / Submit Template to Meta"
+                        >
+                          {submittingDraftId === (tpl.hash_id || encodeHashId(tpl.id)) ? (
+                            <span className="spinner-border spinner-border-sm" role="status" />
+                          ) : (
+                            <i className="bi bi-send-fill" style={{ fontSize: '0.75rem' }}></i>
+                          )}
+                          <span>Shoot to Meta</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          className="mt-btn-more"
+                          onClick={() => handleOpenEditDraft(tpl)}
+                          title="Edit Draft Template"
+                        >
+                          <i className="bi bi-pencil text-success"></i>
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="mt-btn-quick-test"
+                        onClick={() => handleOpenQuickTest(tpl)}
+                        title="Send instant test message to your WhatsApp"
+                      >
+                        <i className="bi bi-send-fill" style={{ fontSize: '0.75rem' }}></i>
+                        <span>Quick Test</span>
+                      </button>
+                    )}
 
                     <button
                       type="button"
@@ -1185,25 +1308,16 @@ export default function Templates() {
                       <i className="bi bi-eye"></i>
                     </button>
 
-                    {/*
-                    <Link
-                      to={`/templates/${tpl.hash_id || encodeHashId(tpl.id)}`}
-                      className="mt-btn-studio"
-                      title="Open full template studio & parameters"
-                    >
-                      <i className="bi bi-sliders"></i>
-                      <span>Studio</span>
-                    </Link>
-                    */}
-
-                    <button
-                      type="button"
-                      className="mt-btn-more"
-                      onClick={() => handleCheckLiveStatus(tpl)}
-                      title="Check Live Meta Status"
-                    >
-                      <i className="bi bi-arrow-clockwise text-primary"></i>
-                    </button>
+                    {tpl.status !== 'DRAFT' && (
+                      <button
+                        type="button"
+                        className="mt-btn-more"
+                        onClick={() => handleCheckLiveStatus(tpl)}
+                        title="Check Live Meta Status"
+                      >
+                        <i className="bi bi-arrow-clockwise text-primary"></i>
+                      </button>
+                    )}
 
                     {canDelete && (
                       <button
@@ -1236,8 +1350,11 @@ export default function Templates() {
               <tbody>
                 {templates.map(tpl => {
                   const statusClass = tpl.status === 'APPROVED' ? 'badge-approved' :
+                    tpl.status === 'DRAFT' ? 'badge-draft' :
                     tpl.status === 'PENDING' ? 'badge-pending' :
                       tpl.status === 'REJECTED' ? 'badge-rejected' : 'badge-paused';
+                  const tplSecureId = tpl.hash_id || encodeHashId(tpl.id);
+                  const isDraftTpl = tpl.status === 'DRAFT';
 
                   const catClass = tpl.category === 'MARKETING' ? 'badge-category-marketing' :
                     tpl.category === 'UTILITY' ? 'badge-category-utility' : 'badge-category-auth';
@@ -1265,6 +1382,32 @@ export default function Templates() {
                       </td>
                       <td className="text-end">
                         <div className="d-flex align-items-center justify-content-end gap-1">
+                          {isDraftTpl && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEditDraft(tpl)}
+                                className="btn btn-sm btn-outline-success py-1 px-2"
+                                title="Edit Draft Template"
+                              >
+                                <i className="bi bi-pencil"></i>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={submittingDraftId === tplSecureId}
+                                onClick={() => handleShootDraftTemplate(tpl)}
+                                className="btn btn-sm btn-success py-1 px-2"
+                                title="Shoot / Submit Template to Meta"
+                              >
+                                {submittingDraftId === tplSecureId ? (
+                                  <span className="spinner-border spinner-border-sm me-1" role="status" />
+                                ) : (
+                                  <i className="bi bi-send me-1"></i>
+                                )}
+                                Shoot
+                              </button>
+                            </>
+                          )}
                           <button
                             type="button"
                             onClick={() => handleViewTemplate(tpl)}
@@ -1273,29 +1416,24 @@ export default function Templates() {
                           >
                             <i className="bi bi-eye"></i>
                           </button>
-                          <button
-                            onClick={() => handleOpenQuickTest(tpl)}
-                            className="btn btn-sm btn-success py-1 px-2"
-                            title="Quick Test Send"
-                          >
-                            <i className="bi bi-send-fill me-1"></i> Test
-                          </button>
-                          {/*
-                          <Link
-                            to={`/templates/${tpl.hash_id || encodeHashId(tpl.id)}`}
-                            className="btn btn-sm btn-outline-secondary py-1 px-2"
-                            title="Open Details & Studio"
-                          >
-                            <i className="bi bi-sliders me-1"></i> Studio
-                          </Link>
-                          */}
-                          <button
-                            onClick={() => handleCheckLiveStatus(tpl)}
-                            className="btn btn-sm btn-outline-primary py-1 px-2"
-                            title="Check Live Status"
-                          >
-                            <i className="bi bi-arrow-clockwise"></i>
-                          </button>
+                          {!isDraftTpl && (
+                            <>
+                              <button
+                                onClick={() => handleOpenQuickTest(tpl)}
+                                className="btn btn-sm btn-success py-1 px-2"
+                                title="Quick Test Send"
+                              >
+                                <i className="bi bi-send-fill me-1"></i> Test
+                              </button>
+                              <button
+                                onClick={() => handleCheckLiveStatus(tpl)}
+                                className="btn btn-sm btn-outline-primary py-1 px-2"
+                                title="Check Live Status"
+                              >
+                                <i className="bi bi-arrow-clockwise"></i>
+                              </button>
+                            </>
+                          )}
                           {canDelete && (
                             <button
                               onClick={() => handleDeleteTemplate(tpl)}
@@ -1328,8 +1466,12 @@ export default function Templates() {
                       <i className="bi bi-plus-circle-fill fs-5"></i>
                     </div>
                     <div>
-                      <h5 className="modal-title fw-bold text-dark mb-0">Create & Submit WhatsApp Template</h5>
-                      <p className="text-muted small mb-0">Directly syncs to Meta Cloud API approval queue</p>
+                      <h5 className="modal-title fw-bold text-dark mb-0">
+                        {editingDraftId ? 'Edit Draft WhatsApp Template' : 'Create WhatsApp Template'}
+                      </h5>
+                      <p className="text-muted small mb-0">
+                        {editingDraftId ? 'Update your draft before submitting to Meta' : 'Save as draft first, then shoot to Meta approval queue when ready'}
+                      </p>
                     </div>
                   </div>
                   <button type="button" className="btn-close" onClick={() => setShowCreateModal(false)}></button>
@@ -1726,12 +1868,12 @@ export default function Templates() {
                             {submitting ? (
                               <>
                                 <div className="spinner-border spinner-border-sm" role="status"></div>
-                                <span>Submitting to Meta...</span>
+                                <span>{editingDraftId ? 'Updating Draft...' : 'Saving Draft...'}</span>
                               </>
                             ) : (
                               <>
-                                <i className="bi bi-cloud-arrow-up-fill"></i>
-                                <span>Submit Template to Meta</span>
+                                <i className="bi bi-bookmark-check-fill"></i>
+                                <span>{editingDraftId ? 'Update Draft' : 'Save as Draft'}</span>
                               </>
                             )}
                           </button>

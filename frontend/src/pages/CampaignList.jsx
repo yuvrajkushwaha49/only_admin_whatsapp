@@ -25,7 +25,8 @@ export default function CampaignList() {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
-  const [toastMsg, setToastMsg] = useState(null);
+  const [toastMsg, setToastMsg] = useState(() => location.state?.toast || null);
+  const [shootingId, setShootingId] = useState(null);
   const [page, setPage] = useState(1);
   const perPage = 10;
 
@@ -33,6 +34,14 @@ export default function CampaignList() {
     setToastMsg({ type, text });
     setTimeout(() => setToastMsg(null), 4000);
   };
+
+  useEffect(() => {
+    if (location.state?.toast) {
+      const t = setTimeout(() => setToastMsg(null), 4000);
+      window.history.replaceState({}, document.title);
+      return () => clearTimeout(t);
+    }
+  }, [location.state]);
 
   useEffect(() => {
     fetchCampaigns();
@@ -58,15 +67,40 @@ export default function CampaignList() {
     }
   };
 
-  const handleCancel = async (camp) => {
-    if (!window.confirm(`Cancel campaign "${camp.name}"? Unsent recipients will be stopped.`)) return;
+  const handleShoot = async (camp) => {
+    const targetId = camp.hash_id || encodeHashId(camp.id);
+    if (!window.confirm(`Shoot & run campaign "${camp.name}" now?`)) return;
+    try {
+      setShootingId(targetId);
+      const res = await api.post(`/campaigns/${targetId}/start`);
+      showToast('success', res.data?.message || `Campaign "${camp.name}" started!`);
+      await fetchCampaigns();
+    } catch (err) {
+      showToast('danger', err.response?.data?.error?.message || err.response?.data?.message || 'Failed to shoot campaign.');
+    } finally {
+      setShootingId(null);
+    }
+  };
+
+  const handleDeleteOrCancel = async (camp) => {
+    const campStatus = (camp.status || 'draft').toLowerCase();
+    const isRunning = ['running', 'processing'].includes(campStatus);
+    const promptMsg = isRunning
+      ? `Cancel running campaign "${camp.name}"? Unsent recipients will be stopped.`
+      : `Delete campaign "${camp.name}"?`;
+    if (!window.confirm(promptMsg)) return;
     const targetId = camp.hash_id || encodeHashId(camp.id);
     try {
-      await api.post(`/campaigns/${targetId}/cancel`);
-      showToast('success', `Campaign "${camp.name}" cancelled.`);
+      if (isRunning) {
+        await api.post(`/campaigns/${targetId}/cancel`);
+        showToast('success', `Campaign "${camp.name}" cancelled.`);
+      } else {
+        await api.delete(`/campaigns/${targetId}`);
+        showToast('success', `Campaign "${camp.name}" deleted.`);
+      }
       fetchCampaigns();
     } catch (err) {
-      showToast('danger', err.response?.data?.message || 'Failed to cancel campaign.');
+      showToast('danger', err.response?.data?.error?.message || err.response?.data?.message || 'Failed to update campaign.');
     }
   };
 
@@ -93,6 +127,13 @@ export default function CampaignList() {
       return (
         <span className="cnt-v2-pill" style={{ background: '#0ea5e9' }}>
           {s}
+        </span>
+      );
+    }
+    if (s === 'draft') {
+      return (
+        <span className="cnt-v2-pill" style={{ background: '#0284c7' }}>
+          draft
         </span>
       );
     }
@@ -234,6 +275,10 @@ export default function CampaignList() {
                 ) : (
                   paginatedCampaigns.map((camp) => {
                     const campHash = camp.hash_id || encodeHashId(camp.id);
+                    const campStatus = (camp.status || 'draft').toLowerCase();
+                    const isDraftOrScheduled = ['draft', 'scheduled'].includes(campStatus);
+                    const isShootable = ['draft', 'scheduled', 'paused'].includes(campStatus);
+                    const isRunning = ['running', 'processing'].includes(campStatus);
                     const total = Number(camp.total_recipients) || 0;
                     const sent = Math.max(
                       Number(camp.sent_count) || 0,
@@ -255,7 +300,7 @@ export default function CampaignList() {
                         <td>{renderStatusPill(camp.status)}</td>
 
                         <td className="cnt-v2-phone-cell">
-                          {sent}/{total}
+                          {campStatus === 'draft' && sent === 0 ? '—' : `${sent}/${total}`}
                         </td>
 
                         <td className="cnt-v2-date-cell">
@@ -264,6 +309,32 @@ export default function CampaignList() {
 
                         <td>
                           <div className="cnt-v2-actions">
+                            {isDraftOrScheduled && (
+                              <Link
+                                to={`/campaigns/new?edit=${campHash}`}
+                                className="cnt-v2-icon-btn is-green"
+                                title="Edit Campaign"
+                              >
+                                <i className="bi bi-pencil"></i>
+                              </Link>
+                            )}
+
+                            {isShootable && (
+                              <button
+                                type="button"
+                                onClick={() => handleShoot(camp)}
+                                disabled={shootingId === campHash}
+                                className="cnt-v2-icon-btn is-green"
+                                title="Shoot / Run Campaign"
+                              >
+                                {shootingId === campHash ? (
+                                  <span className="spinner-border spinner-border-sm" role="status" />
+                                ) : (
+                                  <i className="bi bi-send"></i>
+                                )}
+                              </button>
+                            )}
+
                             <Link
                               to={`/campaigns/${campHash}`}
                               className="cnt-v2-icon-btn is-green"
@@ -275,9 +346,9 @@ export default function CampaignList() {
                             {canDelete && (
                               <button
                                 type="button"
-                                onClick={() => handleCancel(camp)}
+                                onClick={() => handleDeleteOrCancel(camp)}
                                 className="cnt-v2-icon-btn is-red"
-                                title="Cancel Campaign"
+                                title={isRunning ? 'Cancel Campaign' : 'Delete Campaign'}
                               >
                                 <i className="bi bi-trash3"></i>
                               </button>

@@ -1744,9 +1744,10 @@ export async function listTemplates(businessId, query = {}) {
       );
     }
 
-    // Calculate real stats for this business matching active contextual filters
+      // Calculate real stats for this business matching active contextual filters
     const stats = {
       total: contextualTemplates.length,
+      draft: contextualTemplates.filter(t => t.status === 'DRAFT').length,
       approved: contextualTemplates.filter(t => t.status === 'APPROVED').length,
       pending: contextualTemplates.filter(t => t.status === 'PENDING').length,
       rejected: contextualTemplates.filter(t => t.status === 'REJECTED').length,
@@ -1764,7 +1765,10 @@ export async function listTemplates(businessId, query = {}) {
     }
 
     const totalFiltered = filtered.length;
-    const paginated = filtered.slice(offset, offset + limitNum);
+    const paginated = filtered.slice(offset, offset + limitNum).map(t => ({
+      ...t,
+      hash_id: t.hash_id || encodeHashId(t.id)
+    }));
 
     return {
       templates: paginated,
@@ -1805,6 +1809,7 @@ export async function listTemplates(businessId, query = {}) {
   const statsRows = await executeQuery(
     `SELECT 
       COUNT(*) AS total,
+      SUM(CASE WHEN status = 'DRAFT' THEN 1 ELSE 0 END) AS draft,
       SUM(CASE WHEN status = 'APPROVED' THEN 1 ELSE 0 END) AS approved,
       SUM(CASE WHEN status = 'PENDING' THEN 1 ELSE 0 END) AS pending,
       SUM(CASE WHEN status = 'REJECTED' THEN 1 ELSE 0 END) AS rejected,
@@ -1816,6 +1821,7 @@ export async function listTemplates(businessId, query = {}) {
 
   const stats = {
     total: Number(statsRows[0]?.total || 0),
+    draft: Number(statsRows[0]?.draft || 0),
     approved: Number(statsRows[0]?.approved || 0),
     pending: Number(statsRows[0]?.pending || 0),
     rejected: Number(statsRows[0]?.rejected || 0),
@@ -2197,16 +2203,25 @@ async function uploadMediaForTemplateHeader(accessToken, sampleRef, format) {
   return uploadData.h;
 }
 
-/**
- * Validate and submit a new message template to Meta Cloud API
- * POST /{WABA_ID}/message_templates
- */
-export async function createTemplate(businessId, userId, templateData) {
+let templateDraftEnumEnsured = false;
+
+async function ensureTemplateDraftEnum() {
+  if (templateDraftEnumEnsured || isUsingFallback()) return;
+  try {
+    await executeQuery(
+      "ALTER TABLE templates MODIFY COLUMN status ENUM('DRAFT', 'APPROVED', 'PENDING', 'REJECTED', 'PAUSED') NOT NULL DEFAULT 'APPROVED'"
+    );
+    templateDraftEnumEnsured = true;
+  } catch (err) {
+    logger.warn(`[WhatsApp] Template DRAFT enum migration notice: ${err.message}`);
+  }
+}
+
+function buildValidatedTemplatePayload(templateData = {}) {
   const {
     name,
     category,
     language = 'en_US',
-    components = [],
     header,
     body,
     footer,
@@ -2214,7 +2229,6 @@ export async function createTemplate(businessId, userId, templateData) {
     accountId
   } = templateData;
 
-  // 1. Validate Template Name according to Meta requirements
   if (!name || typeof name !== 'string') {
     throw new Error('Template name is required.');
   }
@@ -2224,17 +2238,14 @@ export async function createTemplate(businessId, userId, templateData) {
     throw new Error('Template name must contain only lowercase alphanumeric characters and underscores (e.g. festive_offer_2026).');
   }
 
-  // 2. Validate Category
   const allowedCategories = ['MARKETING', 'UTILITY', 'AUTHENTICATION'];
   const cleanCategory = String(category || 'MARKETING').toUpperCase();
   if (!allowedCategories.includes(cleanCategory)) {
     throw new Error(`Invalid category "${category}". Allowed: ${allowedCategories.join(', ')}`);
   }
 
-  // 3. Assemble Meta-compliant Components
   const metaComponents = [];
 
-  // Header component
   if (header && header.type && header.type !== 'NONE') {
     const headerType = header.type.toUpperCase();
     if (headerType === 'TEXT') {
@@ -2264,7 +2275,6 @@ export async function createTemplate(businessId, userId, templateData) {
     }
   }
 
-  // Body component
   const bodyText = (body && typeof body === 'object') ? (body.text || '') : (typeof body === 'string' ? body : '');
   if (!bodyText || !bodyText.trim()) {
     throw new Error('Message body text is required.');
@@ -2275,7 +2285,6 @@ export async function createTemplate(businessId, userId, templateData) {
     text: bodyText.trim()
   };
 
-  // Extract variables like {{1}}, {{2}} or named like {{customer_name}}
   const varMatches = bodyText.match(/\{\{([a-zA-Z0-9_]+)\}\}/g) || [];
   const uniqueVars = Array.from(new Set(varMatches));
   const isNamedParam = uniqueVars.some(v => isNaN(Number(v.replace(/[{}]/g, ''))));
@@ -2283,7 +2292,7 @@ export async function createTemplate(businessId, userId, templateData) {
   if (uniqueVars.length > 0) {
     const examples = [];
     const rawExamples = (body && body.examples) || templateData.examples || {};
-    
+
     uniqueVars.forEach((v, idx) => {
       const cleanKey = v.replace(/[{}]/g, '');
       const exampleVal = rawExamples[cleanKey] || rawExamples[idx + 1] || rawExamples[`var_${idx + 1}`] || `Sample_${idx + 1}`;
@@ -2306,7 +2315,6 @@ export async function createTemplate(businessId, userId, templateData) {
 
   metaComponents.push(bodyObj);
 
-  // Footer component
   const footerText = (footer && typeof footer === 'object') ? (footer.text || '') : (typeof footer === 'string' ? footer : '');
   if (footerText && footerText.trim()) {
     metaComponents.push({
@@ -2315,10 +2323,9 @@ export async function createTemplate(businessId, userId, templateData) {
     });
   }
 
-  // Buttons component
   if (Array.isArray(buttons) && buttons.length > 0) {
     const metaButtons = [];
-    buttons.forEach((btn, idx) => {
+    buttons.forEach((btn) => {
       if (!btn.text || !btn.text.trim()) return;
       const btnType = btn.type?.toUpperCase();
 
@@ -2360,38 +2367,40 @@ export async function createTemplate(businessId, userId, templateData) {
     }
   }
 
-  // 4. Get connected WhatsApp Account with Decrypted Credentials
-  const authAccount = await getAccountWithCredentials(businessId, accountId);
-  if (!authAccount) {
-    throw new Error('No connected WhatsApp Account found for this business. Please connect an account first.');
-  }
+  return {
+    cleanName,
+    cleanCategory,
+    language: language || 'en_US',
+    header,
+    accountId,
+    isNamedParam,
+    metaComponents
+  };
+}
 
-  // If local token cannot be decrypted (e.g. cross-environment key differences), attempt remote delegation
+async function submitTemplateComponentsToMeta(businessId, userId, authAccount, builtPayload, rawOriginalData = {}) {
+  const { cleanName, cleanCategory, language, header, isNamedParam, metaComponents } = builtPayload;
+
   if (authAccount.cannotDecryptLocally || !authAccount.decryptedToken) {
     const remoteToken = await getRemoteAuthToken();
     if (remoteToken) {
       const remoteUrl = process.env.PRODUCTION_API_FALLBACK_URL || 'https://aiveexa.com';
-      logger.info(`[WhatsApp] Delegating template creation for Account #${authAccount.id} to production instance (${remoteUrl})`);
-      try {
-        const remoteRes = await fetch(`${remoteUrl}/api/whatsapp/templates`, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${remoteToken}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify(templateData),
-          signal: AbortSignal.timeout(15000)
-        });
-        const remoteData = await remoteRes.json();
-        if (remoteData.success && remoteData.data) {
-          return remoteData.data;
-        }
-        if (remoteData.message) {
-          throw new Error(remoteData.message);
-        }
-      } catch (proxyErr) {
-        logger.warn('[WhatsApp] Remote template creation delegation notice:', proxyErr.message);
-        throw proxyErr;
+      logger.info(`[WhatsApp] Delegating template submission for Account #${authAccount.id} to production instance (${remoteUrl})`);
+      const remoteRes = await fetch(`${remoteUrl}/api/whatsapp/templates`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${remoteToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(rawOriginalData),
+        signal: AbortSignal.timeout(15000)
+      });
+      const remoteData = await remoteRes.json();
+      if (remoteData.success && remoteData.data) {
+        return { remoteDelegatedResult: remoteData.data };
+      }
+      if (remoteData.message) {
+        throw new Error(remoteData.message);
       }
     }
     const error = new Error(`WhatsApp Access Token for account "${authAccount.display_name || authAccount.phone_number}" (WABA: ${authAccount.waba_id}) cannot be verified. Please reconnect this account.`);
@@ -2401,7 +2410,7 @@ export async function createTemplate(businessId, userId, templateData) {
 
   const client = new MetaCloudApiClient(authAccount.decryptedToken, authAccount.phone_number_id, authAccount.waba_id);
 
-  // 4.5. Resolve media header handle via Meta Resumable Upload if template includes IMAGE, VIDEO, or DOCUMENT
+  // Resolve media header handle via Meta Resumable Upload if template includes IMAGE, VIDEO, or DOCUMENT
   const mediaHeaderComp = metaComponents.find(c => c.type === 'HEADER' && ['IMAGE', 'VIDEO', 'DOCUMENT'].includes(c.format));
   if (mediaHeaderComp && !client.isMock) {
     const rawSample = header?.example_handle || header?.example_url || header?.example || (mediaHeaderComp.example?.header_handle ? mediaHeaderComp.example.header_handle[0] : null);
@@ -2411,40 +2420,16 @@ export async function createTemplate(businessId, userId, templateData) {
 
   logger.info(`[WhatsApp] Submitting template "${cleanName}" to Meta for Business #${businessId}`);
 
-  // 5. Submit to Meta Cloud API
-  let metaResponse = null;
   try {
-    metaResponse = await client.createTemplate({
+    const metaResponse = await client.createTemplate({
       name: cleanName,
       category: cleanCategory,
       language: language || 'en_US',
       ...(isNamedParam ? { parameter_format: 'NAMED' } : {}),
       components: metaComponents
     });
+    return { metaResponse };
   } catch (metaErr) {
-    // If Meta returns permission error on this WABA, try remote delegation before giving up
-    const isPermissionOrMissing = metaErr.message?.includes('does not exist') || metaErr.message?.includes('missing permissions');
-    if (isPermissionOrMissing) {
-      const remoteToken = await getRemoteAuthToken();
-      if (remoteToken) {
-        const remoteUrl = process.env.PRODUCTION_API_FALLBACK_URL || 'https://aiveexa.com';
-        try {
-          const remoteRes = await fetch(`${remoteUrl}/api/whatsapp/templates`, {
-            method: 'POST',
-            headers: {
-              Authorization: `Bearer ${remoteToken}`,
-              'Content-Type': 'application/json'
-            },
-            body: JSON.stringify(templateData),
-            signal: AbortSignal.timeout(15000)
-          });
-          const remoteData = await remoteRes.json();
-          if (remoteData.success && remoteData.data) {
-            return remoteData.data;
-          }
-        } catch (_) {}
-      }
-    }
     try {
       await createAuditLog({
         businessId,
@@ -2459,20 +2444,108 @@ export async function createTemplate(businessId, userId, templateData) {
     } catch (_) {}
     throw metaErr;
   }
+}
 
+/**
+ * Validate and create a WhatsApp template (saves as DRAFT when requested, or submits directly to Meta Cloud API)
+ * POST /{WABA_ID}/message_templates
+ */
+export async function createTemplate(businessId, userId, templateData) {
+  const built = buildValidatedTemplatePayload(templateData);
+  const { cleanName, cleanCategory, language, accountId, isNamedParam, metaComponents } = built;
+  const saveAsDraft = Boolean(templateData?.isDraft) || String(templateData?.status || '').toUpperCase() === 'DRAFT';
+
+  const authAccount = await getAccountWithCredentials(businessId, accountId);
+  if (!authAccount && !saveAsDraft) {
+    throw new Error('No connected WhatsApp Account found for this business. Please connect an account first.');
+  }
+
+  if (saveAsDraft) {
+    await ensureTemplateDraftEnum();
+    const resolvedAccountId = authAccount?.id || accountId || 1;
+    const draftMetaId = `draft_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+    if (isUsingFallback()) {
+      const store = getMemoryStore();
+      const newId = store.templates.length + 1;
+      const newRecord = {
+        id: newId,
+        hash_id: encodeHashId(newId),
+        business_id: Number(businessId),
+        whatsapp_account_id: resolvedAccountId,
+        meta_template_id: draftMetaId,
+        name: cleanName,
+        language,
+        category: cleanCategory,
+        status: 'DRAFT',
+        parameter_format: isNamedParam ? 'NAMED' : 'POSITIONAL',
+        rejection_reason: null,
+        quality_rating: 'UNKNOWN',
+        components: metaComponents,
+        submitted_at: null,
+        last_synced_at: null,
+        created_at: new Date()
+      };
+      store.templates.unshift(newRecord);
+      saveMemoryStore();
+      return newRecord;
+    }
+
+    const result = await executeQuery(
+      `INSERT INTO templates (
+         business_id, whatsapp_account_id, meta_template_id, name, language,
+         category, status, parameter_format, components, submitted_at, last_synced_at
+       ) VALUES (?, ?, ?, ?, ?, ?, 'DRAFT', ?, ?, NULL, NULL)`,
+      [
+        businessId,
+        resolvedAccountId,
+        draftMetaId,
+        cleanName,
+        language,
+        cleanCategory,
+        isNamedParam ? 'NAMED' : 'POSITIONAL',
+        JSON.stringify(metaComponents)
+      ]
+    );
+
+    return {
+      id: result.insertId,
+      hash_id: encodeHashId(result.insertId),
+      business_id: businessId,
+      whatsapp_account_id: resolvedAccountId,
+      meta_template_id: draftMetaId,
+      name: cleanName,
+      language,
+      category: cleanCategory,
+      status: 'DRAFT',
+      parameter_format: isNamedParam ? 'NAMED' : 'POSITIONAL',
+      components: metaComponents,
+      submitted_at: null,
+      last_synced_at: null
+    };
+  }
+
+  const submitted = await submitTemplateComponentsToMeta(businessId, userId, authAccount, built, templateData);
+  if (submitted.remoteDelegatedResult) {
+    return submitted.remoteDelegatedResult;
+  }
+
+  const metaResponse = submitted.metaResponse;
   const metaTemplateId = metaResponse.id || `meta_tpl_${Date.now()}`;
   const initialStatus = metaResponse.status || 'PENDING';
 
   // 6. Save in Database
   if (isUsingFallback()) {
     const store = getMemoryStore();
+    const newId = store.templates.length + 1;
     const newRecord = {
-      id: store.templates.length + 1,
+      id: newId,
+      hash_id: encodeHashId(newId),
       business_id: Number(businessId),
       whatsapp_account_id: authAccount.id,
       meta_template_id: metaTemplateId,
       name: cleanName,
-      language: language || 'en_US',
+      language,
       category: cleanCategory,
       status: initialStatus,
       parameter_format: isNamedParam ? 'NAMED' : 'POSITIONAL',
@@ -2500,7 +2573,7 @@ export async function createTemplate(businessId, userId, templateData) {
     authAccount.id,
     metaTemplateId,
     cleanName,
-    language || 'en_US',
+    language,
     cleanCategory,
     initialStatus,
     isNamedParam ? 'NAMED' : 'POSITIONAL',
@@ -2509,11 +2582,12 @@ export async function createTemplate(businessId, userId, templateData) {
 
   return {
     id: result.insertId,
+    hash_id: encodeHashId(result.insertId),
     business_id: businessId,
     whatsapp_account_id: authAccount.id,
     meta_template_id: metaTemplateId,
     name: cleanName,
-    language: language || 'en_US',
+    language,
     category: cleanCategory,
     status: initialStatus,
     parameter_format: isNamedParam ? 'NAMED' : 'POSITIONAL',
@@ -2521,6 +2595,138 @@ export async function createTemplate(businessId, userId, templateData) {
     submitted_at: new Date(),
     last_synced_at: new Date()
   };
+}
+
+/**
+ * Update a saved DRAFT template before submitting to Meta
+ */
+export async function updateTemplate(businessId, templateId, userId, templateData) {
+  const existing = await getTemplate(businessId, templateId, true);
+  if (String(existing.status || '').toUpperCase() !== 'DRAFT') {
+    const err = new Error('Only DRAFT templates can be edited before submission to Meta.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const built = buildValidatedTemplatePayload({
+    ...templateData,
+    accountId: templateData?.accountId || existing.whatsapp_account_id
+  });
+  const { cleanName, cleanCategory, language, accountId, isNamedParam, metaComponents } = built;
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    const target = store.templates.find(t => t.id === Number(existing.id));
+    if (target) {
+      target.name = cleanName;
+      target.category = cleanCategory;
+      target.language = language;
+      target.whatsapp_account_id = accountId ? Number(accountId) : target.whatsapp_account_id;
+      target.parameter_format = isNamedParam ? 'NAMED' : 'POSITIONAL';
+      target.components = metaComponents;
+      target.updated_at = new Date();
+    }
+    saveMemoryStore();
+    return await getTemplate(businessId, existing.id, true);
+  }
+
+  await executeQuery(
+    `UPDATE templates
+     SET name = ?, category = ?, language = ?, whatsapp_account_id = COALESCE(?, whatsapp_account_id),
+         parameter_format = ?, components = ?, updated_at = NOW()
+     WHERE id = ? AND business_id = ?`,
+    [
+      cleanName,
+      cleanCategory,
+      language,
+      accountId ? Number(accountId) : null,
+      isNamedParam ? 'NAMED' : 'POSITIONAL',
+      JSON.stringify(metaComponents),
+      existing.id,
+      businessId
+    ]
+  );
+
+  return await getTemplate(businessId, existing.id, true);
+}
+
+/**
+ * Shoot / Submit a saved DRAFT template to Meta Cloud API approval queue
+ */
+export async function submitDraftTemplate(businessId, templateId, userId) {
+  const tpl = await getTemplate(businessId, templateId, true);
+  if (String(tpl.status || '').toUpperCase() !== 'DRAFT') {
+    const err = new Error('Only DRAFT templates can be submitted to Meta.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const authAccount = await getAccountWithCredentials(businessId, tpl.whatsapp_account_id);
+  if (!authAccount) {
+    const err = new Error('No connected WhatsApp Account found for this business. Please connect an account first.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const comps = Array.isArray(tpl.components)
+    ? tpl.components
+    : (typeof tpl.components === 'string' ? JSON.parse(tpl.components || '[]') : []);
+  const headerComp = comps.find(c => String(c.type || '').toUpperCase() === 'HEADER');
+  const builtPayload = {
+    cleanName: tpl.name,
+    cleanCategory: String(tpl.category || 'MARKETING').toUpperCase(),
+    language: tpl.language || 'en_US',
+    header: headerComp
+      ? {
+          type: headerComp.format || 'TEXT',
+          text: headerComp.text,
+          example_url: headerComp.example?.header_handle?.[0]
+        }
+      : null,
+    accountId: authAccount.id,
+    isNamedParam: tpl.parameter_format === 'NAMED',
+    metaComponents: comps
+  };
+
+  const submitted = await submitTemplateComponentsToMeta(businessId, userId, authAccount, builtPayload, {
+    name: builtPayload.cleanName,
+    category: builtPayload.cleanCategory,
+    language: builtPayload.language,
+    accountId: authAccount.id,
+    components: comps
+  });
+
+  if (submitted.remoteDelegatedResult) {
+    return submitted.remoteDelegatedResult;
+  }
+
+  const metaResponse = submitted.metaResponse;
+  const metaTemplateId = metaResponse.id || `meta_tpl_${Date.now()}`;
+  const nextStatus = metaResponse.status || 'PENDING';
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    const target = store.templates.find(t => t.id === Number(tpl.id));
+    if (target) {
+      target.meta_template_id = metaTemplateId;
+      target.status = nextStatus;
+      target.components = builtPayload.metaComponents;
+      target.submitted_at = new Date();
+      target.last_synced_at = new Date();
+      target.updated_at = new Date();
+    }
+    saveMemoryStore();
+    return await getTemplate(businessId, tpl.id, true);
+  }
+
+  await executeQuery(
+    `UPDATE templates
+     SET meta_template_id = ?, status = ?, components = ?, submitted_at = NOW(), last_synced_at = NOW(), updated_at = NOW()
+     WHERE id = ? AND business_id = ?`,
+    [metaTemplateId, nextStatus, JSON.stringify(builtPayload.metaComponents), tpl.id, businessId]
+  );
+
+  return await getTemplate(businessId, tpl.id, true);
 }
 
 /**
@@ -2711,32 +2917,36 @@ export async function checkTemplateStatus(businessId, templateId) {
  */
 export async function deleteTemplate(businessId, templateId) {
   const tpl = await getTemplate(businessId, templateId);
-  const authAccount = await getAccountWithCredentials(businessId, tpl.whatsapp_account_id);
-  const token = authAccount?.decryptedToken;
-  if (!token) {
-    const err = new Error('WhatsApp Access Token not found in database for this account.');
-    err.statusCode = 400;
-    throw err;
-  }
-  const client = new MetaCloudApiClient(token, authAccount?.phone_number_id, authAccount?.waba_id);
+  const isLocalDraft = String(tpl.status || '').toUpperCase() === 'DRAFT' || String(tpl.meta_template_id || '').startsWith('draft_');
 
-  try {
-    await client.deleteTemplate(tpl.name, tpl.meta_template_id);
-  } catch (err) {
-    logger.warn(`[WhatsApp] Meta API delete returned warning/error for ${tpl.name}: ${err.message}`);
+  if (!isLocalDraft) {
+    const authAccount = await getAccountWithCredentials(businessId, tpl.whatsapp_account_id);
+    const token = authAccount?.decryptedToken;
+    if (!token) {
+      const err = new Error('WhatsApp Access Token not found in database for this account.');
+      err.statusCode = 400;
+      throw err;
+    }
+    const client = new MetaCloudApiClient(token, authAccount?.phone_number_id, authAccount?.waba_id);
+
     try {
-      await createAuditLog({
-        businessId,
-        action: 'template_delete_failed',
-        entityType: 'TEMPLATE',
-        entityId: tpl.id,
-        details: {
-          templateName: tpl.name,
-          message: `Template '${tpl.name}': ${err.message}`
-        }
-      });
-    } catch (_) {}
-    // If template was already deleted on Meta or not found, proceed to remove locally
+      await client.deleteTemplate(tpl.name, tpl.meta_template_id);
+    } catch (err) {
+      logger.warn(`[WhatsApp] Meta API delete returned warning/error for ${tpl.name}: ${err.message}`);
+      try {
+        await createAuditLog({
+          businessId,
+          action: 'template_delete_failed',
+          entityType: 'TEMPLATE',
+          entityId: tpl.id,
+          details: {
+            templateName: tpl.name,
+            message: `Template '${tpl.name}': ${err.message}`
+          }
+        });
+      } catch (_) {}
+      // If template was already deleted on Meta or not found, proceed to remove locally
+    }
   }
 
   if (isUsingFallback()) {
@@ -4254,6 +4464,8 @@ export default {
   listTemplates,
   getTemplate,
   createTemplate,
+  updateTemplate,
+  submitDraftTemplate,
   syncTemplates,
   checkTemplateStatus,
   deleteTemplate,

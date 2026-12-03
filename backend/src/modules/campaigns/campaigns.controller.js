@@ -45,6 +45,24 @@ export async function create(req, res, next) {
   }
 }
 
+export async function update(req, res, next) {
+  try {
+    const result = await campaignsService.updateCampaign(req.businessId, req.params.id, req.body, req.userId, req.ip);
+    res.json({ success: true, message: 'Campaign updated successfully', data: result });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function remove(req, res, next) {
+  try {
+    const result = await campaignsService.deleteCampaign(req.businessId, req.params.id);
+    res.json({ success: true, message: 'Campaign deleted successfully', data: result });
+  } catch (error) {
+    next(error);
+  }
+}
+
 export async function start(req, res, next) {
   try {
     const result = await campaignsService.startCampaign(req.businessId, req.params.id, req.userId, req.ip);
@@ -98,6 +116,8 @@ export default {
   preview,
   preflight,
   create,
+  update,
+  remove,
   start,
   pause,
   cancel,
