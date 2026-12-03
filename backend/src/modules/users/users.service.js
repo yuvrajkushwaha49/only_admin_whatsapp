@@ -74,38 +74,41 @@ async function findWorkspaceUser(businessId, targetUserId) {
   return rows[0] || null;
 }
 
-function assertManagePermission(actorUser, targetUser, nextRole = null) {
+function assertManagePermission(actorUser, targetUser, { allowSelfOwnerProfileEdit = false } = {}) {
   if (!targetUser) {
     const error = new Error('Team member not found');
     error.statusCode = 404;
     throw error;
   }
 
+  const actorRole = (actorUser?.role || '').toLowerCase();
   const targetRole = (targetUser.role || '').toLowerCase();
-  if (targetRole === 'owner' || targetRole === 'superadmin') {
-    const error = new Error('Cannot modify workspace Owner or SuperAdmin');
+
+  if (targetRole === 'superadmin') {
+    const error = new Error('Cannot modify SuperAdmin account');
     error.statusCode = 403;
     throw error;
   }
 
-  const actorRole = (actorUser?.role || '').toLowerCase();
-  if (actorRole === 'admin') {
-    if (targetRole === 'admin') {
-      const error = new Error('Only the workspace Owner can modify a Team Lead');
-      error.statusCode = 403;
-      throw error;
+  if (targetRole === 'owner') {
+    if (
+      allowSelfOwnerProfileEdit &&
+      (actorRole === 'superadmin' || (actorRole === 'owner' && Number(actorUser?.id) === Number(targetUser.id)))
+    ) {
+      return;
     }
-    if (nextRole && nextRole === 'admin' && targetRole !== 'admin') {
-      const error = new Error('Only the workspace Owner can promote a member to Team Lead');
-      error.statusCode = 403;
-      throw error;
-    }
+    const error = new Error('Cannot modify workspace Owner account');
+    error.statusCode = 403;
+    throw error;
   }
 }
 
 export async function updateMember(businessId, targetUserId, { name, email, role } = {}, actorUser = null) {
   const targetUser = await findWorkspaceUser(businessId, targetUserId);
-  assertManagePermission(actorUser, targetUser, role);
+  assertManagePermission(actorUser, targetUser, { allowSelfOwnerProfileEdit: true });
+
+  const targetRole = (targetUser.role || '').toLowerCase();
+  const isOwnerTarget = targetRole === 'owner';
 
   const nextName = name !== undefined ? String(name).trim() : targetUser.name;
   if (!nextName) {
@@ -121,14 +124,17 @@ export async function updateMember(businessId, targetUserId, { name, email, role
     throw error;
   }
 
-  const nextRole = role !== undefined ? String(role).trim().toLowerCase() : targetUser.role;
-  if (!['admin', 'marketer', 'agent'].includes(nextRole)) {
-    const error = new Error('Invalid role specified');
-    error.statusCode = 400;
-    throw error;
+  let nextRole = targetRole;
+  if (!isOwnerTarget && role !== undefined) {
+    nextRole = String(role).trim().toLowerCase();
+    if (!['admin', 'marketer', 'agent'].includes(nextRole)) {
+      const error = new Error('Invalid role specified');
+      error.statusCode = 400;
+      throw error;
+    }
   }
 
-  if (actorUser && Number(actorUser.id) === Number(targetUser.id) && nextRole !== targetUser.role) {
+  if (actorUser && Number(actorUser.id) === Number(targetUser.id) && nextRole !== targetRole) {
     const error = new Error('You cannot change your own role');
     error.statusCode = 400;
     throw error;
@@ -161,7 +167,7 @@ export async function updateMember(businessId, targetUserId, { name, email, role
   if (isUsingFallback()) {
     targetUser.name = nextName;
     targetUser.email = nextEmail;
-    targetUser.role = nextRole;
+    if (!isOwnerTarget) targetUser.role = nextRole;
     return {
       id: targetUser.id,
       name: targetUser.name,
@@ -171,10 +177,17 @@ export async function updateMember(businessId, targetUserId, { name, email, role
     };
   }
 
-  await executeQuery(
-    'UPDATE users SET name = ?, email = ?, role = ? WHERE id = ? AND business_id = ? AND role != "owner" AND role != "superadmin"',
-    [nextName, nextEmail, nextRole, targetUserId, businessId]
-  );
+  if (isOwnerTarget) {
+    await executeQuery(
+      'UPDATE users SET name = ?, email = ? WHERE id = ? AND business_id = ? AND role = "owner"',
+      [nextName, nextEmail, targetUserId, businessId]
+    );
+  } else {
+    await executeQuery(
+      'UPDATE users SET name = ?, email = ?, role = ? WHERE id = ? AND business_id = ? AND role != "owner" AND role != "superadmin"',
+      [nextName, nextEmail, nextRole, targetUserId, businessId]
+    );
+  }
 
   return {
     id: Number(targetUserId),
@@ -193,7 +206,7 @@ export async function updateMemberRole(businessId, targetUserId, newRole, actorU
   }
 
   const targetUser = await findWorkspaceUser(businessId, targetUserId);
-  assertManagePermission(actorUser, targetUser, newRole);
+  assertManagePermission(actorUser, targetUser);
 
   if (isUsingFallback()) {
     targetUser.role = newRole;

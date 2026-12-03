@@ -245,11 +245,10 @@ export default function TeamManagement() {
           >
             <div className="d-flex align-items-center gap-2">
               <i
-                className={`bi ${
-                  toastMsg.type === 'success'
+                className={`bi ${toastMsg.type === 'success'
                     ? 'bi-check-circle-fill'
                     : 'bi-exclamation-triangle-fill'
-                }`}
+                  }`}
               />
               <span>{toastMsg.text}</span>
             </div>
@@ -342,8 +341,12 @@ export default function TeamManagement() {
                     const targetRole = (m.role || '').toLowerCase();
                     const isOwner = targetRole === 'owner' || targetRole === 'superadmin';
                     const isSelf = Number(m.id) === Number(user?.id);
-                    const canManageRow =
-                      canModify && !isOwner && !(actorRole === 'admin' && targetRole === 'admin');
+                    const canEditRow =
+                      canModify &&
+                      (!isOwner ||
+                        actorRole === 'superadmin' ||
+                        (targetRole === 'owner' && actorRole === 'owner' && isSelf));
+                    const canPauseOrDeleteRow = canModify && !isOwner && !isSelf;
 
                     return (
                       <tr key={m.id}>
@@ -375,29 +378,39 @@ export default function TeamManagement() {
 
                         <td>
                           <div className="cnt-v2-actions">
-                            {canManageRow ? (
+                            {canModify ? (
                               <>
                                 <button
                                   type="button"
+                                  disabled={!canEditRow}
                                   onClick={() => openEditModal(m)}
                                   className="cnt-v2-icon-btn is-green"
-                                  title={isLeadView ? 'Edit Team Lead' : 'Edit Member'}
+                                  style={!canEditRow ? { opacity: 0.4, cursor: 'not-allowed' } : undefined}
+                                  title={
+                                    !canEditRow
+                                      ? 'Only Workspace Owner can edit Owner account'
+                                      : isLeadView
+                                        ? 'Edit Team Lead'
+                                        : 'Edit Member'
+                                  }
                                 >
                                   <i className="bi bi-pencil"></i>
                                 </button>
 
                                 <button
                                   type="button"
-                                  disabled={isSelf}
+                                  disabled={!canPauseOrDeleteRow}
                                   onClick={() => openConfirmModal(isActive ? 'pause' : 'activate', m)}
                                   className={`cnt-v2-icon-btn ${isActive ? 'is-orange' : 'is-green'}`}
-                                  style={isSelf ? { opacity: 0.4, cursor: 'not-allowed' } : undefined}
+                                  style={!canPauseOrDeleteRow ? { opacity: 0.4, cursor: 'not-allowed' } : undefined}
                                   title={
-                                    isSelf
-                                      ? 'Cannot pause your own account'
-                                      : isActive
-                                        ? 'Pause Account'
-                                        : 'Activate Account'
+                                    isOwner
+                                      ? 'Workspace Owner cannot be paused'
+                                      : isSelf
+                                        ? 'Cannot pause your own account'
+                                        : isActive
+                                          ? 'Pause Account'
+                                          : 'Activate Account'
                                   }
                                 >
                                   {isActive ? (
@@ -421,16 +434,18 @@ export default function TeamManagement() {
 
                                 <button
                                   type="button"
-                                  disabled={isSelf}
+                                  disabled={!canPauseOrDeleteRow}
                                   onClick={() => openConfirmModal('delete', m)}
                                   className="cnt-v2-icon-btn is-red"
-                                  style={isSelf ? { opacity: 0.4, cursor: 'not-allowed' } : undefined}
+                                  style={!canPauseOrDeleteRow ? { opacity: 0.4, cursor: 'not-allowed' } : undefined}
                                   title={
-                                    isSelf
-                                      ? 'Cannot remove your own account'
-                                      : isLeadView
-                                        ? 'Delete Team Lead'
-                                        : 'Delete Member'
+                                    isOwner
+                                      ? 'Workspace Owner cannot be removed'
+                                      : isSelf
+                                        ? 'Cannot remove your own account'
+                                        : isLeadView
+                                          ? 'Delete Team Lead'
+                                          : 'Delete Member'
                                   }
                                 >
                                   <i className="bi bi-trash3"></i>
@@ -655,19 +670,26 @@ export default function TeamManagement() {
                   </div>
                   <div className="mb-0">
                     <label className="form-label small fw-semibold text-dark">Role</label>
-                    <select
-                      className="form-select"
-                      value={editRole}
-                      onChange={(e) => setEditRole(e.target.value)}
-                      disabled={Number(editingMember.id) === Number(user?.id)}
-                    >
-                      {((user?.role || '').toLowerCase() === 'owner' ||
-                        (user?.role || '').toLowerCase() === 'superadmin') && (
+                    {(editingMember.role || '').toLowerCase() === 'owner' ? (
+                      <input
+                        type="text"
+                        className="form-control bg-light"
+                        value="Workspace Owner"
+                        readOnly
+                        disabled
+                      />
+                    ) : (
+                      <select
+                        className="form-select"
+                        value={editRole}
+                        onChange={(e) => setEditRole(e.target.value)}
+                        disabled={Number(editingMember.id) === Number(user?.id)}
+                      >
                         <option value="admin">Admin / Team Lead</option>
-                      )}
-                      <option value="marketer">Marketer</option>
-                      <option value="agent">Agent / Member</option>
-                    </select>
+                        <option value="marketer">Marketer</option>
+                        <option value="agent">Agent / Member</option>
+                      </select>
+                    )}
                   </div>
                 </div>
 
@@ -731,16 +753,16 @@ export default function TeamManagement() {
         details={
           confirmAction?.member
             ? [
-                { label: 'Name', value: confirmAction.member.name || '—' },
-                { label: 'Email', value: confirmAction.member.email || '—' },
-                {
-                  label: 'Role',
-                  value:
-                    (confirmAction.member.role || '').toLowerCase() === 'admin'
-                      ? 'Team Lead'
-                      : (confirmAction.member.role || 'member').toUpperCase()
-                }
-              ]
+              { label: 'Name', value: confirmAction.member.name || '—' },
+              { label: 'Email', value: confirmAction.member.email || '—' },
+              {
+                label: 'Role',
+                value:
+                  (confirmAction.member.role || '').toLowerCase() === 'admin'
+                    ? 'Team Lead'
+                    : (confirmAction.member.role || 'member').toUpperCase()
+              }
+            ]
             : []
         }
         confirmText={
