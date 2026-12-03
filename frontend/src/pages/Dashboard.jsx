@@ -545,7 +545,7 @@ export default function Dashboard() {
           </div>
 
           {hasStatusData && (
-            <div className="d-flex justify-content-center align-items-center gap-3 pt-2" style={{ fontSize: '0.8rem' }}>
+            <div className="d-flex flex-wrap justify-content-center align-items-center gap-3 pt-2" style={{ fontSize: '0.8rem' }}>
               {statusDistributionData.map((s, idx) => (
                 <span key={idx} className="d-flex align-items-center gap-1 text-secondary">
                   <span style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: s.color, display: 'inline-block' }}></span>

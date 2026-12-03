@@ -55,7 +55,7 @@ export default function AppLayout() {
   return (
     <div
       className={`aiveexa-app-shell d-flex flex-column ${isInbox ? 'vh-100 overflow-hidden' : 'min-vh-100'} bg-light-subtle`}
-      style={isInbox ? { height: '100vh', maxHeight: '100vh', overflow: 'hidden' } : undefined}
+      style={isInbox ? { height: '100vh', maxHeight: '100vh', overflow: 'hidden' } : { overflowX: 'clip' }}
     >
       {/* Global Real-time Floating Live Progress Bar (Campaign & Import) */}
       <FloatingLiveProgress />
@@ -87,7 +87,7 @@ export default function AppLayout() {
       {/* Main Container below Top Navbar */}
       <div
         className="d-flex flex-grow-1 position-relative"
-        style={isInbox ? { flex: '1 1 0%', minHeight: 0, overflow: 'hidden' } : undefined}
+        style={isInbox ? { flex: '1 1 0%', minHeight: 0, minWidth: 0, overflow: 'hidden' } : { minWidth: 0 }}
       >
         {/* Mobile Backdrop overlay */}
         {sidebarOpen && (
@@ -107,9 +107,10 @@ export default function AppLayout() {
 
         {/* Main Content Area */}
         <main
-          className={`flex-grow-1 ${isInbox ? 'p-0 overflow-hidden position-relative' : 'p-3 p-md-4 overflow-auto'}`}
+          className={`flex-grow-1 ${isInbox ? 'p-0 overflow-hidden position-relative' : 'p-3 p-md-4 overflow-x-hidden'}`}
           style={{
             minWidth: 0,
+            maxWidth: '100%',
             backgroundColor: '#f8fafc',
             ...(isInbox ? { flex: '1 1 0%', minHeight: 0 } : {})
           }}
