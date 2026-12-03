@@ -3,6 +3,7 @@ import { Link, useOutletContext } from 'react-router-dom';
 import api from '../services/api';
 import interactiveButtonsService from '../services/interactiveButtons.service';
 import AiwavoHeader from '../components/AiwavoHeader';
+import ConfirmActionModal from '../components/ConfirmActionModal';
 import CountryPhoneInput from '../components/CountryPhoneInput';
 import TemplateMediaSelector from '../components/TemplateMediaSelector';
 import { useAuth } from '../hooks/useAuth';
@@ -109,6 +110,8 @@ export default function Templates() {
   const [formError, setFormError] = useState('');
   const [editingDraftId, setEditingDraftId] = useState(null);
   const [submittingDraftId, setSubmittingDraftId] = useState(null);
+  const [confirmDialog, setConfirmDialog] = useState(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   // Interactive Button Presets for Call to Action buttons builder
   const [interactivePresets, setInteractivePresets] = useState([]);
@@ -337,27 +340,50 @@ export default function Templates() {
     setShowCreateModal(true);
   };
 
-  const handleShootDraftTemplate = async (tpl) => {
+  const handleShootDraftTemplate = (tpl) => {
+    setConfirmDialog({ type: 'shoot', tpl });
+  };
+
+  const handleDeleteTemplate = (tpl) => {
+    setConfirmDialog({ type: 'delete', tpl });
+  };
+
+  const handleConfirmModalAction = async () => {
+    if (!confirmDialog?.tpl) return;
+    const { type, tpl } = confirmDialog;
     const secureId = tpl.hash_id || encodeHashId(tpl.id);
-    if (!window.confirm(`Shoot & submit template "${tpl.name}" to Meta for approval now?`)) return;
     try {
-      setSubmittingDraftId(secureId);
+      setConfirmBusy(true);
       setFeedbackMsg(null);
-      const res = await api.post(`/whatsapp/templates/${secureId}/submit`);
-      if (res.data?.success) {
-        const nextStatus = res.data?.data?.status || 'PENDING';
-        setFeedbackMsg({
-          type: 'success',
-          text: `Template "${tpl.name}" submitted to Meta! Status: ${nextStatus}.`
-        });
-        fetchTemplates();
+      if (type === 'shoot') {
+        setSubmittingDraftId(secureId);
+        const res = await api.post(`/whatsapp/templates/${secureId}/submit`);
+        if (res.data?.success) {
+          const nextStatus = res.data?.data?.status || 'PENDING';
+          setFeedbackMsg({
+            type: 'success',
+            text: `Template "${tpl.name}" submitted to Meta! Status: ${nextStatus}.`
+          });
+        }
+      } else {
+        const res = await api.delete(`/whatsapp/templates/${secureId}`);
+        if (res.data?.success) {
+          setFeedbackMsg({ type: 'success', text: `Template "${tpl.name}" deleted.` });
+          if (detailTemplate?.id === tpl.id) setDetailTemplate(null);
+        }
       }
+      setConfirmDialog(null);
+      fetchTemplates();
     } catch (err) {
       setFeedbackMsg({
         type: 'danger',
-        text: formatErrorString(err, 'Failed to submit draft template to Meta.')
+        text: formatErrorString(
+          err,
+          type === 'shoot' ? 'Failed to submit draft template to Meta.' : 'Failed to delete template.'
+        )
       });
     } finally {
+      setConfirmBusy(false);
       setSubmittingDraftId(null);
     }
   };
@@ -514,26 +540,6 @@ export default function Templates() {
       });
     } finally {
       setStatusCheckLoading(false);
-    }
-  };
-
-  const handleDeleteTemplate = async (tpl) => {
-    if (!window.confirm(`Are you sure you want to delete template "${tpl.name}" from Meta and locally?`)) {
-      return;
-    }
-    try {
-      const secureId = tpl.hash_id || encodeHashId(tpl.id);
-      const res = await api.delete(`/whatsapp/templates/${secureId}`);
-      if (res.data?.success) {
-        setFeedbackMsg({ type: 'success', text: `Template "${tpl.name}" deleted.` });
-        if (detailTemplate?.id === tpl.id) setDetailTemplate(null);
-        fetchTemplates();
-      }
-    } catch (err) {
-      setFeedbackMsg({
-        type: 'danger',
-        text: formatErrorString(err, 'Failed to delete template from Meta.')
-      });
     }
   };
 
@@ -2347,6 +2353,33 @@ export default function Templates() {
             </div>
           </div>
         )}
+
+        <ConfirmActionModal
+          show={Boolean(confirmDialog)}
+          title={confirmDialog?.type === 'shoot' ? 'Shoot Template to Meta' : 'Delete Template'}
+          message={
+            confirmDialog?.type === 'shoot'
+              ? `Submit draft template "${confirmDialog?.tpl?.name}" to Meta Cloud API for approval now?`
+              : `Are you sure you want to delete template "${confirmDialog?.tpl?.name}"?`
+          }
+          details={
+            confirmDialog?.tpl
+              ? [
+                  { label: 'Template', value: confirmDialog.tpl.name },
+                  { label: 'Category', value: confirmDialog.tpl.category || 'MARKETING' },
+                  { label: 'Language', value: confirmDialog.tpl.language || 'en' }
+                ]
+              : []
+          }
+          confirmText={confirmDialog?.type === 'shoot' ? 'Shoot to Meta' : 'Delete'}
+          variant={confirmDialog?.type === 'shoot' ? 'success' : 'danger'}
+          iconClass={confirmDialog?.type === 'shoot' ? 'bi-send-fill' : 'bi-trash3-fill'}
+          loading={confirmBusy}
+          onConfirm={handleConfirmModalAction}
+          onCancel={() => {
+            if (!confirmBusy) setConfirmDialog(null);
+          }}
+        />
       </div>
     </div>
   );

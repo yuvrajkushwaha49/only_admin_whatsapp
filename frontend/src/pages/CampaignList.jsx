@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Link, useOutletContext, useLocation, Navigate } from 'react-router-dom';
 import api from '../services/api';
 import AiwavoHeader from '../components/AiwavoHeader';
+import ConfirmActionModal from '../components/ConfirmActionModal';
 import { useAuth } from '../hooks/useAuth';
 import { encodeHashId } from '../utils/hashId';
 import '../styles/dashboard.css';
@@ -27,6 +28,8 @@ export default function CampaignList() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [toastMsg, setToastMsg] = useState(() => location.state?.toast || null);
   const [shootingId, setShootingId] = useState(null);
+  const [confirmDialog, setConfirmDialog] = useState(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const [page, setPage] = useState(1);
   const perPage = 10;
 
@@ -67,40 +70,45 @@ export default function CampaignList() {
     }
   };
 
-  const handleShoot = async (camp) => {
-    const targetId = camp.hash_id || encodeHashId(camp.id);
-    if (!window.confirm(`Shoot & run campaign "${camp.name}" now?`)) return;
-    try {
-      setShootingId(targetId);
-      const res = await api.post(`/campaigns/${targetId}/start`);
-      showToast('success', res.data?.message || `Campaign "${camp.name}" started!`);
-      await fetchCampaigns();
-    } catch (err) {
-      showToast('danger', err.response?.data?.error?.message || err.response?.data?.message || 'Failed to shoot campaign.');
-    } finally {
-      setShootingId(null);
-    }
+  const handleShoot = (camp) => {
+    setConfirmDialog({ type: 'shoot', camp });
   };
 
-  const handleDeleteOrCancel = async (camp) => {
+  const handleDeleteOrCancel = (camp) => {
     const campStatus = (camp.status || 'draft').toLowerCase();
     const isRunning = ['running', 'processing'].includes(campStatus);
-    const promptMsg = isRunning
-      ? `Cancel running campaign "${camp.name}"? Unsent recipients will be stopped.`
-      : `Delete campaign "${camp.name}"?`;
-    if (!window.confirm(promptMsg)) return;
+    setConfirmDialog({ type: isRunning ? 'cancel' : 'delete', camp });
+  };
+
+  const handleConfirmModalAction = async () => {
+    if (!confirmDialog?.camp) return;
+    const { type, camp } = confirmDialog;
     const targetId = camp.hash_id || encodeHashId(camp.id);
     try {
-      if (isRunning) {
+      setConfirmBusy(true);
+      if (type === 'shoot') {
+        setShootingId(targetId);
+        const res = await api.post(`/campaigns/${targetId}/start`);
+        showToast('success', res.data?.message || `Campaign "${camp.name}" started!`);
+      } else if (type === 'cancel') {
         await api.post(`/campaigns/${targetId}/cancel`);
         showToast('success', `Campaign "${camp.name}" cancelled.`);
       } else {
         await api.delete(`/campaigns/${targetId}`);
         showToast('success', `Campaign "${camp.name}" deleted.`);
       }
-      fetchCampaigns();
+      setConfirmDialog(null);
+      await fetchCampaigns();
     } catch (err) {
-      showToast('danger', err.response?.data?.error?.message || err.response?.data?.message || 'Failed to update campaign.');
+      showToast(
+        'danger',
+        err.response?.data?.error?.message ||
+          err.response?.data?.message ||
+          (type === 'shoot' ? 'Failed to shoot campaign.' : 'Failed to update campaign.')
+      );
+    } finally {
+      setConfirmBusy(false);
+      setShootingId(null);
     }
   };
 
@@ -424,6 +432,47 @@ export default function CampaignList() {
           )}
         </div>
       </div>
+
+      <ConfirmActionModal
+        show={Boolean(confirmDialog)}
+        title={
+          confirmDialog?.type === 'shoot'
+            ? 'Shoot Campaign Now'
+            : confirmDialog?.type === 'cancel'
+              ? 'Cancel Running Campaign'
+              : 'Delete Campaign'
+        }
+        message={
+          confirmDialog?.type === 'shoot'
+            ? `Are you sure you want to shoot & broadcast "${confirmDialog?.camp?.name}" now? Messages will be queued immediately to all selected recipients.`
+            : confirmDialog?.type === 'cancel'
+              ? `Cancel running campaign "${confirmDialog?.camp?.name}"? Unsent recipients will be stopped immediately.`
+              : `Are you sure you want to delete "${confirmDialog?.camp?.name}"? This action cannot be undone.`
+        }
+        details={
+          confirmDialog?.camp
+            ? [
+                { label: 'Campaign', value: confirmDialog.camp.name },
+                { label: 'Template', value: confirmDialog.camp.template_name || '—' },
+                { label: 'Recipients', value: `${Number(confirmDialog.camp.total_recipients || 0)}` }
+              ]
+            : []
+        }
+        confirmText={
+          confirmDialog?.type === 'shoot'
+            ? 'Shoot Now'
+            : confirmDialog?.type === 'cancel'
+              ? 'Stop Campaign'
+              : 'Delete'
+        }
+        variant={confirmDialog?.type === 'shoot' ? 'success' : 'danger'}
+        iconClass={confirmDialog?.type === 'shoot' ? 'bi-send-fill' : 'bi-trash3-fill'}
+        loading={confirmBusy}
+        onConfirm={handleConfirmModalAction}
+        onCancel={() => {
+          if (!confirmBusy) setConfirmDialog(null);
+        }}
+      />
     </div>
   );
 }
