@@ -139,165 +139,157 @@ export default function Dashboard() {
 
   return (
     <div className="dashboard-viewport">
-      {/* ================= Header Bar ================= */}
-      <div className="dashboard-top-bar">
-        <h1 className="dashboard-title">Dashboard</h1>
+      {/* ================= Top Hero Section (Main Panel + Delivery Card) ================= */}
+      <div className="dashboard-hero-shell">
+        {/* Left Main White Card: Header + Channel Card + 6 KPI Cards */}
+        <div className="dashboard-main-panel">
+          <div className="dashboard-top-bar">
+            <h1 className="dashboard-title">Dashboard</h1>
 
-        <div className="dashboard-controls">
-          {/* Auto-refresh Toggle Switch */}
-          <label className="auto-refresh-toggle" onClick={() => setAutoRefresh(prev => !prev)}>
-            <span className={`switch-pill ${autoRefresh ? 'checked' : ''}`}></span>
-            <span>Auto-refresh</span>
-          </label>
+            <div className="dashboard-controls">
+              {/* Auto-refresh Toggle Switch */}
+              <label className="auto-refresh-toggle" onClick={() => setAutoRefresh(prev => !prev)}>
+                <span className={`switch-pill ${autoRefresh ? 'checked' : ''}`}></span>
+                <span>Auto-refresh</span>
+              </label>
 
-          {/* Time Range Dropdown */}
-          <div className="dashboard-select-wrap">
-            <select
-              className="dashboard-select"
-              value={timeRange}
-              onChange={(e) => setTimeRange(e.target.value)}
-            >
-              <option value="All Time">All Time</option>
-              <option value="Today">Today</option>
-              <option value="Yesterday">Yesterday</option>
-              <option value="Last 7 Days">Last 7 Days</option>
-              <option value="Last 30 Days">Last 30 Days</option>
-              <option value="This Month">This Month</option>
-            </select>
-            <i className="bi bi-chevron-down dashboard-select-arrow"></i>
-          </div>
+              {/* Time Range Dropdown */}
+              <div className="dashboard-select-wrap">
+                <select
+                  className="dashboard-select"
+                  value={timeRange}
+                  onChange={(e) => setTimeRange(e.target.value)}
+                >
+                  <option value="All Time">All Time</option>
+                  <option value="Today">Today</option>
+                  <option value="Yesterday">Yesterday</option>
+                  <option value="Last 7 Days">Last 7 Days</option>
+                  <option value="Last 30 Days">Last 30 Days</option>
+                  <option value="This Month">This Month</option>
+                </select>
+                <i className="bi bi-chevron-down dashboard-select-arrow"></i>
+              </div>
 
-          {/* Refresh Button with Spinner on Click */}
-          <button
-            type="button"
-            className={`dashboard-refresh-btn ${refreshing ? 'spinning' : ''}`}
-            onClick={() => fetchDashboardData(true)}
-            title="Refresh dashboard data"
-            aria-label="Refresh data"
-          >
-            <i className="bi bi-arrow-clockwise fs-5"></i>
-          </button>
-        </div>
-      </div>
-
-      {/* ================= Top 3-Column Hero Section ================= */}
-      <div className="dashboard-hero-grid">
-        {/* Col 1: Active WhatsApp Channel Card */}
-        <div className="dashboard-channel-card">
-          {primaryAccount ? (
-            <div>
-              <div className="channel-icon-circle">
-                <i className="bi bi-whatsapp"></i>
-              </div>
-              <div className="channel-phone">{primaryAccount.phoneNumber || primaryAccount.phone || 'Connected Line'}</div>
-              <div className="channel-name">{primaryAccount.displayName || primaryAccount.name || 'WhatsApp Business'}</div>
-              <div>
-                <span className={primaryAccount.status === 'connected' ? 'channel-badge-connected' : 'badge bg-secondary'}>
-                  {primaryAccount.status || 'connected'}
-                </span>
-              </div>
-              <div className="channel-sync-text">
-                Templates synced {primaryAccount.lastTemplateSync || 'via Meta Cloud API'}
-              </div>
-            </div>
-          ) : (
-            <div>
-              <div className="channel-icon-circle" style={{ background: '#f1f5f9', color: '#64748b' }}>
-                <i className="bi bi-whatsapp"></i>
-              </div>
-              <div className="channel-phone">No Channel Connected</div>
-              <div className="channel-name">WhatsApp Business</div>
-              <div>
-                <span className="badge bg-light text-secondary border">Not Connected</span>
-              </div>
-              <div className="channel-sync-text">
-                Connect a phone number to start broadcasts.
-              </div>
-            </div>
-          )}
-
-          <Link to="/whatsapp" className="channel-manage-btn">
-            <span>{primaryAccount ? 'Manage connection' : 'Connect WhatsApp'}</span>
-            <i className="bi bi-arrow-right"></i>
-          </Link>
-        </div>
-
-        {/* Col 2: 6 KPI Cards (2x3 Grid) */}
-        <div className="kpi-container">
-          <div className="kpi-grid">
-            {/* Total Contacts */}
-            <div className="kpi-card">
-              <div className="kpi-icon-wrap kpi-icon-purple">
-                <i className="bi bi-people"></i>
-              </div>
-              <div className="kpi-details">
-                <div className="kpi-label">Total Contacts</div>
-                <div className="kpi-value">{formatNum(totalContacts)}</div>
-              </div>
-            </div>
-
-            {/* Total Campaigns */}
-            <div className="kpi-card">
-              <div className="kpi-icon-wrap kpi-icon-purple">
-                <i className="bi bi-megaphone"></i>
-              </div>
-              <div className="kpi-details">
-                <div className="kpi-label">Total Campaigns</div>
-                <div className="kpi-value">{formatNum(totalCampaigns)}</div>
-              </div>
-            </div>
-
-            {/* Messages Sent Today */}
-            <div className="kpi-card">
-              <div className="kpi-icon-wrap kpi-icon-purple">
-                <i className="bi bi-send"></i>
-              </div>
-              <div className="kpi-details">
-                <div className="kpi-label">Messages Sent Today</div>
-                <div className="kpi-value">{formatNum(messagesSentToday)}</div>
-              </div>
-            </div>
-
-            {/* Connected Numbers */}
-            <div className="kpi-card">
-              <div className="kpi-icon-wrap kpi-icon-green">
-                <i className="bi bi-whatsapp"></i>
-              </div>
-              <div className="kpi-details">
-                <div className="kpi-label">Connected Numbers</div>
-                <div className="kpi-value">{connectedNumbers}</div>
-              </div>
-            </div>
-
-            {/* Delivered */}
-            <div className="kpi-card">
-              <div className="kpi-icon-wrap kpi-icon-green">
-                <i className="bi bi-check-circle"></i>
-              </div>
-              <div className="kpi-details">
-                <div className="kpi-label">Delivered</div>
-                <div className="kpi-value">{formatNum(deliveredCount)}</div>
-              </div>
-            </div>
-
-            {/* Failed */}
-            <div className="kpi-card kpi-card-failed">
-              <div className="kpi-icon-wrap kpi-icon-red">
-                <i className="bi bi-x-circle"></i>
-              </div>
-              <div className="kpi-details">
-                <div className="kpi-label">Failed</div>
-                <div className="kpi-value">{formatNum(failedCount)}</div>
-              </div>
+              {/* Refresh Button with Spinner on Click */}
+              <button
+                type="button"
+                className={`dashboard-refresh-btn ${refreshing ? 'spinning' : ''}`}
+                onClick={() => fetchDashboardData(true)}
+                title="Refresh dashboard data"
+                aria-label="Refresh data"
+              >
+                <i className="bi bi-arrow-clockwise fs-5"></i>
+              </button>
             </div>
           </div>
 
-          <div className="kpi-sync-footer">
-            {primaryAccount?.lastTemplateSync ? `Last template sync ${primaryAccount.lastTemplateSync}` : 'Templates synced via Meta Cloud API'}
+          <div className="dashboard-inner-grid">
+            {/* Inner Col 1: Active WhatsApp Channel Card */}
+            <div className="dashboard-channel-card">
+              {primaryAccount ? (
+                <div>
+                  <div className="channel-icon-circle">
+                    <i className="bi bi-whatsapp"></i>
+                  </div>
+                  <div className="channel-phone">{primaryAccount.phoneNumber || primaryAccount.phone || 'Connected Line'}</div>
+                  <div className="channel-name">{primaryAccount.displayName || primaryAccount.name || 'WhatsApp Business'}</div>
+                  <div>
+                    <span className={primaryAccount.status === 'connected' ? 'channel-badge-connected' : 'badge bg-secondary'}>
+                      {primaryAccount.status || 'connected'}
+                    </span>
+                  </div>
+                  <div className="channel-sync-text">
+                    Templates synced {primaryAccount.lastTemplateSync || 'via Meta Cloud API'}
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <div className="channel-icon-circle" style={{ background: '#f1f5f9', color: '#64748b' }}>
+                    <i className="bi bi-whatsapp"></i>
+                  </div>
+                  <div className="channel-phone">No Channel Connected</div>
+                  <div className="channel-name">WhatsApp Business</div>
+                  <div>
+                    <span className="badge bg-light text-secondary border">Not Connected</span>
+                  </div>
+                  <div className="channel-sync-text">
+                    Connect a phone number to start broadcasts.
+                  </div>
+                </div>
+              )}
+
+              <Link to="/whatsapp" className="channel-manage-btn">
+                <span>{primaryAccount ? 'Manage connection' : 'Connect WhatsApp'}</span>
+                <i className="bi bi-arrow-right"></i>
+              </Link>
+            </div>
+
+            {/* Inner Col 2: 6 KPI Cards (2x3 Grid) */}
+            <div className="kpi-container">
+              <div className="kpi-grid">
+                {/* Total Contacts */}
+                <div className="kpi-card kpi-card-purple">
+                  <div className="kpi-icon-wrap kpi-icon-purple">
+                    <i className="bi bi-people"></i>
+                  </div>
+                  <div className="kpi-label">Total Contacts</div>
+                  <div className="kpi-value">{formatNum(totalContacts)}</div>
+                </div>
+
+                {/* Total Campaigns */}
+                <div className="kpi-card kpi-card-purple">
+                  <div className="kpi-icon-wrap kpi-icon-purple">
+                    <i className="bi bi-megaphone"></i>
+                  </div>
+                  <div className="kpi-label">Total Campaigns</div>
+                  <div className="kpi-value">{formatNum(totalCampaigns)}</div>
+                </div>
+
+                {/* Messages Sent Today */}
+                <div className="kpi-card kpi-card-purple">
+                  <div className="kpi-icon-wrap kpi-icon-purple">
+                    <i className="bi bi-send"></i>
+                  </div>
+                  <div className="kpi-label">Messages Sent Today</div>
+                  <div className="kpi-value">{formatNum(messagesSentToday)}</div>
+                </div>
+
+                {/* Connected Numbers */}
+                <div className="kpi-card kpi-card-green">
+                  <div className="kpi-icon-wrap kpi-icon-green">
+                    <i className="bi bi-whatsapp"></i>
+                  </div>
+                  <div className="kpi-label">Connected Numbers</div>
+                  <div className="kpi-value">{connectedNumbers}</div>
+                </div>
+
+                {/* Delivered */}
+                <div className="kpi-card kpi-card-green">
+                  <div className="kpi-icon-wrap kpi-icon-green">
+                    <i className="bi bi-check-circle"></i>
+                  </div>
+                  <div className="kpi-label">Delivered</div>
+                  <div className="kpi-value">{formatNum(deliveredCount)}</div>
+                </div>
+
+                {/* Failed */}
+                <div className="kpi-card kpi-card-red kpi-card-failed">
+                  <div className="kpi-icon-wrap kpi-icon-red">
+                    <i className="bi bi-x-circle"></i>
+                  </div>
+                  <div className="kpi-label">Failed</div>
+                  <div className="kpi-value">{formatNum(failedCount)}</div>
+                </div>
+              </div>
+
+              <div className="kpi-sync-footer">
+                {primaryAccount?.lastTemplateSync ? `Last template sync ${primaryAccount.lastTemplateSync}` : 'Templates synced via Meta Cloud API'}
+              </div>
+            </div>
           </div>
         </div>
 
-        {/* Col 3: DELIVERY Summary Card */}
+        {/* Right Col: DELIVERY Summary Card */}
         <div className="dashboard-delivery-card">
           <div>
             <div className="delivery-header">DELIVERY</div>
