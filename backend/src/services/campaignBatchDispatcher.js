@@ -158,9 +158,9 @@ export async function processCampaignBatch(campaign) {
 
       // Check opt-in & status
       const isEligible = Boolean(rec.is_opted_in !== 0 && rec.is_opted_in !== false) &&
-                         rec.contact_status !== 'inactive' &&
-                         rec.contact_status !== 'unsubscribed' &&
-                         rec.contact_status !== 'blocked';
+        rec.contact_status !== 'inactive' &&
+        rec.contact_status !== 'unsubscribed' &&
+        rec.contact_status !== 'blocked';
 
       if (!isEligible) {
         batchUpdates.push({
@@ -573,7 +573,7 @@ async function finalizeCampaign(campaignId, businessId, campaignName) {
     entityId: campaignId,
     details: { message: `Campaign "${campaignName || campaignId}" finished broadcasting to all recipients.` },
     ipAddress: '127.0.0.1'
-  }).catch(() => {});
+  }).catch(() => { });
 
   createNotification({
     businessId,
@@ -581,7 +581,7 @@ async function finalizeCampaign(campaignId, businessId, campaignName) {
     message: `Campaign "${campaignName || campaignId}" has finished sending all messages.`,
     type: 'success',
     link: `/campaigns/${campaignId}`
-  }).catch(() => {});
+  }).catch(() => { });
 
   emitToTenant(businessId, 'campaign:status_update', {
     campaignId,

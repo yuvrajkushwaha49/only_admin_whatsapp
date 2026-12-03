@@ -96,7 +96,7 @@ export default function ExportContacts() {
     };
 
     return (
-        <div className="container-fluid py-3 px-2 px-md-3 cg2-viewport">
+        <div className="container-fluid  cg2-viewport">
             {toastMsg && (
                 <div
                     className={`alert alert-${toastMsg.type} alert-dismissible fade show shadow-sm position-fixed top-0 end-0 m-3`}
@@ -105,13 +105,12 @@ export default function ExportContacts() {
                 >
                     <div className="d-flex align-items-center gap-2">
                         <i
-                            className={`bi ${
-                                toastMsg.type === 'success'
+                            className={`bi ${toastMsg.type === 'success'
                                     ? 'bi-check-circle-fill'
                                     : toastMsg.type === 'warning'
-                                    ? 'bi-exclamation-triangle-fill'
-                                    : 'bi-x-circle-fill'
-                            }`}
+                                        ? 'bi-exclamation-triangle-fill'
+                                        : 'bi-x-circle-fill'
+                                }`}
                         />
                         <span>{toastMsg.text}</span>
                     </div>

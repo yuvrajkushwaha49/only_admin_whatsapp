@@ -597,16 +597,16 @@ export class MetaCloudApiClient {
       if (platformConfig?.metaAppId) appId = platformConfig.metaAppId;
       const secret = await getDecryptedPlatformSecret();
       if (secret) appSecret = String(secret).trim();
-    } catch (_) {}
+    } catch (_) { }
 
     if (!appId) appId = process.env.META_APP_ID;
     if (!appSecret) appSecret = process.env.META_APP_SECRET;
 
     appSecret = (appSecret || '').trim();
 
-    const isPlaceholderSecret = !appSecret || 
-      appSecret === 'your_meta_app_secret' || 
-      appSecret.includes('yahan_') || 
+    const isPlaceholderSecret = !appSecret ||
+      appSecret === 'your_meta_app_secret' ||
+      appSecret.includes('yahan_') ||
       appSecret.includes('paste_karein') ||
       appSecret.includes(':') ||
       appSecret.length < 16;
@@ -617,22 +617,47 @@ export class MetaCloudApiClient {
       throw err;
     }
 
-    try {
+    const fallbackRedirectUri = `${process.env.FRONTEND_URL || 'https://whatsapp.bhaktisong.fun'}/whatsapp/callback`;
+
+    const requestToken = async (uri) => {
       const params = {
         client_id: appId,
         client_secret: appSecret,
         code: code
       };
-      if (redirectUri) {
-        params.redirect_uri = redirectUri;
+      if (uri) {
+        params.redirect_uri = uri;
       }
       const response = await axios.get(`${META_BASE_URL}/oauth/access_token`, { params });
       return response.data;
+    };
+
+    try {
+      return await requestToken(redirectUri || null);
     } catch (error) {
       const errData = error.response?.data?.error || null;
+      const initialMsg = errData?.message || '';
+      const isRedirectMismatch = /redirect_uri|verification code/i.test(initialMsg);
+
+      // Meta FB.login() JS SDK codes must omit redirect_uri, whereas /dialog/oauth popup codes require it.
+      // If Meta reports a redirect_uri mismatch, automatically retry once with the alternate form.
+      if (isRedirectMismatch) {
+        const alternateUri = redirectUri ? null : fallbackRedirectUri;
+        try {
+          logger.warn(`[MetaClient] OAuth redirect_uri mismatch; retrying code exchange ${alternateUri ? 'with' : 'without'} redirect_uri...`);
+          return await requestToken(alternateUri);
+        } catch (retryError) {
+          const retryErrData = retryError.response?.data?.error || null;
+          logger.error('[MetaClient] OAuth code exchange retry failed:', retryErrData || retryError.message);
+          const err = new Error(retryErrData?.message || initialMsg || 'Failed to exchange Meta authorization code for access token');
+          err.statusCode = 400;
+          throw err;
+        }
+      }
+
       logger.error('[MetaClient] OAuth code exchange failed:', errData || error.message);
-      let errorMsg = errData?.message || 'Failed to exchange Meta authorization code for access token';
-      if (errorMsg.includes('client_secret') || errorMsg.includes('secret') || error.response?.status === 400) {
+      let errorMsg = initialMsg || 'Failed to exchange Meta authorization code for access token';
+      if (/client_secret|app\s*secret|\bsecret\b/i.test(errorMsg)) {
         errorMsg += '. (Please ensure the real Meta App Secret is configured in Super Admin -> Platform Meta Integration)';
       }
       const err = new Error(errorMsg);
@@ -854,7 +879,7 @@ export class MetaCloudApiClient {
         });
         const appData = await appRes.json();
         if (appData?.id) appId = appData.id;
-      } catch (_) {}
+      } catch (_) { }
     }
 
     if (!appId) {
@@ -862,7 +887,7 @@ export class MetaCloudApiClient {
         const { getPlatformMetaConfig } = await import('../admin/platformMeta.service.js');
         const cfg = await getPlatformMetaConfig();
         if (cfg?.metaAppId) appId = cfg.metaAppId;
-      } catch (_) {}
+      } catch (_) { }
     }
 
     if (!appId) {
@@ -918,7 +943,7 @@ export class MetaCloudApiClient {
       if (platformConfig?.metaAppId) appId = platformConfig.metaAppId;
       const secret = await getDecryptedPlatformSecret();
       if (secret) appSecret = String(secret).trim();
-    } catch (_) {}
+    } catch (_) { }
 
     if (!appId) appId = process.env.META_APP_ID;
     if (!appSecret) appSecret = process.env.META_APP_SECRET;
@@ -961,7 +986,7 @@ export class MetaCloudApiClient {
       // Clean up any stale or corrupted override callback URLs
       await axios.delete(`${META_BASE_URL}/${targetWabaId}/subscribed_apps`, {
         headers: { Authorization: `Bearer ${this.accessToken}` }
-      }).catch(() => {});
+      }).catch(() => { });
 
       const response = await axios.post(
         `${META_BASE_URL}/${targetWabaId}/subscribed_apps`,
@@ -1165,10 +1190,10 @@ export class MetaCloudApiClient {
    * Discover all WABAs and Phone Numbers across all accessible businesses for a System User Token
    */
   static async discoverAllWabasAndNumbers(accessToken) {
-    const isMock = !accessToken || 
-      accessToken.startsWith('placeholder') || 
-      accessToken.startsWith('mock_') || 
-      accessToken.startsWith('EAAMockToken_') || 
+    const isMock = !accessToken ||
+      accessToken.startsWith('placeholder') ||
+      accessToken.startsWith('mock_') ||
+      accessToken.startsWith('EAAMockToken_') ||
       process.env.NODE_ENV === 'test';
 
     if (isMock) {
@@ -1226,7 +1251,7 @@ export class MetaCloudApiClient {
           headers: { Authorization: `Bearer ${accessToken}` }
         });
         userInfo = meRes.data;
-      } catch (_) {}
+      } catch (_) { }
 
       const wabaMap = new Map();
       const configuredBusinessId = String(process.env.META_BUSINESS_ID || '').trim();
@@ -1239,7 +1264,7 @@ export class MetaCloudApiClient {
             headers: { Authorization: `Bearer ${accessToken}` }
           });
           if (bizMeta.data?.name) bizName = bizMeta.data.name;
-        } catch (_) {}
+        } catch (_) { }
 
         try {
           const ownedRes = await axios.get(`${META_BASE_URL}/${configuredBusinessId}/owned_whatsapp_business_accounts?fields=id,name,currency,timezone_id`, {
@@ -1248,7 +1273,7 @@ export class MetaCloudApiClient {
           for (const w of (ownedRes.data?.data || [])) {
             wabaMap.set(String(w.id), { ...w, businessName: bizName });
           }
-        } catch (_) {}
+        } catch (_) { }
 
         try {
           const clientRes = await axios.get(`${META_BASE_URL}/${configuredBusinessId}/client_whatsapp_business_accounts?fields=id,name,currency,timezone_id`, {
@@ -1257,7 +1282,7 @@ export class MetaCloudApiClient {
           for (const w of (clientRes.data?.data || [])) {
             wabaMap.set(String(w.id), { ...w, businessName: bizName });
           }
-        } catch (_) {}
+        } catch (_) { }
       } else {
         try {
           const bizRes = await axios.get(`${META_BASE_URL}/me/businesses?fields=id,name`, {
@@ -1272,7 +1297,7 @@ export class MetaCloudApiClient {
               for (const w of (ownedRes.data?.data || [])) {
                 wabaMap.set(String(w.id), { ...w, businessName: biz.name });
               }
-            } catch (_) {}
+            } catch (_) { }
 
             try {
               const clientRes = await axios.get(`${META_BASE_URL}/${biz.id}/client_whatsapp_business_accounts?fields=id,name,currency,timezone_id`, {
@@ -1281,9 +1306,9 @@ export class MetaCloudApiClient {
               for (const w of (clientRes.data?.data || [])) {
                 wabaMap.set(String(w.id), { ...w, businessName: biz.name });
               }
-            } catch (_) {}
+            } catch (_) { }
           }
-        } catch (_) {}
+        } catch (_) { }
 
         // 2. Query /me/client_whatsapp_business_accounts
         try {
@@ -1295,7 +1320,7 @@ export class MetaCloudApiClient {
               wabaMap.set(String(w.id), w);
             }
           }
-        } catch (_) {}
+        } catch (_) { }
       }
 
       // 3. Inspect debug_token target_ids
@@ -1310,10 +1335,10 @@ export class MetaCloudApiClient {
               if (singleRes.data?.id) {
                 wabaMap.set(String(singleRes.data.id), singleRes.data);
               }
-            } catch (_) {}
+            } catch (_) { }
           }
         }
-      } catch (_) {}
+      } catch (_) { }
 
       // 4. For every discovered WABA, fetch its phone numbers
       const resultWabas = [];
