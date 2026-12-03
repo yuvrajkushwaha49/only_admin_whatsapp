@@ -59,6 +59,12 @@ export default function TeamManagement() {
     setPage(1);
   }, [searchQuery, statusFilter, activeRoleView]);
 
+  useEffect(() => {
+    setShowInviteModal(false);
+    setEditingMember(null);
+    setConfirmAction(null);
+  }, [activeRoleView]);
+
   const fetchMembers = async () => {
     try {
       setLoading(true);
@@ -86,11 +92,19 @@ export default function TeamManagement() {
 
   const handleInvite = async (e) => {
     e.preventDefault();
+    const enforcedRole = isLeadView
+      ? 'admin'
+      : isAgentView
+        ? ['agent', 'marketer'].includes(inviteData.role)
+          ? inviteData.role
+          : 'agent'
+        : inviteData.role;
+
     try {
       setSubmitting(true);
-      await api.post('/users/invite', inviteData);
+      await api.post('/users/invite', { ...inviteData, role: enforcedRole });
       setShowInviteModal(false);
-      showToast('success', 'Team member added successfully.');
+      showToast('success', isLeadView ? 'Team lead added successfully.' : 'Team member added successfully.');
       fetchMembers();
     } catch (err) {
       showToast(
@@ -538,15 +552,27 @@ export default function TeamManagement() {
 
                   <div className="mb-3">
                     <label className="form-label small fw-semibold text-dark">Role</label>
-                    <select
-                      className="form-select"
-                      value={inviteData.role}
-                      onChange={(e) => setInviteData({ ...inviteData, role: e.target.value })}
-                    >
-                      <option value="admin">Admin / Team Lead</option>
-                      <option value="marketer">Marketer</option>
-                      <option value="agent">Agent / Member</option>
-                    </select>
+                    {isLeadView ? (
+                      <input
+                        type="text"
+                        className="form-control bg-light"
+                        value="Admin / Team Lead"
+                        readOnly
+                        disabled
+                      />
+                    ) : (
+                      <select
+                        className="form-select"
+                        value={
+                          isAgentView && inviteData.role === 'admin' ? 'agent' : inviteData.role
+                        }
+                        onChange={(e) => setInviteData({ ...inviteData, role: e.target.value })}
+                      >
+                        {!isAgentView && <option value="admin">Admin / Team Lead</option>}
+                        <option value="agent">Agent / Member</option>
+                        <option value="marketer">Marketer</option>
+                      </select>
+                    )}
                   </div>
 
                   <div className="mb-0">
