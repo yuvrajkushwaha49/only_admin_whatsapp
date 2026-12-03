@@ -84,6 +84,91 @@ export function isNumberAllocatedToTenant(candidateId, candidatePhone, allowedLi
   });
 }
 
+function isUsableMetaToken(token) {
+  const clean = String(token || '').trim();
+  return Boolean(
+    clean &&
+    !clean.includes(':') &&
+    !clean.startsWith('placeholder') &&
+    !clean.startsWith('sec_test_') &&
+    !clean.includes('your_')
+  );
+}
+
+async function canTokenAccessWaba(candidateToken, candidateWabaId) {
+  if (!candidateWabaId || !isUsableMetaToken(candidateToken)) return false;
+  if (process.env.NODE_ENV === 'test' || String(candidateToken).startsWith('mock_')) {
+    return true;
+  }
+  try {
+    const checkRes = await fetch(`https://graph.facebook.com/v21.0/${candidateWabaId}?fields=id,name`, {
+      headers: { Authorization: `Bearer ${candidateToken}` }
+    });
+    const checkData = await checkRes.json();
+    return Boolean(checkRes.ok && checkData?.id);
+  } catch (_) {
+    return false;
+  }
+}
+
+async function getBusinessAllowedPhoneNumbers(numBusinessId) {
+  let allowedList = [];
+  let rawAllowed = null;
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    const biz = (store.businesses || []).find(b => b.id === numBusinessId);
+    rawAllowed = biz?.allowed_phone_numbers || null;
+  } else {
+    const bizRows = await executeQuery('SELECT allowed_phone_numbers FROM businesses WHERE id = ?', [numBusinessId]);
+    rawAllowed = bizRows?.[0]?.allowed_phone_numbers || null;
+  }
+  if (rawAllowed) {
+    try {
+      allowedList = JSON.parse(rawAllowed);
+    } catch (_) {
+      allowedList = String(rawAllowed).split(',').map(s => s.trim()).filter(Boolean);
+    }
+  }
+  return Array.isArray(allowedList) ? allowedList : [];
+}
+
+function selectMatchedWabaFromDiscovery(discoveredWabas = [], options = {}) {
+  if (!Array.isArray(discoveredWabas) || discoveredWabas.length === 0) return null;
+  const {
+    targetPhoneId = null,
+    allowedList = [],
+    existingWabaIds = [],
+    preferEnvWabaId = null,
+    allowFirstFallback = true
+  } = options;
+
+  if (targetPhoneId) {
+    const byPhone = discoveredWabas.find(w =>
+      (w.phoneNumbers || []).some(p => String(p.id) === String(targetPhoneId))
+    );
+    if (byPhone) return byPhone;
+  }
+
+  if (Array.isArray(allowedList) && allowedList.length > 0 && !allowedList.includes('*')) {
+    const byAllocated = discoveredWabas.find(w =>
+      (w.phoneNumbers || []).some(p => isNumberAllocatedToTenant(p.id, p.display_phone_number, allowedList))
+    );
+    if (byAllocated) return byAllocated;
+  }
+
+  if (Array.isArray(existingWabaIds) && existingWabaIds.length > 0) {
+    const byExisting = discoveredWabas.find(w => existingWabaIds.includes(String(w.id)));
+    if (byExisting) return byExisting;
+  }
+
+  if (preferEnvWabaId) {
+    const byEnvWaba = discoveredWabas.find(w => String(w.id) === String(preferEnvWabaId));
+    if (byEnvWaba) return byEnvWaba;
+  }
+
+  return allowFirstFallback ? discoveredWabas[0] : null;
+}
+
 /**
  * Complete Meta Embedded Signup Onboarding
  * 1. Exchanges OAuth Code for System/User Access Token
@@ -127,13 +212,34 @@ export async function completeEmbeddedSignup(businessId, payload = {}) {
     const tokenData = await MetaCloudApiClient.exchangeCodeForToken(code, effectiveRedirectUri);
     accessToken = tokenData.access_token;
   }
-  const encryptedToken = encryptToken(accessToken);
+  let effectiveAccessToken = accessToken;
 
-  // 2. Resolve WABA ID and Phone Number ID (from frontend session listener, Meta Graph API, or payload)
+  // 2. Resolve WABA ID and Phone Number ID (from frontend session listener, Meta Graph API, or reconnect recovery)
   let targetWabaId = wabaId || waba_id;
   let targetPhoneId = phoneNumberId || phone_number_id;
 
-  // If WABA ID not supplied, discover via Meta debug_token, WABA discovery, or existing tenant account verification
+  const allowedList = await getBusinessAllowedPhoneNumbers(numBusinessId);
+  const hasAllocatedNumbers = allowedList.length > 0;
+
+  let existingAccounts = [];
+  try {
+    if (isUsingFallback()) {
+      const store = getMemoryStore();
+      existingAccounts = (store.whatsapp_accounts || [])
+        .filter(a => a.business_id === numBusinessId && a.waba_id)
+        .sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
+    } else {
+      existingAccounts = await executeQuery(
+        'SELECT id, waba_id, phone_number_id, access_token_encrypted FROM whatsapp_accounts WHERE business_id = ? AND waba_id IS NOT NULL ORDER BY updated_at DESC, id DESC LIMIT 5',
+        [numBusinessId]
+      );
+    }
+  } catch (e) {
+    logger.warn(`[EmbeddedSignup] Existing tenant accounts lookup notice: ${e.message}`);
+  }
+  const existingWabaIds = existingAccounts.map(a => String(a.waba_id)).filter(Boolean);
+
+  // If WABA ID not supplied, discover via Meta debug_token, WABA discovery, or phone ID
   if (!targetWabaId) {
     const grantedWabas = await MetaCloudApiClient.getGranularTargetIds(accessToken);
     if (grantedWabas.length > 0) {
@@ -146,17 +252,19 @@ export async function completeEmbeddedSignup(businessId, payload = {}) {
   if (!targetWabaId) {
     try {
       const discovery = await MetaCloudApiClient.discoverAllWabasAndNumbers(accessToken);
-      const discoveredWabas = discovery?.wabas || [];
-      if (discoveredWabas.length > 0) {
-        const phoneMatched = targetPhoneId
-          ? discoveredWabas.find(w => (w.phoneNumbers || []).some(p => String(p.id) === String(targetPhoneId)))
-          : null;
-        const chosen = phoneMatched || discoveredWabas[0];
+      const chosen = selectMatchedWabaFromDiscovery(discovery?.wabas || [], {
+        targetPhoneId,
+        allowedList,
+        existingWabaIds,
+        preferEnvWabaId: process.env.META_WABA_ID || process.env.WHATSAPP_WABA_ID,
+        allowFirstFallback: true
+      });
+      if (chosen) {
         targetWabaId = chosen.id;
         if (!targetPhoneId && chosen.phoneNumbers?.length > 0) {
           targetPhoneId = chosen.phoneNumbers[0].id;
         }
-        logger.info(`[EmbeddedSignup] Discovered WABA ID ${targetWabaId} via Meta asset discovery (${discoveredWabas.length} WABA(s) found)`);
+        logger.info(`[EmbeddedSignup] Discovered WABA ID ${targetWabaId} via Meta asset discovery (${discovery.wabas.length} WABA(s) found)`);
       }
     } catch (e) {
       logger.warn(`[EmbeddedSignup] Meta asset discovery notice: ${e.message}`);
@@ -173,56 +281,95 @@ export async function completeEmbeddedSignup(businessId, payload = {}) {
       if (phoneData?.waba_id) {
         targetWabaId = phoneData.waba_id;
       }
-    } catch (e) {}
+    } catch (_) {}
   }
 
-  // Reconnect recovery: if user previously connected (and later disconnected) a WABA in this workspace,
-  // verify whether this fresh OAuth accessToken can access that WABA/Phone directly on Meta Graph API
-  if (!targetWabaId) {
-    try {
-      let existingAccounts = [];
-      if (isUsingFallback()) {
-        const store = getMemoryStore();
-        existingAccounts = (store.whatsapp_accounts || [])
-          .filter(a => a.business_id === numBusinessId && a.waba_id)
-          .sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
-      } else {
-        existingAccounts = await executeQuery(
-          'SELECT id, waba_id, phone_number_id FROM whatsapp_accounts WHERE business_id = ? AND waba_id IS NOT NULL ORDER BY updated_at DESC, id DESC LIMIT 5',
-          [numBusinessId]
-        );
+  // Gather verified workspace / System User tokens for reconnect & Tech Provider asset-sharing recovery
+  // (e.g. when Embedded Signup config_id only returns whatsapp_business_manage_events on the short-lived user token)
+  const envToken = String(process.env.META_ACCESS_TOKEN || process.env.WHATSAPP_TOKEN || '').trim();
+  const recoveryTokens = [];
+  for (const acct of existingAccounts) {
+    if (acct.access_token_encrypted) {
+      const dec = decryptToken(acct.access_token_encrypted);
+      if (isUsableMetaToken(dec) && !recoveryTokens.includes(dec)) {
+        recoveryTokens.push(dec);
       }
+    }
+  }
+  if (isUsableMetaToken(envToken) && !recoveryTokens.includes(envToken)) {
+    recoveryTokens.push(envToken);
+  }
 
-      for (const acct of existingAccounts) {
-        if (!acct?.waba_id) continue;
-        try {
-          const checkRes = await fetch(`https://graph.facebook.com/v21.0/${acct.waba_id}?fields=id,name`, {
-            headers: { Authorization: `Bearer ${accessToken}` }
-          });
-          const checkData = await checkRes.json();
-          if (checkRes.ok && checkData?.id) {
-            targetWabaId = String(checkData.id);
-            if (!targetPhoneId && acct.phone_number_id) {
-              targetPhoneId = String(acct.phone_number_id);
-            }
-            logger.info(`[EmbeddedSignup] Verified existing tenant WABA ID ${targetWabaId} with fresh OAuth token for reconnect`);
-            break;
+  // If frontend sent targetWabaId (Tech Provider asset sharing) but user token lacks WABA read scope, switch to verified recovery token
+  if (targetWabaId && !(await canTokenAccessWaba(effectiveAccessToken, targetWabaId))) {
+    for (const cand of recoveryTokens) {
+      if (await canTokenAccessWaba(cand, targetWabaId)) {
+        effectiveAccessToken = cand;
+        logger.info(`[EmbeddedSignup] Verified WABA ID ${targetWabaId} via workspace/system token after OAuth authorization`);
+        break;
+      }
+    }
+  }
+
+  // Reconnect recovery: probe existing workspace WABA rows against fresh OAuth token, stored encrypted token, or configured System User token
+  if (!targetWabaId) {
+    for (const acct of existingAccounts) {
+      const acctDec = acct.access_token_encrypted ? decryptToken(acct.access_token_encrypted) : null;
+      const candidateOrder = [accessToken, acctDec, envToken].filter((t, idx, arr) => isUsableMetaToken(t) && arr.indexOf(t) === idx);
+      for (const cand of candidateOrder) {
+        if (await canTokenAccessWaba(cand, acct.waba_id)) {
+          targetWabaId = String(acct.waba_id);
+          if (!targetPhoneId && acct.phone_number_id) {
+            targetPhoneId = String(acct.phone_number_id);
           }
-        } catch (_) {}
+          effectiveAccessToken = cand;
+          logger.info(`[EmbeddedSignup] Verified existing tenant WABA ID ${targetWabaId} with live Meta token for reconnect`);
+          break;
+        }
+      }
+      if (targetWabaId) break;
+    }
+  }
+
+  // Platform System User Token recovery: if tenant had no previous row (or its WABA moved), discover WABAs using envToken and match strictly
+  if (!targetWabaId && isUsableMetaToken(envToken)) {
+    try {
+      const sysDiscovery = await MetaCloudApiClient.discoverAllWabasAndNumbers(envToken);
+      const allowUnfilteredFirst = Boolean(SINGLE_COMPANY_MODE && !hasAllocatedNumbers);
+      const matched = selectMatchedWabaFromDiscovery(sysDiscovery?.wabas || [], {
+        targetPhoneId,
+        allowedList,
+        existingWabaIds,
+        preferEnvWabaId: process.env.META_WABA_ID || process.env.WHATSAPP_WABA_ID,
+        allowFirstFallback: allowUnfilteredFirst
+      });
+      if (matched && (await canTokenAccessWaba(envToken, matched.id))) {
+        targetWabaId = String(matched.id);
+        if (!targetPhoneId && matched.phoneNumbers?.length > 0) {
+          const allocatedPhone = hasAllocatedNumbers
+            ? matched.phoneNumbers.find(p => isNumberAllocatedToTenant(p.id, p.display_phone_number, allowedList))
+            : null;
+          targetPhoneId = String((allocatedPhone || matched.phoneNumbers[0]).id);
+        }
+        effectiveAccessToken = envToken;
+        logger.info(`[EmbeddedSignup] Resolved WABA ID ${targetWabaId} via verified System User token for Business #${numBusinessId}`);
       }
     } catch (e) {
-      logger.warn('[EmbeddedSignup] Existing tenant WABA check notice:', e.message);
+      logger.warn(`[EmbeddedSignup] System User WABA recovery notice: ${e.message}`);
     }
   }
 
   if (!targetWabaId) {
-    const err = new Error('WhatsApp Business Account (WABA) not found on this Facebook account. Please make sure your Facebook account has access to a WhatsApp Business Account in Meta Business Suite.');
+    const err = new Error('WhatsApp Business Account (WABA) access was not granted by Meta OAuth. Please ensure WhatsApp permissions (whatsapp_business_management) are enabled in your Meta App Login Configuration or retry using full WhatsApp authorization.');
     err.statusCode = 400;
+    err.code = 'MISSING_WABA_ACCESS';
     throw err;
   }
 
+  const encryptedToken = encryptToken(effectiveAccessToken);
+
   // 3. Initialize client to query Meta API & complete asset access
-  let client = new MetaCloudApiClient(accessToken, targetPhoneId, targetWabaId);
+  let client = new MetaCloudApiClient(effectiveAccessToken, targetPhoneId, targetWabaId);
 
   // If Phone Number ID not supplied by frontend listener, fetch actual numbers from client's WABA
   let phoneDetails = null;
@@ -241,7 +388,7 @@ export async function completeEmbeddedSignup(businessId, payload = {}) {
     throw err;
   }
 
-  client = new MetaCloudApiClient(accessToken, targetPhoneId, targetWabaId);
+  client = new MetaCloudApiClient(effectiveAccessToken, targetPhoneId, targetWabaId);
 
   // Fetch phone details and WABA details
   if (!phoneDetails) {
@@ -253,22 +400,6 @@ export async function completeEmbeddedSignup(businessId, payload = {}) {
   const phoneNumber = phoneDetails.display_phone_number || (targetPhoneId ? `+${targetPhoneId}` : 'Verified WhatsApp Account');
 
   // Security Gate: Verify this WhatsApp number is allocated to this business in the Super Admin Number Allocation Matrix
-  let allowedList = [];
-  if (isUsingFallback()) {
-    const store = getMemoryStore();
-    const biz = (store.businesses || []).find(b => b.id === numBusinessId);
-    if (biz?.allowed_phone_numbers) {
-      try { allowedList = JSON.parse(biz.allowed_phone_numbers); } catch (_) { allowedList = String(biz.allowed_phone_numbers).split(',').map(s => s.trim()).filter(Boolean); }
-    }
-  } else {
-    const bizRows = await executeQuery('SELECT allowed_phone_numbers FROM businesses WHERE id = ?', [numBusinessId]);
-    const rawAllowed = bizRows?.[0]?.allowed_phone_numbers;
-    if (rawAllowed) {
-      try { allowedList = JSON.parse(rawAllowed); } catch (_) { allowedList = String(rawAllowed).split(',').map(s => s.trim()).filter(Boolean); }
-    }
-  }
-
-  const hasAllocatedNumbers = Array.isArray(allowedList) && allowedList.length > 0;
   const isAllowed = SINGLE_COMPANY_MODE || (hasAllocatedNumbers && isNumberAllocatedToTenant(targetPhoneId, phoneNumber, allowedList));
 
   if (!isAllowed) {

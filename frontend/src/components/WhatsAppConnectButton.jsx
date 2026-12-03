@@ -17,6 +17,7 @@ export default function WhatsAppConnectButton({
   const [fbSdkReady, setFbSdkReady] = useState(false);
   const sessionDataRef = useRef({});
   const sessionWaiterRef = useRef(null);
+  const forceOAuthPopupRef = useRef(false);
 
   // 1. Fetch Meta App ID & Embedded Signup Config ID from backend
   useEffect(() => {
@@ -138,8 +139,8 @@ export default function WhatsAppConnectButton({
     const isHttps = window.location.protocol === 'https:';
     sessionDataRef.current = {};
 
-    // 1. If HTTPS and window.FB is initialized with Embedded Signup config_id, use official FB.login
-    if (isHttps && window.FB && hasConfig) {
+    // 1. If HTTPS and window.FB is initialized with Embedded Signup config_id (and not falling back after scope denial), use official FB.login
+    if (isHttps && window.FB && hasConfig && !forceOAuthPopupRef.current) {
       window.FB.login(
         (response) => {
           if (response.authResponse?.code) {
@@ -218,10 +219,15 @@ export default function WhatsAppConnectButton({
 
       const res = await api.post('/whatsapp/accounts/connect/complete', payload);
       if (res.data?.success) {
+        forceOAuthPopupRef.current = false;
         if (onSuccess) onSuccess(res.data.data);
       }
     } catch (err) {
       console.error('[MetaEmbeddedSignup] Backend onboarding failed:', err);
+      const errCode = err.response?.data?.error?.code;
+      if (errCode === 'MISSING_WABA_ACCESS') {
+        forceOAuthPopupRef.current = true;
+      }
       const errMsg = err.response?.data?.error?.message || err.response?.data?.message || err.message || 'Failed to complete WhatsApp onboarding';
       if (onError) onError(errMsg);
     } finally {
