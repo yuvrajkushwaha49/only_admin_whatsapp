@@ -105,9 +105,7 @@ export default function TeamManagement() {
     const enforcedRole = isLeadView
       ? 'admin'
       : isAgentView
-        ? ['agent', 'marketer'].includes(inviteData.role)
-          ? inviteData.role
-          : 'agent'
+        ? 'agent'
         : inviteData.role;
 
     try {
@@ -644,21 +642,26 @@ export default function TeamManagement() {
                       <input
                         type="text"
                         className="form-control bg-light"
-                        value="Admin / Team Lead"
+                        value="Admin / Team Lead (admin)"
+                        readOnly
+                        disabled
+                      />
+                    ) : isAgentView ? (
+                      <input
+                        type="text"
+                        className="form-control bg-light"
+                        value="Member (agent)"
                         readOnly
                         disabled
                       />
                     ) : (
                       <select
                         className="form-select"
-                        value={
-                          isAgentView && inviteData.role === 'admin' ? 'agent' : inviteData.role
-                        }
+                        value={inviteData.role}
                         onChange={(e) => setInviteData({ ...inviteData, role: e.target.value })}
                       >
-                        {!isAgentView && <option value="admin">Admin / Team Lead</option>}
+                        <option value="admin">Admin / Team Lead</option>
                         <option value="agent">Agent / Member</option>
-                        <option value="marketer">Marketer</option>
                       </select>
                     )}
                   </div>
@@ -759,8 +762,8 @@ export default function TeamManagement() {
                         disabled={Number(editingMember.id) === Number(user?.id)}
                       >
                         <option value="admin">Admin / Team Lead</option>
-                        <option value="marketer">Marketer</option>
                         <option value="agent">Agent / Member</option>
+                        {editRole === 'marketer' && <option value="marketer">Marketer</option>}
                       </select>
                     )}
                   </div>
