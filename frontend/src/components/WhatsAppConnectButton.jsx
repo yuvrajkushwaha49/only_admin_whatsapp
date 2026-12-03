@@ -15,7 +15,6 @@ export default function WhatsAppConnectButton({
   const [loading, setLoading] = useState(false);
   const [fbConfig, setFbConfig] = useState(null);
   const [fbSdkReady, setFbSdkReady] = useState(false);
-  const [sessionData, setSessionData] = useState({});
   const sessionDataRef = useRef({});
 
   // 1. Fetch Meta App ID & Embedded Signup Config ID from backend
@@ -38,11 +37,11 @@ export default function WhatsAppConnectButton({
       // Handle OAuth callback from popup window
       if (event.data?.type === 'FB_OAUTH_CODE' && event.data.code) {
         console.log('[MetaEmbeddedSignup] Received OAuth code from popup window:', event.data.code);
-        handleCompleteSignup(
-          event.data.code,
-          event.data.redirectUri || (window.location.origin + '/whatsapp/callback'),
-          'oauth_popup'
-        );
+        handleCompleteSignup(event.data.code, {
+          isFbSdk: false,
+          redirectUri: `${window.location.origin}/whatsapp/callback`,
+          state: event.data.state || null
+        });
         return;
       }
       if (event.data?.type === 'FB_OAUTH_ERROR') {
@@ -60,14 +59,12 @@ export default function WhatsAppConnectButton({
             console.log('[MetaEmbeddedSignup:PostMessage]', parsed);
             if (parsed.event === 'FINISH') {
               const { phone_number_id, waba_id, current_step } = parsed.data || {};
-              const nextSession = {
+              sessionDataRef.current = {
                 ...sessionDataRef.current,
                 phoneNumberId: phone_number_id,
                 wabaId: waba_id,
                 currentStep: current_step
               };
-              sessionDataRef.current = nextSession;
-              setSessionData(nextSession);
             } else if (parsed.event === 'CANCEL') {
               setLoading(false);
             }
@@ -127,8 +124,7 @@ export default function WhatsAppConnectButton({
       window.FB.login(
         (response) => {
           if (response.authResponse?.code) {
-            // FB.login JS SDK codes are issued without a redirect_uri
-            handleCompleteSignup(response.authResponse.code, '', 'fb_sdk');
+            handleCompleteSignup(response.authResponse.code, { isFbSdk: true });
           } else {
             setLoading(false);
             if (response.status !== 'connected') {
@@ -174,15 +170,16 @@ export default function WhatsAppConnectButton({
   };
 
   // Send authorization code and session metadata to backend
-  const handleCompleteSignup = async (authCode, redirectUri = undefined, authFlow = undefined) => {
+  const handleCompleteSignup = async (authCode, options = {}) => {
     try {
-      const latestSession = sessionDataRef.current || sessionData || {};
+      const currentSession = sessionDataRef.current || {};
       const payload = {
         code: authCode,
-        wabaId: latestSession.wabaId,
-        phoneNumberId: latestSession.phoneNumberId,
-        ...(redirectUri !== undefined ? { redirectUri } : {}),
-        ...(authFlow ? { authFlow } : {})
+        wabaId: currentSession.wabaId,
+        phoneNumberId: currentSession.phoneNumberId,
+        isFbSdk: Boolean(options.isFbSdk),
+        ...(options.redirectUri ? { redirectUri: options.redirectUri } : {}),
+        ...(options.state ? { state: options.state } : {})
       };
 
       const res = await api.post('/whatsapp/accounts/connect/complete', payload);
@@ -191,7 +188,7 @@ export default function WhatsAppConnectButton({
       }
     } catch (err) {
       console.error('[MetaEmbeddedSignup] Backend onboarding failed:', err);
-      const errMsg = err.response?.data?.message || err.message || 'Failed to complete WhatsApp onboarding';
+      const errMsg = err.response?.data?.error?.message || err.response?.data?.message || err.message || 'Failed to complete WhatsApp onboarding';
       if (onError) onError(errMsg);
     } finally {
       setLoading(false);

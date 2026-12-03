@@ -93,7 +93,7 @@ export function isNumberAllocatedToTenant(candidateId, candidatePhone, allowedLi
  * 5. Encrypts token at rest and stores account against tenant
  */
 export async function completeEmbeddedSignup(businessId, payload = {}) {
-  const { code, state, accessToken: providedToken, token, wabaId, phoneNumberId, waba_id, phone_number_id, businessName, redirectUri, redirect_uri, authFlow } = payload;
+  const { code, state, accessToken: providedToken, token, wabaId, phoneNumberId, waba_id, phone_number_id, businessName, redirectUri, redirect_uri, isFbSdk } = payload;
   const rawToken = providedToken || token;
 
   if (!code && !rawToken) {
@@ -105,27 +105,20 @@ export async function completeEmbeddedSignup(businessId, payload = {}) {
   const numBusinessId = Number(businessId);
   logger.info(`🚀 [EmbeddedSignup] Completing onboarding for Business #${numBusinessId}...`);
 
-  // Codes from FB.login() JS SDK do not use a redirect_uri; popup OAuth dialogs do.
-  const isJsSdkFlow = authFlow === 'fb_sdk' || redirectUri === '' || redirect_uri === '';
-  let effectiveRedirectUri = isJsSdkFlow ? null : (redirectUri || redirect_uri || null);
+  let effectiveRedirectUri = isFbSdk ? null : (redirectUri || redirect_uri || null);
 
   // Validate OAuth CSRF State session if provided
   if (state) {
     try {
       const { getOnboardingSession, validateOnboardingSession } = await import('./metaSetup.service.js');
       const session = await getOnboardingSession(numBusinessId, state);
-      if (!effectiveRedirectUri && !isJsSdkFlow && session?.redirect_origin) {
+      if (!isFbSdk && !effectiveRedirectUri && session?.redirect_origin) {
         effectiveRedirectUri = `${session.redirect_origin}/whatsapp/callback`;
       }
       await validateOnboardingSession(numBusinessId, state);
     } catch (stateErr) {
       logger.warn(`[EmbeddedSignup] State validation warning: ${stateErr.message}`);
     }
-  }
-
-  // Only default redirect_uri for server-initiated state/OAuth dialog flows; omit for FB.login JS SDK codes
-  if (!effectiveRedirectUri && !isJsSdkFlow && state) {
-    effectiveRedirectUri = `${process.env.FRONTEND_URL || 'https://whatsapp.bhaktisong.fun'}/whatsapp/callback`;
   }
 
   // 1. Resolve Meta Access Token (from OAuth code or direct token)
@@ -314,6 +307,10 @@ export async function completeEmbeddedSignup(businessId, payload = {}) {
       };
       store.whatsapp_accounts.push(account);
     } else {
+      const hasPrimaryConnected = store.whatsapp_accounts.some(
+        a => a.business_id === numBusinessId && a.id !== account.id && a.status === 'connected' && Boolean(a.is_primary)
+      );
+      account.meta_business_id = wabaDetails.id || account.meta_business_id || null;
       account.waba_id = targetWabaId;
       account.phone_number_id = targetPhoneId;
       account.phone_number = phoneNumber;
@@ -323,6 +320,10 @@ export async function completeEmbeddedSignup(businessId, payload = {}) {
       account.messaging_limit_tier = messagingTier;
       account.status = 'connected';
       account.connection_status = 'CONNECTED';
+      if (!hasPrimaryConnected) {
+        account.is_primary = 1;
+      }
+      account.disconnected_at = null;
       account.access_token_encrypted = encryptedToken;
       account.last_verified_at = now;
       account.webhook_subscribed_at = now;
@@ -339,13 +340,21 @@ export async function completeEmbeddedSignup(businessId, payload = {}) {
     );
 
     if (existing.length > 0) {
+      const primaryRows = await executeQuery(
+        "SELECT id FROM whatsapp_accounts WHERE business_id = ? AND id != ? AND status = 'connected' AND is_primary = TRUE LIMIT 1",
+        [numBusinessId, existing[0].id]
+      );
+      const shouldBePrimary = Boolean(existing[0].is_primary) || primaryRows.length === 0;
+
       await executeQuery(
         `UPDATE whatsapp_accounts 
-         SET waba_id = ?, phone_number_id = ?, phone_number = ?, display_name = ?, verified_name = ?,
+         SET meta_business_id = COALESCE(?, meta_business_id),
+             waba_id = ?, phone_number_id = ?, phone_number = ?, display_name = ?, verified_name = ?,
              quality_rating = ?, messaging_limit_tier = ?, status = 'connected', connection_status = 'CONNECTED',
-             access_token_encrypted = ?, last_verified_at = NOW(), webhook_subscribed_at = NOW(), updated_at = NOW()
+             is_primary = ?, disconnected_at = NULL, access_token_encrypted = ?,
+             last_verified_at = NOW(), webhook_subscribed_at = NOW(), updated_at = NOW()
          WHERE id = ?`,
-        [targetWabaId, targetPhoneId, phoneNumber, displayName, phoneDetails.verified_name || displayName || null, qualityRating, messagingTier, encryptedToken, existing[0].id]
+        [wabaDetails.id || null, targetWabaId, targetPhoneId, phoneNumber, displayName, phoneDetails.verified_name, qualityRating, messagingTier, shouldBePrimary ? 1 : 0, encryptedToken, existing[0].id]
       );
       const rows = await executeQuery('SELECT * FROM whatsapp_accounts WHERE id = ? LIMIT 1', [existing[0].id]);
       savedAccount = rows[0];
@@ -362,7 +371,7 @@ export async function completeEmbeddedSignup(businessId, payload = {}) {
          (business_id, meta_business_id, waba_id, phone_number_id, phone_number, display_name, verified_name,
           quality_rating, messaging_limit_tier, status, connection_status, is_primary, access_token_encrypted, last_verified_at, webhook_subscribed_at, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'connected', 'CONNECTED', ?, ?, NOW(), NOW(), NOW(), NOW())`,
-        [numBusinessId, wabaDetails.id || null, targetWabaId, targetPhoneId, phoneNumber, displayName, phoneDetails.verified_name || displayName || null, qualityRating, messagingTier, isFirst ? 1 : 0, encryptedToken]
+        [numBusinessId, wabaDetails.id || null, targetWabaId, targetPhoneId, phoneNumber, displayName, phoneDetails.verified_name, qualityRating, messagingTier, isFirst ? 1 : 0, encryptedToken]
       );
       const rows = await executeQuery('SELECT * FROM whatsapp_accounts WHERE id = ? LIMIT 1', [result.insertId]);
       savedAccount = rows[0];

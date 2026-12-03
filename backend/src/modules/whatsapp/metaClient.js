@@ -617,47 +617,50 @@ export class MetaCloudApiClient {
       throw err;
     }
 
-    const fallbackRedirectUri = `${process.env.FRONTEND_URL || 'https://whatsapp.bhaktisong.fun'}/whatsapp/callback`;
-
-    const requestToken = async (uri) => {
+    const attemptExchange = async (withRedirectUri) => {
       const params = {
         client_id: appId,
         client_secret: appSecret,
         code: code
       };
-      if (uri) {
-        params.redirect_uri = uri;
+      if (withRedirectUri) {
+        params.redirect_uri = withRedirectUri;
       }
       const response = await axios.get(`${META_BASE_URL}/oauth/access_token`, { params });
       return response.data;
     };
 
-    try {
-      return await requestToken(redirectUri || null);
-    } catch (error) {
-      const errData = error.response?.data?.error || null;
-      const initialMsg = errData?.message || '';
-      const isRedirectMismatch = /redirect_uri|verification code/i.test(initialMsg);
+    const normalizedRedirectUri = redirectUri ? String(redirectUri).trim() : null;
 
-      // Meta FB.login() JS SDK codes must omit redirect_uri, whereas /dialog/oauth popup codes require it.
-      // If Meta reports a redirect_uri mismatch, automatically retry once with the alternate form.
-      if (isRedirectMismatch) {
-        const alternateUri = redirectUri ? null : fallbackRedirectUri;
+    try {
+      return await attemptExchange(normalizedRedirectUri);
+    } catch (error) {
+      const initialErrData = error.response?.data?.error || null;
+      const initialErrMsg = initialErrData?.message || error.message || '';
+      const isRedirectMismatch = /redirect_uri|verification code/i.test(initialErrMsg);
+
+      // FB JS SDK (FB.login) codes have no redirect_uri, whereas direct OAuth dialog codes require one
+      if (isRedirectMismatch && normalizedRedirectUri) {
         try {
-          logger.warn(`[MetaClient] OAuth redirect_uri mismatch; retrying code exchange ${alternateUri ? 'with' : 'without'} redirect_uri...`);
-          return await requestToken(alternateUri);
+          logger.warn('[MetaClient] OAuth redirect_uri mismatch — retrying code exchange without redirect_uri (FB JS SDK mode)');
+          return await attemptExchange(null);
         } catch (retryError) {
-          const retryErrData = retryError.response?.data?.error || null;
-          logger.error('[MetaClient] OAuth code exchange retry failed:', retryErrData || retryError.message);
-          const err = new Error(retryErrData?.message || initialMsg || 'Failed to exchange Meta authorization code for access token');
-          err.statusCode = 400;
-          throw err;
+          error = retryError;
+        }
+      } else if (isRedirectMismatch && !normalizedRedirectUri) {
+        const fallbackUri = `${process.env.FRONTEND_URL || 'https://whatsapp.bhaktisong.fun'}/whatsapp/callback`;
+        try {
+          logger.warn(`[MetaClient] OAuth redirect_uri missing — retrying code exchange with ${fallbackUri}`);
+          return await attemptExchange(fallbackUri);
+        } catch (retryError) {
+          error = retryError;
         }
       }
 
+      const errData = error.response?.data?.error || null;
       logger.error('[MetaClient] OAuth code exchange failed:', errData || error.message);
-      let errorMsg = initialMsg || 'Failed to exchange Meta authorization code for access token';
-      if (/client_secret|app\s*secret|\bsecret\b/i.test(errorMsg)) {
+      let errorMsg = errData?.message || 'Failed to exchange Meta authorization code for access token';
+      if (errorMsg.includes('client_secret') || errorMsg.includes('secret')) {
         errorMsg += '. (Please ensure the real Meta App Secret is configured in Super Admin -> Platform Meta Integration)';
       }
       const err = new Error(errorMsg);
