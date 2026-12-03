@@ -738,7 +738,6 @@ export default function Templates() {
             <div className="flex-grow-1 text-start">
               <div className="fw-bold small d-flex align-items-center gap-1 text-white">
                 <span className="text-truncate" style={{ maxWidth: '150px' }}>{previewBizName}</span>
-                <i className="bi bi-patch-check-fill text-warning" style={{ fontSize: '0.85rem' }}></i>
               </div>
               <div style={{ fontSize: '0.68rem', color: '#bbf7d0' }}>
                 <span className="badge rounded-pill bg-success-subtle text-success py-0 px-1 me-1" style={{ fontSize: '0.6rem' }}>● Online</span>

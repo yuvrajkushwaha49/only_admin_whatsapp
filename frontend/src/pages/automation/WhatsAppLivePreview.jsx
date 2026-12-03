@@ -60,7 +60,7 @@ export default function WhatsAppLivePreview({
           </div>
           <div className="flex-grow-1 overflow-hidden">
             <div className="fw-bold text-truncate small" style={{ fontSize: '0.85rem' }}>
-              {businessName} <i className="bi bi-patch-check-fill text-warning ms-1" title="Verified Business"></i>
+              {businessName}
             </div>
             <div className="small text-white-50" style={{ fontSize: '0.7rem' }}>
               Official Business Account

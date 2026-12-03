@@ -1113,7 +1113,6 @@ export default function TemplateDetail() {
                     <span className="text-truncate" style={{ maxWidth: '150px' }}>
                       {template?.account?.verified_name || template?.account?.display_name || 'WhatsApp Business'}
                     </span>
-                    <i className="bi bi-patch-check-fill text-warning" style={{ fontSize: '0.85rem' }}></i>
                   </div>
                   <div style={{ fontSize: '0.64rem', color: '#bbf7d0' }}>
                     <span className="badge rounded-pill bg-success-subtle text-success py-0 px-1 me-1" style={{ fontSize: '0.58rem' }}>● Online</span>
