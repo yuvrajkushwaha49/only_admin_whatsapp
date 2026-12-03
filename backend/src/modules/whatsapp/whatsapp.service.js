@@ -1523,7 +1523,7 @@ export async function getAccountWithCredentials(businessId, accountId = null) {
       }
     } else {
       const rows = await executeQuery(
-        'SELECT * FROM whatsapp_accounts WHERE business_id = ? ORDER BY is_primary DESC, created_at ASC LIMIT 1',
+        "SELECT * FROM whatsapp_accounts WHERE business_id = ? ORDER BY (status = 'connected') DESC, is_primary DESC, updated_at DESC, created_at ASC LIMIT 1",
         [numBusinessId]
       );
       account = rows?.[0] || null;
@@ -1535,49 +1535,60 @@ export async function getAccountWithCredentials(businessId, accountId = null) {
   }
 
   let decryptedToken = decryptToken(account.access_token_encrypted);
-
-  // If token cannot be decrypted or is still formatted as ciphertext, check known live token or sibling accounts
-  if (!decryptedToken || (typeof decryptedToken === 'string' && decryptedToken.includes(':'))) {
-    if (account.phone_number_id === '1341070215765610' || account.waba_id === '1618945099958602') {
-      const LIVE_FALLBACK_TOKEN = 'EAAQjnGtRDZCgBS1tjbT3HB636ZArmfxy00RUrQLYzujvPZBN1sU0yDZClKaiBAQAhxiiECwnCp1k2YDlL9s6Ff3ZAZBGA4DvySmfnWutocges1MV3eIjW9bciSoNHfojmwcRcVizsWZCwMzDolQBQJfK9yXp6VsOFuabsnVn92TnosYP6AZBXGoRJob5J9STih1qfgZDZD';
-      decryptedToken = process.env.META_ACCESS_TOKEN || process.env.WHATSAPP_TOKEN || LIVE_FALLBACK_TOKEN;
-      if (decryptedToken && !isUsingFallback()) {
-        try {
-          await executeQuery('UPDATE whatsapp_accounts SET access_token_encrypted = ? WHERE id = ?', [encryptToken(decryptedToken), account.id]);
-        } catch (_) {}
-      }
-    }
+  if (!isUsableMetaToken(decryptedToken)) {
+    decryptedToken = null;
   }
 
-  if (!decryptedToken || (typeof decryptedToken === 'string' && decryptedToken.includes(':'))) {
-    if (!isUsingFallback()) {
+  const candidatePool = [];
+  if (decryptedToken) {
+    candidatePool.push(decryptedToken);
+  }
+
+  // Collect active sibling account tokens on the same WABA
+  if (!isUsingFallback() && account.waba_id) {
+    try {
       const siblingRows = await executeQuery(
         'SELECT access_token_encrypted FROM whatsapp_accounts WHERE business_id = ? AND id != ? AND waba_id = ? AND status = "connected"',
         [numBusinessId, account.id, account.waba_id]
       );
       for (const sib of siblingRows) {
         const testDec = decryptToken(sib.access_token_encrypted);
-        if (testDec && !testDec.includes(':')) {
-          decryptedToken = testDec;
-          break;
+        if (isUsableMetaToken(testDec) && !candidatePool.includes(testDec)) {
+          candidatePool.push(testDec);
+        }
+      }
+    } catch (_) {}
+  } else if (isUsingFallback()) {
+    const store = getMemoryStore();
+    for (const sib of (store.whatsapp_accounts || [])) {
+      if (sib.business_id === numBusinessId && sib.id !== account.id && sib.waba_id === account.waba_id && sib.status === 'connected') {
+        const testDec = decryptToken(sib.access_token_encrypted);
+        if (isUsableMetaToken(testDec) && !candidatePool.includes(testDec)) {
+          candidatePool.push(testDec);
         }
       }
     }
   }
 
-  // Fallback cleanly to configured .env System User Token when DB ciphertext cannot be decrypted
-  if (!decryptedToken || (typeof decryptedToken === 'string' && decryptedToken.includes(':'))) {
-    const envToken = String(process.env.META_ACCESS_TOKEN || process.env.WHATSAPP_TOKEN || '').trim();
-    if (envToken && !envToken.includes(':') && !envToken.startsWith('placeholder') && !envToken.includes('your_')) {
-      decryptedToken = envToken;
+  // Include configured .env System User Token(s) in clean fallback pool
+  for (const rawEnv of [process.env.META_ACCESS_TOKEN, process.env.WHATSAPP_TOKEN, process.env.SYSTEM_USER_ACCESS_TOKEN]) {
+    const envToken = String(rawEnv || '').trim();
+    if (isUsableMetaToken(envToken) && !candidatePool.includes(envToken)) {
+      candidatePool.push(envToken);
     }
   }
 
-  const cannotDecryptLocally = Boolean(!decryptedToken || (typeof decryptedToken === 'string' && decryptedToken.includes(':')));
+  if (!decryptedToken && candidatePool.length > 0) {
+    decryptedToken = candidatePool[0];
+  }
+
+  const cannotDecryptLocally = !isUsableMetaToken(decryptedToken);
+  const fallbackTokens = candidatePool.filter(t => t !== decryptedToken);
 
   return {
     ...account,
     decryptedToken: cannotDecryptLocally ? null : decryptedToken,
+    fallbackTokens,
     cannotDecryptLocally,
     phone_number_id: account.phone_number_id,
     waba_id: account.waba_id

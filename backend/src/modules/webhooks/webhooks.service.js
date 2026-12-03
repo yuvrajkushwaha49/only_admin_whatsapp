@@ -303,14 +303,26 @@ export async function processWebhookPayload(payload) {
           const errDetailStr = errDetail ? ` | Error: [Code ${errDetail.code}] ${errDetail.message || errDetail.title || ''} (${errDetail.error_data?.details || ''})` : '';
           logger.info(`[Webhook] Status update: ${providerMsgId} -> ${status}${errDetailStr}`);
 
+          const baseErrMsg = status === 'failed' ? (errDetail?.error_data?.details || errDetail?.message || errDetail?.title || 'Meta delivery error') : null;
+          const formattedErrMsg = status === 'failed' && errDetail?.code ? `[Code ${errDetail.code}] ${baseErrMsg}` : baseErrMsg;
+          const canAdvanceMessageStatus = (currentStatus, nextStatus) => {
+            const rank = { pending: 0, queued: 0, sent: 1, failed: 1, delivered: 2, read: 3 };
+            const curRank = rank[String(currentStatus || 'pending').toLowerCase()] ?? 0;
+            const nextRank = rank[String(nextStatus || '').toLowerCase()] ?? 0;
+            return nextRank >= curRank;
+          };
+
           if (isUsingFallback()) {
             const store = getMemoryStore();
 
             // Update campaign recipients
             const recipient = store.campaign_recipients.find(r => r.provider_message_id === providerMsgId);
             if (recipient) {
-              if (recipient.status !== 'read' || status === 'read') {
+              if (canAdvanceMessageStatus(recipient.status, status)) {
                 recipient.status = status;
+              }
+              if (status === 'sent') {
+                recipient.sent_at = recipient.sent_at || timestamp;
               }
               if (status === 'delivered' || status === 'read') {
                 recipient.delivered_at = recipient.delivered_at || timestamp;
@@ -319,15 +331,14 @@ export async function processWebhookPayload(payload) {
                 recipient.read_at = recipient.read_at || timestamp;
               }
               if (status === 'failed') {
-                const baseMsg = errDetail?.error_data?.details || errDetail?.message || errDetail?.title || 'Meta delivery error';
-                const msg = errDetail?.code ? `[Code ${errDetail.code}] ${baseMsg}` : baseMsg;
-                recipient.error_message = msg;
-                recipient.skip_reason = msg;
+                recipient.error_message = formattedErrMsg;
+                recipient.skip_reason = formattedErrMsg;
               }
 
               const campaign = store.campaigns.find(c => c.id === recipient.campaign_id);
               if (campaign) {
                 const recs = store.campaign_recipients.filter(r => r.campaign_id === campaign.id);
+                campaign.sent_count = recs.filter(r => ['sent', 'delivered', 'read'].includes(r.status)).length;
                 campaign.delivered_count = recs.filter(r => r.status === 'delivered' || r.status === 'read').length;
                 campaign.read_count = recs.filter(r => r.status === 'read').length;
                 campaign.failed_count = recs.filter(r => r.status === 'failed').length;
@@ -338,7 +349,7 @@ export async function processWebhookPayload(payload) {
             if (store.whatsapp_messages) {
               const inboxMsg = store.whatsapp_messages.find(m => m.meta_message_id === providerMsgId);
               if (inboxMsg) {
-                if (inboxMsg.message_status !== 'read' || status === 'read') {
+                if (canAdvanceMessageStatus(inboxMsg.message_status, status)) {
                   inboxMsg.message_status = status;
                 }
                 if (status === 'delivered' || status === 'read') {
@@ -349,7 +360,7 @@ export async function processWebhookPayload(payload) {
                 }
                 if (status === 'failed') {
                   inboxMsg.failed_at = timestamp;
-                  inboxMsg.failure_reason = errDetail?.error_data?.details || errDetail?.message || errDetail?.title || 'Delivery error';
+                  inboxMsg.failure_reason = formattedErrMsg || 'Delivery error';
                 }
                 inboxMsg.updated_at = new Date();
 
@@ -358,46 +369,59 @@ export async function processWebhookPayload(payload) {
                   messageId: inboxMsg.id,
                   metaMessageId: providerMsgId,
                   status,
+                  failureReason: formattedErrMsg || null,
                   conversationId: inboxMsg.conversation_id
                 });
                 emitToConversation(inboxMsg.conversation_id, 'inbox:message_status', {
                   messageId: inboxMsg.id,
                   metaMessageId: providerMsgId,
                   status,
+                  failureReason: formattedErrMsg || null,
                   conversationId: inboxMsg.conversation_id
                 });
               }
             }
             saveMemoryStore();
           } else {
-            // Update recipient status (idempotent, won't downgrade 'read' to 'delivered')
-            const baseErrMsg = status === 'failed' ? (errDetail?.error_data?.details || errDetail?.message || errDetail?.title || 'Meta delivery error') : null;
-            const errMsg = status === 'failed' && errDetail?.code ? `[Code ${errDetail.code}] ${baseErrMsg}` : baseErrMsg;
+            // Update recipient status monotonically (prevent out-of-order sent/delivered downgrades)
             await executeQuery(
               `UPDATE campaign_recipients
-               SET status = CASE WHEN status = 'read' AND ? = 'delivered' THEN 'read' ELSE ? END,
+               SET status = CASE
+                     WHEN ? = 'read' THEN 'read'
+                     WHEN ? IN ('sent', 'delivered', 'failed') AND status IN ('delivered', 'read') AND NOT (? = 'delivered' AND status = 'delivered') THEN status
+                     ELSE ?
+                   END,
+                   sent_at = CASE WHEN ? IN ('sent', 'delivered', 'read') THEN COALESCE(sent_at, ?) ELSE sent_at END,
                    delivered_at = CASE WHEN ? IN ('delivered', 'read') THEN COALESCE(delivered_at, ?) ELSE delivered_at END,
                    read_at = CASE WHEN ? = 'read' THEN COALESCE(read_at, ?) ELSE read_at END,
                    error_message = CASE WHEN ? = 'failed' THEN COALESCE(?, error_message) ELSE error_message END,
                    updated_at = NOW()
                WHERE provider_message_id = ?`,
-              [status, status, status, timestamp, status, timestamp, status, errMsg, providerMsgId]
+              [status, status, status, status, status, timestamp, status, timestamp, status, timestamp, status, formattedErrMsg, providerMsgId]
             );
 
-            // Also update messages table
+            // Also update messages table monotonically
             await executeQuery(
               `UPDATE messages 
-               SET status = CASE WHEN status = 'read' AND ? = 'delivered' THEN 'read' ELSE ? END,
+               SET status = CASE
+                     WHEN ? = 'read' THEN 'read'
+                     WHEN ? IN ('sent', 'delivered', 'failed') AND status IN ('delivered', 'read') AND NOT (? = 'delivered' AND status = 'delivered') THEN status
+                     ELSE ?
+                   END,
                    updated_at = NOW() 
                WHERE provider_message_id = ?`,
-              [status, status, providerMsgId]
+              [status, status, status, status, providerMsgId]
             );
 
-            // Update inbox whatsapp_messages table
+            // Update inbox whatsapp_messages table monotonically
             let inboxUpdateSql = `UPDATE whatsapp_messages 
-               SET message_status = CASE WHEN message_status = 'read' AND ? = 'delivered' THEN 'read' ELSE ? END, 
+               SET message_status = CASE
+                     WHEN ? = 'read' THEN 'read'
+                     WHEN ? IN ('sent', 'delivered', 'failed') AND message_status IN ('delivered', 'read') AND NOT (? = 'delivered' AND message_status = 'delivered') THEN message_status
+                     ELSE ?
+                   END, 
                    updated_at = NOW()`;
-            const inboxParams = [status, status];
+            const inboxParams = [status, status, status, status];
             if (status === 'delivered') {
               inboxUpdateSql += ', delivered_at = COALESCE(delivered_at, ?)';
               inboxParams.push(timestamp);
@@ -406,7 +430,7 @@ export async function processWebhookPayload(payload) {
               inboxParams.push(timestamp, timestamp);
             } else if (status === 'failed') {
               inboxUpdateSql += ', failed_at = ?, failure_reason = ?';
-              inboxParams.push(timestamp, statusObj.errors?.[0]?.message || 'Delivery error');
+              inboxParams.push(timestamp, formattedErrMsg || 'Delivery error');
             }
             inboxUpdateSql += ' WHERE meta_message_id = ?';
             inboxParams.push(providerMsgId);
@@ -424,12 +448,14 @@ export async function processWebhookPayload(payload) {
                 messageId: row.id,
                 metaMessageId: providerMsgId,
                 status,
+                failureReason: formattedErrMsg || null,
                 conversationId: row.conversation_id
               });
               emitToConversation(row.conversation_id, 'inbox:message_status', {
                 messageId: row.id,
                 metaMessageId: providerMsgId,
                 status,
+                failureReason: formattedErrMsg || null,
                 conversationId: row.conversation_id
               });
             }
@@ -447,7 +473,8 @@ export async function processWebhookPayload(payload) {
                  WHERE campaign_id = (SELECT campaign_id FROM campaign_recipients WHERE provider_message_id = ? LIMIT 1)
                  GROUP BY campaign_id
                ) sub ON c.id = sub.campaign_id
-               SET c.delivered_count = sub.del_cnt,
+               SET c.sent_count = sub.sent_cnt,
+                   c.delivered_count = sub.del_cnt,
                    c.read_count = sub.rd_cnt,
                    c.failed_count = sub.fail_cnt,
                    c.updated_at = NOW()`,

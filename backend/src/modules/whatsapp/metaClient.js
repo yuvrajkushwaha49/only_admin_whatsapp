@@ -297,17 +297,11 @@ export class MetaCloudApiClient {
         [mediaType]: mediaObject
       };
 
-      const response = await axios.post(`${META_BASE_URL}/${this.phoneNumberId}/messages`, payload, {
-        headers: {
-          Authorization: `Bearer ${this.accessToken}`,
-          'Content-Type': 'application/json'
-        }
-      });
-      return response.data;
+      return await this.postMessageWithAuthRetry(payload);
     } catch (error) {
       const errData = error.response ? error.response.data : error.message;
       logger.error(`[MetaClient] Send media message failed to ${recipientPhone}`, error, { response: errData });
-      throw new Error(errData?.error?.message || error.message);
+      throw new Error(this.formatMetaError(error));
     }
   }
 
@@ -358,17 +352,11 @@ export class MetaCloudApiClient {
         interactive: interactiveObj
       };
 
-      const response = await axios.post(`${META_BASE_URL}/${this.phoneNumberId}/messages`, payload, {
-        headers: {
-          Authorization: `Bearer ${this.accessToken}`,
-          'Content-Type': 'application/json'
-        }
-      });
-      return response.data;
+      return await this.postMessageWithAuthRetry(payload);
     } catch (error) {
       const errData = error.response ? error.response.data : error.message;
       logger.error(`[MetaClient] Send interactive buttons message failed to ${recipientPhone}`, error, { response: errData });
-      throw new Error(errData?.error?.message || error.message);
+      throw new Error(this.formatMetaError(error));
     }
   }
 
@@ -411,17 +399,11 @@ export class MetaCloudApiClient {
         interactive: interactiveObj
       };
 
-      const response = await axios.post(`${META_BASE_URL}/${this.phoneNumberId}/messages`, payload, {
-        headers: {
-          Authorization: `Bearer ${this.accessToken}`,
-          'Content-Type': 'application/json'
-        }
-      });
-      return response.data;
+      return await this.postMessageWithAuthRetry(payload);
     } catch (error) {
       const errData = error.response ? error.response.data : error.message;
       logger.error(`[MetaClient] Send interactive list message failed to ${recipientPhone}`, error, { response: errData });
-      throw new Error(errData?.error?.message || error.message);
+      throw new Error(this.formatMetaError(error));
     }
   }
 
@@ -617,6 +599,32 @@ export class MetaCloudApiClient {
       throw err;
     }
 
+    const upgradeToLongLived = async (tokenData) => {
+      const raw = tokenData?.access_token;
+      const expiresIn = Number(tokenData?.expires_in || 0);
+      // Short-lived user OAuth tokens typically expire in ~1-2 hours; upgrade them to 60-day tokens
+      if (!raw || !expiresIn || expiresIn >= 86400 * 30) {
+        return tokenData;
+      }
+      try {
+        const extRes = await axios.get(`${META_BASE_URL}/oauth/access_token`, {
+          params: {
+            grant_type: 'fb_exchange_token',
+            client_id: appId,
+            client_secret: appSecret,
+            fb_exchange_token: raw
+          }
+        });
+        if (extRes.data?.access_token) {
+          logger.info('[MetaClient] Upgraded short-lived OAuth token to 60-day long-lived token');
+          return extRes.data;
+        }
+      } catch (extErr) {
+        logger.warn(`[MetaClient] Long-lived token upgrade skipped: ${extErr.message}`);
+      }
+      return tokenData;
+    };
+
     const attemptExchange = async (withRedirectUri) => {
       const params = {
         client_id: appId,
@@ -627,7 +635,7 @@ export class MetaCloudApiClient {
         params.redirect_uri = withRedirectUri;
       }
       const response = await axios.get(`${META_BASE_URL}/oauth/access_token`, { params });
-      return response.data;
+      return await upgradeToLongLived(response.data);
     };
 
     const normalizedRedirectUri = redirectUri ? String(redirectUri).trim() : null;
