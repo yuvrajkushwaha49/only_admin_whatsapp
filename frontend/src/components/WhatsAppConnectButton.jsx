@@ -16,6 +16,7 @@ export default function WhatsAppConnectButton({
   const [fbConfig, setFbConfig] = useState(null);
   const [fbSdkReady, setFbSdkReady] = useState(false);
   const sessionDataRef = useRef({});
+  const sessionWaiterRef = useRef(null);
 
   // 1. Fetch Meta App ID & Embedded Signup Config ID from backend
   useEffect(() => {
@@ -51,26 +52,43 @@ export default function WhatsAppConnectButton({
         return;
       }
 
-      // Handle standard Meta Embedded Signup iframe postMessages
+      // Handle standard Meta Embedded Signup iframe postMessages (string or object, FINISH / FINISH_ONLY_WABA)
+      let parsed = null;
       if (typeof event.data === 'string') {
         try {
-          const parsed = JSON.parse(event.data);
-          if (parsed.type === 'WA_EMBEDDED_SIGNUP') {
-            console.log('[MetaEmbeddedSignup:PostMessage]', parsed);
-            if (parsed.event === 'FINISH') {
-              const { phone_number_id, waba_id, current_step } = parsed.data || {};
-              sessionDataRef.current = {
-                ...sessionDataRef.current,
-                phoneNumberId: phone_number_id,
-                wabaId: waba_id,
-                currentStep: current_step
-              };
-            } else if (parsed.event === 'CANCEL') {
-              setLoading(false);
-            }
-          }
+          parsed = JSON.parse(event.data);
         } catch (e) {
           // Non-JSON postMessage, ignore
+        }
+      } else if (event.data && typeof event.data === 'object') {
+        parsed = event.data;
+      }
+
+      if (parsed?.type === 'WA_EMBEDDED_SIGNUP') {
+        console.log('[MetaEmbeddedSignup:PostMessage]', parsed);
+        if (
+          parsed.event === 'FINISH' ||
+          parsed.event === 'FINISH_ONLY_WABA' ||
+          parsed.event === 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING'
+        ) {
+          const { phone_number_id, waba_id, business_id, current_step } = parsed.data || {};
+          sessionDataRef.current = {
+            ...sessionDataRef.current,
+            phoneNumberId: phone_number_id || sessionDataRef.current.phoneNumberId,
+            wabaId: waba_id || sessionDataRef.current.wabaId,
+            metaBusinessId: business_id || sessionDataRef.current.metaBusinessId,
+            currentStep: current_step
+          };
+          if (sessionWaiterRef.current) {
+            sessionWaiterRef.current();
+            sessionWaiterRef.current = null;
+          }
+        } else if (parsed.event === 'CANCEL') {
+          setLoading(false);
+          if (sessionWaiterRef.current) {
+            sessionWaiterRef.current();
+            sessionWaiterRef.current = null;
+          }
         }
       }
     };
@@ -118,13 +136,30 @@ export default function WhatsAppConnectButton({
     const redirectUri = window.location.origin + '/whatsapp/callback';
 
     const isHttps = window.location.protocol === 'https:';
+    sessionDataRef.current = {};
 
     // 1. If HTTPS and window.FB is initialized with Embedded Signup config_id, use official FB.login
     if (isHttps && window.FB && hasConfig) {
       window.FB.login(
         (response) => {
           if (response.authResponse?.code) {
-            handleCompleteSignup(response.authResponse.code, { isFbSdk: true });
+            const completeWithSessionWait = async () => {
+              // Meta's FB.login callback can fire slightly before WA_EMBEDDED_SIGNUP postMessage arrives
+              if (!sessionDataRef.current?.wabaId) {
+                await new Promise((resolve) => {
+                  const timer = setTimeout(() => {
+                    sessionWaiterRef.current = null;
+                    resolve();
+                  }, 1200);
+                  sessionWaiterRef.current = () => {
+                    clearTimeout(timer);
+                    resolve();
+                  };
+                });
+              }
+              await handleCompleteSignup(response.authResponse.code, { isFbSdk: true });
+            };
+            completeWithSessionWait();
           } else {
             setLoading(false);
             if (response.status !== 'connected') {
@@ -138,7 +173,6 @@ export default function WhatsAppConnectButton({
           override_default_response_type: true,
           extras: {
             setup: fbConfig?.businessId ? { business: { id: fbConfig.businessId } } : {},
-            featureType: '',
             sessionInfoVersion: '3'
           }
         }

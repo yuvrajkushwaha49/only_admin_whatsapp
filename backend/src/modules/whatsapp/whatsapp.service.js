@@ -133,7 +133,7 @@ export async function completeEmbeddedSignup(businessId, payload = {}) {
   let targetWabaId = wabaId || waba_id;
   let targetPhoneId = phoneNumberId || phone_number_id;
 
-  // If WABA ID not supplied, discover via Meta debug_token or Graph API
+  // If WABA ID not supplied, discover via Meta debug_token, WABA discovery, or existing tenant account verification
   if (!targetWabaId) {
     const grantedWabas = await MetaCloudApiClient.getGranularTargetIds(accessToken);
     if (grantedWabas.length > 0) {
@@ -142,43 +142,24 @@ export async function completeEmbeddedSignup(businessId, payload = {}) {
     }
   }
 
-  // If still no WABA ID, check Meta client WABAs or phone number
+  // Query configured Business Portfolio (META_BUSINESS_ID), /me/businesses, and /me/client_whatsapp_business_accounts
   if (!targetWabaId) {
     try {
-      const clientRes = await fetch('https://graph.facebook.com/v21.0/me/client_whatsapp_business_accounts', {
-        headers: { Authorization: `Bearer ${accessToken}` }
-      });
-      const clientData = await clientRes.json();
-      if (clientData?.data?.length > 0) {
-        targetWabaId = clientData.data[0].id;
-        logger.info(`[EmbeddedSignup] Discovered WABA ID ${targetWabaId} from Meta client accounts`);
-      }
-    } catch (e) {
-      logger.warn('[EmbeddedSignup] Client WABA auto-discovery notice:', e.message);
-    }
-  }
-
-  // If still no WABA ID, check user's businesses for owned/client WABAs
-  if (!targetWabaId) {
-    try {
-      const bizRes = await fetch('https://graph.facebook.com/v21.0/me/businesses?fields=id,name,owned_whatsapp_business_accounts{id,name},client_whatsapp_business_accounts{id,name}', {
-        headers: { Authorization: `Bearer ${accessToken}` }
-      });
-      const bizData = await bizRes.json();
-      if (bizData?.data?.length > 0) {
-        for (const biz of bizData.data) {
-          const owned = biz.owned_whatsapp_business_accounts?.data || [];
-          const clientWabas = biz.client_whatsapp_business_accounts?.data || [];
-          const allFound = [...owned, ...clientWabas];
-          if (allFound.length > 0) {
-            targetWabaId = allFound[0].id;
-            logger.info(`[EmbeddedSignup] Discovered WABA ID ${targetWabaId} from Meta business ${biz.name} (${biz.id})`);
-            break;
-          }
+      const discovery = await MetaCloudApiClient.discoverAllWabasAndNumbers(accessToken);
+      const discoveredWabas = discovery?.wabas || [];
+      if (discoveredWabas.length > 0) {
+        const phoneMatched = targetPhoneId
+          ? discoveredWabas.find(w => (w.phoneNumbers || []).some(p => String(p.id) === String(targetPhoneId)))
+          : null;
+        const chosen = phoneMatched || discoveredWabas[0];
+        targetWabaId = chosen.id;
+        if (!targetPhoneId && chosen.phoneNumbers?.length > 0) {
+          targetPhoneId = chosen.phoneNumbers[0].id;
         }
+        logger.info(`[EmbeddedSignup] Discovered WABA ID ${targetWabaId} via Meta asset discovery (${discoveredWabas.length} WABA(s) found)`);
       }
     } catch (e) {
-      logger.warn('[EmbeddedSignup] Business WABA query notice:', e.message);
+      logger.warn(`[EmbeddedSignup] Meta asset discovery notice: ${e.message}`);
     }
   }
 
@@ -193,6 +174,45 @@ export async function completeEmbeddedSignup(businessId, payload = {}) {
         targetWabaId = phoneData.waba_id;
       }
     } catch (e) {}
+  }
+
+  // Reconnect recovery: if user previously connected (and later disconnected) a WABA in this workspace,
+  // verify whether this fresh OAuth accessToken can access that WABA/Phone directly on Meta Graph API
+  if (!targetWabaId) {
+    try {
+      let existingAccounts = [];
+      if (isUsingFallback()) {
+        const store = getMemoryStore();
+        existingAccounts = (store.whatsapp_accounts || [])
+          .filter(a => a.business_id === numBusinessId && a.waba_id)
+          .sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
+      } else {
+        existingAccounts = await executeQuery(
+          'SELECT id, waba_id, phone_number_id FROM whatsapp_accounts WHERE business_id = ? AND waba_id IS NOT NULL ORDER BY updated_at DESC, id DESC LIMIT 5',
+          [numBusinessId]
+        );
+      }
+
+      for (const acct of existingAccounts) {
+        if (!acct?.waba_id) continue;
+        try {
+          const checkRes = await fetch(`https://graph.facebook.com/v21.0/${acct.waba_id}?fields=id,name`, {
+            headers: { Authorization: `Bearer ${accessToken}` }
+          });
+          const checkData = await checkRes.json();
+          if (checkRes.ok && checkData?.id) {
+            targetWabaId = String(checkData.id);
+            if (!targetPhoneId && acct.phone_number_id) {
+              targetPhoneId = String(acct.phone_number_id);
+            }
+            logger.info(`[EmbeddedSignup] Verified existing tenant WABA ID ${targetWabaId} with fresh OAuth token for reconnect`);
+            break;
+          }
+        } catch (_) {}
+      }
+    } catch (e) {
+      logger.warn('[EmbeddedSignup] Existing tenant WABA check notice:', e.message);
+    }
   }
 
   if (!targetWabaId) {

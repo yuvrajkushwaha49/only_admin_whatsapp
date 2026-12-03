@@ -963,10 +963,40 @@ export class MetaCloudApiClient {
           access_token: `${appId}|${appSecret}`
         }
       });
-      const scopes = response.data?.data?.granular_scopes || [];
-      const waScope = scopes.find(s => s.scope === 'whatsapp_business_management');
-      const targets = waScope?.target_ids || [];
-      logger.info(`[MetaClient] debug_token granular_scopes found ${targets.length} target WABAs`);
+      const tokenData = response.data?.data || {};
+      const scopes = tokenData.granular_scopes || [];
+      const scopeSummary = scopes.map(s => `${s.scope}(${(s.target_ids || []).length})`).join(', ') || (tokenData.scopes || []).join(', ');
+      const targetsSet = new Set();
+      for (const s of scopes) {
+        if ((s.scope === 'whatsapp_business_management' || s.scope === 'whatsapp_business_messaging') && Array.isArray(s.target_ids)) {
+          for (const id of s.target_ids) {
+            if (id) targetsSet.add(String(id));
+          }
+        }
+      }
+
+      // If WABA IDs aren't listed directly, inspect business_management target IDs for owned/client WABAs
+      if (targetsSet.size === 0) {
+        const bizTargets = scopes
+          .filter(s => s.scope === 'business_management' && Array.isArray(s.target_ids))
+          .flatMap(s => s.target_ids)
+          .filter(Boolean);
+        for (const bizId of bizTargets) {
+          for (const edge of ['owned_whatsapp_business_accounts', 'client_whatsapp_business_accounts']) {
+            try {
+              const edgeRes = await axios.get(`${META_BASE_URL}/${bizId}/${edge}?fields=id`, {
+                headers: { Authorization: `Bearer ${accessToken}` }
+              });
+              for (const w of (edgeRes.data?.data || [])) {
+                if (w?.id) targetsSet.add(String(w.id));
+              }
+            } catch (_) { }
+          }
+        }
+      }
+
+      const targets = Array.from(targetsSet);
+      logger.info(`[MetaClient] debug_token granular_scopes found ${targets.length} target WABAs [scopes: ${scopeSummary || 'none'}]`);
       return targets;
     } catch (err) {
       logger.warn(`[MetaClient] Failed to query debug_token: ${err.message}`);
@@ -1286,7 +1316,9 @@ export class MetaCloudApiClient {
             wabaMap.set(String(w.id), { ...w, businessName: bizName });
           }
         } catch (_) { }
-      } else {
+      }
+
+      if (wabaMap.size === 0) {
         try {
           const bizRes = await axios.get(`${META_BASE_URL}/me/businesses?fields=id,name`, {
             headers: { Authorization: `Bearer ${accessToken}` }
