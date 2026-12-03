@@ -57,48 +57,220 @@ export async function inviteMember(businessId, { name, email, role, password = '
   return { id: result.insertId, name, email, role, status: 'active' };
 }
 
-export async function updateMemberRole(businessId, targetUserId, newRole) {
+async function findWorkspaceUser(businessId, targetUserId) {
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    return (
+      store.users.find(
+        (u) => u.id === Number(targetUserId) && u.business_id === Number(businessId)
+      ) || null
+    );
+  }
+
+  const rows = await executeQuery(
+    'SELECT id, business_id, name, email, role, is_email_verified, status, created_at FROM users WHERE id = ? AND business_id = ? LIMIT 1',
+    [targetUserId, businessId]
+  );
+  return rows[0] || null;
+}
+
+function assertManagePermission(actorUser, targetUser, nextRole = null) {
+  if (!targetUser) {
+    const error = new Error('Team member not found');
+    error.statusCode = 404;
+    throw error;
+  }
+
+  const targetRole = (targetUser.role || '').toLowerCase();
+  if (targetRole === 'owner' || targetRole === 'superadmin') {
+    const error = new Error('Cannot modify workspace Owner or SuperAdmin');
+    error.statusCode = 403;
+    throw error;
+  }
+
+  const actorRole = (actorUser?.role || '').toLowerCase();
+  if (actorRole === 'admin') {
+    if (targetRole === 'admin') {
+      const error = new Error('Only the workspace Owner can modify a Team Lead');
+      error.statusCode = 403;
+      throw error;
+    }
+    if (nextRole && nextRole === 'admin' && targetRole !== 'admin') {
+      const error = new Error('Only the workspace Owner can promote a member to Team Lead');
+      error.statusCode = 403;
+      throw error;
+    }
+  }
+}
+
+export async function updateMember(businessId, targetUserId, { name, email, role } = {}, actorUser = null) {
+  const targetUser = await findWorkspaceUser(businessId, targetUserId);
+  assertManagePermission(actorUser, targetUser, role);
+
+  const nextName = name !== undefined ? String(name).trim() : targetUser.name;
+  if (!nextName) {
+    const error = new Error('Name is required');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const nextEmail = email !== undefined ? String(email).trim().toLowerCase() : targetUser.email;
+  if (!nextEmail || !nextEmail.includes('@')) {
+    const error = new Error('Valid email address is required');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const nextRole = role !== undefined ? String(role).trim().toLowerCase() : targetUser.role;
+  if (!['admin', 'marketer', 'agent'].includes(nextRole)) {
+    const error = new Error('Invalid role specified');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  if (actorUser && Number(actorUser.id) === Number(targetUser.id) && nextRole !== targetUser.role) {
+    const error = new Error('You cannot change your own role');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  if (nextEmail !== (targetUser.email || '').toLowerCase()) {
+    if (isUsingFallback()) {
+      const store = getMemoryStore();
+      const dup = store.users.find(
+        (u) => u.email.toLowerCase() === nextEmail && u.id !== Number(targetUserId)
+      );
+      if (dup) {
+        const error = new Error('A user with this email address already exists');
+        error.statusCode = 409;
+        throw error;
+      }
+    } else {
+      const dupRows = await executeQuery(
+        'SELECT id FROM users WHERE email = ? AND id != ? LIMIT 1',
+        [nextEmail, targetUserId]
+      );
+      if (dupRows.length > 0) {
+        const error = new Error('A user with this email address already exists');
+        error.statusCode = 409;
+        throw error;
+      }
+    }
+  }
+
+  if (isUsingFallback()) {
+    targetUser.name = nextName;
+    targetUser.email = nextEmail;
+    targetUser.role = nextRole;
+    return {
+      id: targetUser.id,
+      name: targetUser.name,
+      email: targetUser.email,
+      role: targetUser.role,
+      status: targetUser.status
+    };
+  }
+
+  await executeQuery(
+    'UPDATE users SET name = ?, email = ?, role = ? WHERE id = ? AND business_id = ? AND role != "owner" AND role != "superadmin"',
+    [nextName, nextEmail, nextRole, targetUserId, businessId]
+  );
+
+  return {
+    id: Number(targetUserId),
+    name: nextName,
+    email: nextEmail,
+    role: nextRole,
+    status: targetUser.status
+  };
+}
+
+export async function updateMemberRole(businessId, targetUserId, newRole, actorUser = null) {
   if (!['admin', 'marketer', 'agent'].includes(newRole)) {
     const error = new Error('Invalid role specified');
     error.statusCode = 400;
     throw error;
   }
 
+  const targetUser = await findWorkspaceUser(businessId, targetUserId);
+  assertManagePermission(actorUser, targetUser, newRole);
+
   if (isUsingFallback()) {
-    const store = getMemoryStore();
-    const user = store.users.find(u => u.id === Number(targetUserId) && u.business_id === Number(businessId));
-    if (!user) throw new Error('User not found');
-    if (user.role === 'owner') throw new Error('Cannot change role of workspace Owner');
-    user.role = newRole;
-    return { id: user.id, role: newRole };
+    targetUser.role = newRole;
+    return { id: targetUser.id, role: newRole };
   }
 
   await executeQuery(
-    'UPDATE users SET role = ? WHERE id = ? AND business_id = ? AND role != "owner"',
+    'UPDATE users SET role = ? WHERE id = ? AND business_id = ? AND role != "owner" AND role != "superadmin"',
     [newRole, targetUserId, businessId]
   );
 
-  return { id: targetUserId, role: newRole };
+  return { id: Number(targetUserId), role: newRole };
 }
 
-export async function removeMember(businessId, targetUserId) {
+export async function updateMemberStatus(businessId, targetUserId, status, actorUser = null) {
+  const nextStatus = String(status || '').trim().toLowerCase();
+  if (!['active', 'suspended'].includes(nextStatus)) {
+    const error = new Error('Invalid status specified. Permitted statuses: active, suspended');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  if (actorUser && Number(actorUser.id) === Number(targetUserId)) {
+    const error = new Error('You cannot pause or suspend your own account');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const targetUser = await findWorkspaceUser(businessId, targetUserId);
+  assertManagePermission(actorUser, targetUser);
+
+  if (isUsingFallback()) {
+    targetUser.status = nextStatus;
+    return { id: targetUser.id, status: nextStatus };
+  }
+
+  await executeQuery(
+    'UPDATE users SET status = ? WHERE id = ? AND business_id = ? AND role != "owner" AND role != "superadmin"',
+    [nextStatus, targetUserId, businessId]
+  );
+
+  return { id: Number(targetUserId), status: nextStatus };
+}
+
+export async function removeMember(businessId, targetUserId, actorUser = null) {
+  if (actorUser && Number(actorUser.id) === Number(targetUserId)) {
+    const error = new Error('You cannot remove your own account');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const targetUser = await findWorkspaceUser(businessId, targetUserId);
+  assertManagePermission(actorUser, targetUser);
+
   if (isUsingFallback()) {
     const store = getMemoryStore();
-    const idx = store.users.findIndex(u => u.id === Number(targetUserId) && u.business_id === Number(businessId));
+    const idx = store.users.findIndex(
+      (u) => u.id === Number(targetUserId) && u.business_id === Number(businessId)
+    );
     if (idx !== -1) {
-      if (store.users[idx].role === 'owner') throw new Error('Cannot remove workspace Owner');
       store.users.splice(idx, 1);
     }
     return { success: true };
   }
 
-  await executeQuery('DELETE FROM users WHERE id = ? AND business_id = ? AND role != "owner"', [targetUserId, businessId]);
+  await executeQuery(
+    'DELETE FROM users WHERE id = ? AND business_id = ? AND role != "owner" AND role != "superadmin"',
+    [targetUserId, businessId]
+  );
   return { success: true };
 }
 
 export default {
   listTeamMembers,
   inviteMember,
+  updateMember,
   updateMemberRole,
+  updateMemberStatus,
   removeMember
 };

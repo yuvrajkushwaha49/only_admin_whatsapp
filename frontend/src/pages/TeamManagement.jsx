@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useOutletContext, useSearchParams } from 'react-router-dom';
 import api from '../services/api';
 import AiwavoHeader from '../components/AiwavoHeader';
+import ConfirmActionModal from '../components/ConfirmActionModal';
 import { useAuth } from '../hooks/useAuth';
 import '../styles/dashboard.css';
 
@@ -34,10 +35,16 @@ export default function TeamManagement() {
     password: 'TempPassword123!'
   });
 
-  // Edit Role Modal
+  // Edit Member Modal
   const [editingMember, setEditingMember] = useState(null);
+  const [editName, setEditName] = useState('');
+  const [editEmail, setEditEmail] = useState('');
   const [editRole, setEditRole] = useState('agent');
   const [updatingRole, setUpdatingRole] = useState(false);
+
+  // Confirm Pause / Activate / Delete Modal
+  const [confirmAction, setConfirmAction] = useState(null);
+  const [actionLoading, setActionLoading] = useState(false);
 
   const showToast = (type, text) => {
     setToastMsg({ type, text });
@@ -97,39 +104,62 @@ export default function TeamManagement() {
 
   const openEditModal = (m) => {
     setEditingMember(m);
+    setEditName(m.name || '');
+    setEditEmail(m.email || '');
     setEditRole(m.role === 'owner' ? 'admin' : m.role || 'agent');
   };
 
-  const handleUpdateRole = async (e) => {
+  const handleUpdateMember = async (e) => {
     e.preventDefault();
     if (!editingMember) return;
     try {
       setUpdatingRole(true);
-      await api.patch(`/users/${editingMember.id}/role`, { role: editRole });
+      await api.patch(`/users/${editingMember.id}`, {
+        name: editName.trim(),
+        email: editEmail.trim(),
+        role: editRole
+      });
       setEditingMember(null);
-      showToast('success', 'Member role updated.');
+      showToast('success', 'Member details updated successfully.');
       fetchMembers();
     } catch (err) {
       showToast(
         'danger',
-        err.response?.data?.error?.message || err.response?.data?.message || 'Failed to update role.'
+        err.response?.data?.error?.message || err.response?.data?.message || 'Failed to update member.'
       );
     } finally {
       setUpdatingRole(false);
     }
   };
 
-  const handleRemove = async (m) => {
-    if (!window.confirm(`Remove "${m.name || m.email}" from workspace?`)) return;
+  const openConfirmModal = (type, member) => {
+    setConfirmAction({ type, member });
+  };
+
+  const handleConfirmAction = async () => {
+    if (!confirmAction?.member) return;
+    const { type, member } = confirmAction;
     try {
-      await api.delete(`/users/${m.id}`);
-      showToast('success', 'Member removed from workspace.');
+      setActionLoading(true);
+      if (type === 'pause') {
+        await api.patch(`/users/${member.id}/status`, { status: 'suspended' });
+        showToast('success', `${member.name || member.email} paused.`);
+      } else if (type === 'activate') {
+        await api.patch(`/users/${member.id}/status`, { status: 'active' });
+        showToast('success', `${member.name || member.email} activated.`);
+      } else if (type === 'delete') {
+        await api.delete(`/users/${member.id}`);
+        showToast('success', 'Member removed from workspace.');
+      }
+      setConfirmAction(null);
       fetchMembers();
     } catch (err) {
       showToast(
         'danger',
-        err.response?.data?.error?.message || err.response?.data?.message || 'Failed to remove member.'
+        err.response?.data?.error?.message || err.response?.data?.message || 'Action failed.'
       );
+    } finally {
+      setActionLoading(false);
     }
   };
 
@@ -294,7 +324,12 @@ export default function TeamManagement() {
                       m.is_email_verified === undefined
                         ? true
                         : Boolean(Number(m.is_email_verified));
-                    const isOwner = (m.role || '').toLowerCase() === 'owner';
+                    const actorRole = (user?.role || '').toLowerCase();
+                    const targetRole = (m.role || '').toLowerCase();
+                    const isOwner = targetRole === 'owner' || targetRole === 'superadmin';
+                    const isSelf = Number(m.id) === Number(user?.id);
+                    const canManageRow =
+                      canModify && !isOwner && !(actorRole === 'admin' && targetRole === 'admin');
 
                     return (
                       <tr key={m.id}>
@@ -326,29 +361,68 @@ export default function TeamManagement() {
 
                         <td>
                           <div className="cnt-v2-actions">
-                            {canModify && !isOwner && (
-                              <button
-                                type="button"
-                                onClick={() => openEditModal(m)}
-                                className="cnt-v2-icon-btn is-green"
-                                title="Edit Role"
-                              >
-                                <i className="bi bi-pencil"></i>
-                              </button>
-                            )}
+                            {canManageRow ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => openEditModal(m)}
+                                  className="cnt-v2-icon-btn is-green"
+                                  title={isLeadView ? 'Edit Team Lead' : 'Edit Member'}
+                                >
+                                  <i className="bi bi-pencil"></i>
+                                </button>
 
-                            {canModify && !isOwner && (
-                              <button
-                                type="button"
-                                onClick={() => handleRemove(m)}
-                                className="cnt-v2-icon-btn is-red"
-                                title="Delete Member"
-                              >
-                                <i className="bi bi-trash3"></i>
-                              </button>
-                            )}
+                                <button
+                                  type="button"
+                                  disabled={isSelf}
+                                  onClick={() => openConfirmModal(isActive ? 'pause' : 'activate', m)}
+                                  className={`cnt-v2-icon-btn ${isActive ? 'is-orange' : 'is-green'}`}
+                                  style={isSelf ? { opacity: 0.4, cursor: 'not-allowed' } : undefined}
+                                  title={
+                                    isSelf
+                                      ? 'Cannot pause your own account'
+                                      : isActive
+                                        ? 'Pause Account'
+                                        : 'Activate Account'
+                                  }
+                                >
+                                  {isActive ? (
+                                    <svg
+                                      width="16"
+                                      height="16"
+                                      viewBox="0 0 16 16"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      strokeWidth="1.6"
+                                      strokeLinecap="round"
+                                      aria-hidden="true"
+                                    >
+                                      <line x1="5.5" y1="2.5" x2="5.5" y2="13.5" />
+                                      <line x1="10.5" y1="2.5" x2="10.5" y2="13.5" />
+                                    </svg>
+                                  ) : (
+                                    <i className="bi bi-play-fill"></i>
+                                  )}
+                                </button>
 
-                            {(!canModify || isOwner) && (
+                                <button
+                                  type="button"
+                                  disabled={isSelf}
+                                  onClick={() => openConfirmModal('delete', m)}
+                                  className="cnt-v2-icon-btn is-red"
+                                  style={isSelf ? { opacity: 0.4, cursor: 'not-allowed' } : undefined}
+                                  title={
+                                    isSelf
+                                      ? 'Cannot remove your own account'
+                                      : isLeadView
+                                        ? 'Delete Team Lead'
+                                        : 'Delete Member'
+                                  }
+                                >
+                                  <i className="bi bi-trash3"></i>
+                                </button>
+                              </>
+                            ) : (
                               <span className="text-muted small">—</span>
                             )}
                           </div>
@@ -512,7 +586,7 @@ export default function TeamManagement() {
         </div>
       )}
 
-      {/* Edit Member Role Modal */}
+      {/* Edit Member Modal */}
       {editingMember && (
         <div
           className="modal show d-block"
@@ -531,15 +605,26 @@ export default function TeamManagement() {
                   onClick={() => setEditingMember(null)}
                 />
               </div>
-              <form onSubmit={handleUpdateRole}>
+              <form onSubmit={handleUpdateMember}>
                 <div className="modal-body p-4">
                   <div className="mb-3">
-                    <label className="form-label small fw-semibold text-dark">Email</label>
+                    <label className="form-label small fw-semibold text-dark">Full Name</label>
                     <input
                       type="text"
-                      className="form-control bg-light"
-                      value={editingMember.email || ''}
-                      disabled
+                      className="form-control"
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className="mb-3">
+                    <label className="form-label small fw-semibold text-dark">Work Email</label>
+                    <input
+                      type="email"
+                      className="form-control"
+                      value={editEmail}
+                      onChange={(e) => setEditEmail(e.target.value)}
+                      required
                     />
                   </div>
                   <div className="mb-0">
@@ -548,8 +633,12 @@ export default function TeamManagement() {
                       className="form-select"
                       value={editRole}
                       onChange={(e) => setEditRole(e.target.value)}
+                      disabled={Number(editingMember.id) === Number(user?.id)}
                     >
-                      <option value="admin">Admin / Team Lead</option>
+                      {((user?.role || '').toLowerCase() === 'owner' ||
+                        (user?.role || '').toLowerCase() === 'superadmin') && (
+                        <option value="admin">Admin / Team Lead</option>
+                      )}
                       <option value="marketer">Marketer</option>
                       <option value="agent">Agent / Member</option>
                     </select>
@@ -578,6 +667,68 @@ export default function TeamManagement() {
           </div>
         </div>
       )}
+
+      {/* Confirm Pause / Activate / Delete Modal */}
+      <ConfirmActionModal
+        show={Boolean(confirmAction)}
+        loading={actionLoading}
+        variant={
+          confirmAction?.type === 'delete'
+            ? 'danger'
+            : confirmAction?.type === 'pause'
+              ? 'warning'
+              : 'success'
+        }
+        iconClass={
+          confirmAction?.type === 'delete'
+            ? 'bi-trash3-fill'
+            : confirmAction?.type === 'pause'
+              ? 'bi-pause-circle-fill'
+              : 'bi-play-circle-fill'
+        }
+        title={
+          confirmAction?.type === 'delete'
+            ? isLeadView
+              ? 'Remove Team Lead?'
+              : 'Remove Member?'
+            : confirmAction?.type === 'pause'
+              ? 'Pause Account Access?'
+              : 'Activate Account Access?'
+        }
+        message={
+          confirmAction?.type === 'delete'
+            ? 'Are you sure you want to remove this user from your workspace? This action cannot be undone.'
+            : confirmAction?.type === 'pause'
+              ? 'Pausing this account will temporarily suspend dashboard login and API access until reactivated.'
+              : 'Reactivating this account will immediately restore dashboard login and workspace access.'
+        }
+        details={
+          confirmAction?.member
+            ? [
+                { label: 'Name', value: confirmAction.member.name || '—' },
+                { label: 'Email', value: confirmAction.member.email || '—' },
+                {
+                  label: 'Role',
+                  value:
+                    (confirmAction.member.role || '').toLowerCase() === 'admin'
+                      ? 'Team Lead'
+                      : (confirmAction.member.role || 'member').toUpperCase()
+                }
+              ]
+            : []
+        }
+        confirmText={
+          confirmAction?.type === 'delete'
+            ? 'Remove'
+            : confirmAction?.type === 'pause'
+              ? 'Pause Account'
+              : 'Activate'
+        }
+        onConfirm={handleConfirmAction}
+        onCancel={() => {
+          if (!actionLoading) setConfirmAction(null);
+        }}
+      />
     </div>
   );
 }

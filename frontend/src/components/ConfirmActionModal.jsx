@@ -19,8 +19,13 @@ export default function ConfirmActionModal({
   if (!show) return null;
 
   const isDanger = variant === 'danger';
-  const accentColor = isDanger ? '#ef4444' : '#1cc861';
-  const badgeBg = isDanger ? 'rgba(239, 68, 68, 0.12)' : 'rgba(28, 200, 97, 0.12)';
+  const isWarning = variant === 'warning';
+  const accentColor = isDanger ? '#ef4444' : isWarning ? '#f97316' : '#1cc861';
+  const badgeBg = isDanger
+    ? 'rgba(239, 68, 68, 0.12)'
+    : isWarning
+      ? 'rgba(249, 115, 22, 0.12)'
+      : 'rgba(28, 200, 97, 0.12)';
 
   return (
     <div
@@ -112,7 +117,9 @@ export default function ConfirmActionModal({
                 fontSize: '0.88rem',
                 boxShadow: isDanger
                   ? '0 4px 10px rgba(239, 68, 68, 0.25)'
-                  : '0 4px 10px rgba(28, 200, 97, 0.25)'
+                  : isWarning
+                    ? '0 4px 10px rgba(249, 115, 22, 0.25)'
+                    : '0 4px 10px rgba(28, 200, 97, 0.25)'
               }}
               disabled={loading}
               onClick={onConfirm}
