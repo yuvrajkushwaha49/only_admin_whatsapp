@@ -146,8 +146,8 @@
 /* ================= TOP HERO SHELL (LEFT WHITE PANEL + RIGHT DELIVERY) ================= */
 .dashboard-hero-shell {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 295px;
-  gap: 20px;
+  grid-template-columns: minmax(0, 1fr) 250px;
+  gap: 16px;
   margin-bottom: 24px;
   width: 100%;
   min-width: 0;
@@ -158,7 +158,7 @@
   background-color: #ffffff;
   border: 1px solid #f1f5f9;
   border-radius: 18px;
-  padding: 22px 24px;
+  padding: 18px 20px;
   box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
   display: flex;
   flex-direction: column;
@@ -167,14 +167,14 @@
 
 .dashboard-inner-grid {
   display: grid;
-  grid-template-columns: minmax(240px, 285px) minmax(0, 1fr);
-  gap: 20px;
+  grid-template-columns: minmax(205px, 235px) minmax(0, 1fr);
+  gap: 16px;
   flex: 1;
   min-width: 0;
   align-items: stretch;
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 1240px) {
   .dashboard-hero-shell {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -191,7 +191,7 @@
   background: linear-gradient(160deg, #f3fdf6 0%, #edfaf2 100%);
   border: 1px solid #e6f6ec;
   border-radius: 16px;
-  padding: 22px;
+  padding: 18px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -199,32 +199,32 @@
 }
 
 .channel-icon-circle {
-  width: 48px;
-  height: 48px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   background: #1cb873;
   color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.35rem;
-  margin-bottom: 18px;
+  font-size: 1.25rem;
+  margin-bottom: 14px;
   box-shadow: 0 3px 10px rgba(28, 184, 115, 0.28);
 }
 
 .channel-phone {
-  font-size: 1.2rem;
+  font-size: 1.12rem;
   font-weight: 700;
   color: #0f172a;
   letter-spacing: -0.01em;
   margin-bottom: 3px;
-  word-break: break-all;
+  word-break: break-word;
 }
 
 .channel-name {
-  font-size: 0.86rem;
+  font-size: 0.84rem;
   color: #64748b;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .channel-badge-connected {
@@ -235,22 +235,22 @@
   padding: 3px 12px;
   border-radius: 9999px;
   display: inline-block;
-  margin-bottom: 14px;
+  margin-bottom: 12px;
   text-transform: lowercase;
 }
 
 .channel-sync-text {
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   color: #64748b;
-  margin-bottom: 18px;
+  margin-bottom: 16px;
 }
 
 .channel-manage-btn {
   background: linear-gradient(90deg, #22d366 0%, #16a34a 100%);
   color: #ffffff;
   font-weight: 600;
-  font-size: 0.9rem;
-  padding: 11px 16px;
+  font-size: 0.86rem;
+  padding: 10px 14px;
   border-radius: 10px;
   border: none;
   text-align: center;
@@ -279,15 +279,9 @@
 
 .kpi-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 10px;
   min-width: 0;
-}
-
-@media (max-width: 540px) {
-  .kpi-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 .kpi-card {
@@ -295,13 +289,15 @@
   border: 1px solid #f1f5f9;
   border-left: 3.5px solid #6366f1;
   border-radius: 14px;
-  padding: 15px 16px;
+  padding: 12px 13px;
   display: flex;
   align-items: center;
-  gap: 12px;
+  justify-content: space-between;
+  gap: 10px;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.02);
   transition: transform 0.15s ease, box-shadow 0.15s ease;
   min-width: 0;
+  overflow: hidden;
 }
 
 .kpi-card:hover {
@@ -328,13 +324,13 @@
 }
 
 .kpi-icon-wrap {
-  width: 38px;
-  height: 38px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.05rem;
+  font-size: 0.95rem;
   flex-shrink: 0;
 }
 
@@ -354,21 +350,24 @@
 }
 
 .kpi-label {
-  flex: 1;
+  flex: 1 1 0%;
   min-width: 0;
-  font-size: 0.82rem;
+  overflow: hidden;
+  font-size: 0.78rem;
   font-weight: 500;
   color: #475569;
   line-height: 1.25;
+  overflow-wrap: break-word;
 }
 
 .kpi-value {
-  font-size: 1.45rem;
+  font-size: 1.32rem;
   font-weight: 700;
   color: #0f172a;
   line-height: 1;
-  margin-left: auto;
+  margin-left: 4px;
   flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .kpi-card-green .kpi-value {
@@ -381,7 +380,7 @@
 }
 
 .kpi-sync-footer {
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   color: #64748b;
   margin-top: 12px;
   padding-left: 2px;
@@ -391,7 +390,7 @@
 .dashboard-delivery-card {
   background: linear-gradient(160deg, #065f46 0%, #0d7a5f 48%, #16a34a 100%);
   border-radius: 18px;
-  padding: 24px;
+  padding: 18px 20px;
   color: #ffffff;
   display: flex;
   flex-direction: column;
@@ -402,20 +401,20 @@
 }
 
 .delivery-header {
-  font-size: 0.8rem;
+  font-size: 0.74rem;
   font-weight: 800;
   letter-spacing: 0.08em;
   color: #a7f3d0;
   text-transform: uppercase;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
 }
 
 .delivery-rate-row {
-  margin-bottom: 20px;
+  margin-bottom: 14px;
 }
 
 .delivery-percentage {
-  font-size: 2.85rem;
+  font-size: 2.25rem;
   font-weight: 800;
   color: #ffffff;
   line-height: 1;
@@ -423,7 +422,7 @@
 }
 
 .delivery-subtext {
-  font-size: 0.85rem;
+  font-size: 0.8rem;
   color: #d1fae5;
   margin-top: 2px;
 }
@@ -431,8 +430,8 @@
 .delivery-breakdown {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  margin-bottom: 20px;
+  gap: 9px;
+  margin-bottom: 14px;
 }
 
 .breakdown-item {
