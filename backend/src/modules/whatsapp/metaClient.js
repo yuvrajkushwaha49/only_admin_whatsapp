@@ -93,27 +93,31 @@ export class MetaCloudApiClient {
     return rawMsg;
   }
 
-  async postMessageWithAuthRetry(payload) {
-    try {
-      const res = await axios.post(`${META_BASE_URL}/${this.phoneNumberId}/messages`, payload, {
-        headers: {
-          Authorization: `Bearer ${this.accessToken}`,
-          'Content-Type': 'application/json'
-        }
+  async requestWithAuthRetry(method, url, data = null, config = {}) {
+    const invokeWithToken = async (tok) => {
+      const headers = {
+        ...(config.headers || {}),
+        Authorization: `Bearer ${tok}`
+      };
+      return axios({
+        method,
+        url,
+        ...(data !== null && data !== undefined ? { data } : {}),
+        ...config,
+        headers
       });
+    };
+
+    try {
+      const res = await invokeWithToken(this.accessToken);
       return res.data;
-    } catch (postErr) {
-      if (this.isMetaAuthError(postErr)) {
+    } catch (firstErr) {
+      if (this.isMetaAuthError(firstErr)) {
         const candidates = this.getCandidateFallbackTokens();
         for (const candidate of candidates) {
           try {
             logger.warn('[MetaClient] Primary Meta token rejected with auth error. Retrying automatically with fallback Meta token...');
-            const retryRes = await axios.post(`${META_BASE_URL}/${this.phoneNumberId}/messages`, payload, {
-              headers: {
-                Authorization: `Bearer ${candidate}`,
-                'Content-Type': 'application/json'
-              }
-            });
+            const retryRes = await invokeWithToken(candidate);
             this.accessToken = candidate;
             logger.info('[MetaClient] Automatic retry with fallback Meta token succeeded!');
             return retryRes.data;
@@ -124,8 +128,14 @@ export class MetaCloudApiClient {
           }
         }
       }
-      throw postErr;
+      throw firstErr;
     }
+  }
+
+  async postMessageWithAuthRetry(payload) {
+    return this.requestWithAuthRetry('post', `${META_BASE_URL}/${this.phoneNumberId}/messages`, payload, {
+      headers: { 'Content-Type': 'application/json' }
+    });
   }
 
   /**
@@ -450,18 +460,23 @@ export class MetaCloudApiClient {
         components
       };
 
-      const response = await axios.post(`${META_BASE_URL}/${this.wabaId}/message_templates`, payload, {
-        headers: {
-          Authorization: `Bearer ${this.accessToken}`,
-          'Content-Type': 'application/json'
-        }
-      });
+      const responseData = await this.requestWithAuthRetry(
+        'post',
+        `${META_BASE_URL}/${this.wabaId}/message_templates`,
+        payload,
+        { headers: { 'Content-Type': 'application/json' } }
+      );
 
-      logger.info(`[MetaClient] Template "${name}" submitted to Meta -> ID: ${response.data.id}, Status: ${response.data.status}`);
-      return response.data;
+      logger.info(`[MetaClient] Template "${name}" submitted to Meta -> ID: ${responseData.id}, Status: ${responseData.status}`);
+      return responseData;
     } catch (error) {
       const errData = error.response ? error.response.data : null;
       logger.error(`[MetaClient] Failed to create template "${name}" on Meta`, error, { response: errData });
+      if (this.isMetaAuthError(error)) {
+        const authErr = new Error(this.formatMetaError(error));
+        authErr.statusCode = error.response?.status || 401;
+        throw authErr;
+      }
       const userTitle = errData?.error?.error_user_title;
       const userMsg = errData?.error?.error_user_msg || errData?.error?.message || error.message;
       let metaErrMsg = userTitle && userMsg && userTitle !== userMsg ? `${userTitle}: ${userMsg}` : userMsg;

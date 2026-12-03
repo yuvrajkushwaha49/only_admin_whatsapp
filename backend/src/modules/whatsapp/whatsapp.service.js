@@ -86,13 +86,24 @@ export function isNumberAllocatedToTenant(candidateId, candidatePhone, allowedLi
 
 function isUsableMetaToken(token) {
   const clean = String(token || '').trim();
-  return Boolean(
-    clean &&
-    !clean.includes(':') &&
-    !clean.startsWith('placeholder') &&
-    !clean.startsWith('sec_test_') &&
-    !clean.includes('your_')
-  );
+  if (
+    !clean ||
+    clean === 'null' ||
+    clean === 'undefined' ||
+    /\s/.test(clean) ||
+    clean.includes(':') ||
+    clean.startsWith('placeholder') ||
+    clean.startsWith('sec_test_') ||
+    clean.startsWith('demo_') ||
+    clean.startsWith('fake_') ||
+    clean.includes('your_')
+  ) {
+    return false;
+  }
+  if (process.env.NODE_ENV !== 'test' && !clean.startsWith('mock_') && !clean.startsWith('EAA') && clean.length < 25) {
+    return false;
+  }
+  return true;
 }
 
 async function canTokenAccessWaba(candidateToken, candidateWabaId) {
@@ -2408,13 +2419,41 @@ async function submitTemplateComponentsToMeta(businessId, userId, authAccount, b
     throw error;
   }
 
-  const client = new MetaCloudApiClient(authAccount.decryptedToken, authAccount.phone_number_id, authAccount.waba_id);
+  let effectiveToken = authAccount.decryptedToken;
+  const candidateTokens = [
+    effectiveToken,
+    ...(Array.isArray(authAccount.fallbackTokens) ? authAccount.fallbackTokens : [])
+  ].filter(Boolean);
+
+  const client = new MetaCloudApiClient(
+    effectiveToken,
+    authAccount.phone_number_id,
+    authAccount.waba_id,
+    authAccount.fallbackTokens || []
+  );
 
   // Resolve media header handle via Meta Resumable Upload if template includes IMAGE, VIDEO, or DOCUMENT
   const mediaHeaderComp = metaComponents.find(c => c.type === 'HEADER' && ['IMAGE', 'VIDEO', 'DOCUMENT'].includes(c.format));
   if (mediaHeaderComp && !client.isMock) {
     const rawSample = header?.example_handle || header?.example_url || header?.example || (mediaHeaderComp.example?.header_handle ? mediaHeaderComp.example.header_handle[0] : null);
-    const validHandle = await uploadMediaForTemplateHeader(authAccount.decryptedToken, rawSample, mediaHeaderComp.format);
+    let validHandle = null;
+    let lastUploadErr = null;
+    for (const tok of candidateTokens) {
+      try {
+        validHandle = await uploadMediaForTemplateHeader(tok, rawSample, mediaHeaderComp.format);
+        effectiveToken = tok;
+        client.accessToken = tok;
+        break;
+      } catch (upErr) {
+        lastUploadErr = upErr;
+        if (!/oauth|access token|190|session|permission|parse/i.test(String(upErr.message || ''))) {
+          throw upErr;
+        }
+      }
+    }
+    if (!validHandle && lastUploadErr) {
+      throw lastUploadErr;
+    }
     mediaHeaderComp.example = { header_handle: [validHandle] };
   }
 
@@ -2428,6 +2467,14 @@ async function submitTemplateComponentsToMeta(businessId, userId, authAccount, b
       ...(isNamedParam ? { parameter_format: 'NAMED' } : {}),
       components: metaComponents
     });
+    if (client.accessToken && client.accessToken !== authAccount.decryptedToken && !isUsingFallback()) {
+      try {
+        await executeQuery('UPDATE whatsapp_accounts SET access_token_encrypted = ?, updated_at = NOW() WHERE id = ?', [
+          encryptToken(client.accessToken),
+          authAccount.id
+        ]);
+      } catch (_) {}
+    }
     return { metaResponse };
   } catch (metaErr) {
     try {
