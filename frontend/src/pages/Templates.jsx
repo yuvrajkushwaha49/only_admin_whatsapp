@@ -702,6 +702,16 @@ export default function Templates() {
       btnList = btnsComp?.buttons || [];
     }
 
+    const previewAccount =
+      accounts.find((a) => String(a.id) === String(formAccountId)) ||
+      accounts.find((a) => a.is_primary) ||
+      accounts[0] ||
+      null;
+    const previewBizName =
+      previewAccount?.verified_name ||
+      previewAccount?.display_name ||
+      'WhatsApp Business';
+
     return (
       <div className="wa-phone-mockup">
         <div className="wa-screen">
@@ -711,7 +721,7 @@ export default function Templates() {
             </div>
             <div className="flex-grow-1 text-start">
               <div className="fw-bold small d-flex align-items-center gap-1 text-white">
-                <span>WhatsApp Business</span>
+                <span className="text-truncate" style={{ maxWidth: '150px' }}>{previewBizName}</span>
                 <i className="bi bi-patch-check-fill text-warning" style={{ fontSize: '0.85rem' }}></i>
               </div>
               <div style={{ fontSize: '0.68rem', color: '#bbf7d0' }}>
@@ -1778,7 +1788,7 @@ export default function Templates() {
           };
 
           const matchedAcc = accounts.find((a) => String(a.id) === String(detailTemplate.whatsapp_account_id)) || accounts[0] || null;
-          const bizName = detailTemplate.account?.display_name || detailTemplate.account?.verified_name || matchedAcc?.display_name || 'WhatsApp Business';
+          const bizName = detailTemplate.account?.verified_name || detailTemplate.account?.display_name || matchedAcc?.verified_name || matchedAcc?.display_name || 'WhatsApp Business';
           const bizAvatar = detailTemplate.account?.profile_picture_url || null;
           const statusLower = String(detailTemplate.status || 'PENDING').toLowerCase();
           const previewTime = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }).toUpperCase();

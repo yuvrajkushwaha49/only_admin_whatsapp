@@ -1083,11 +1083,11 @@ export default function CampaignBuilder() {
                           fontSize: '0.78rem'
                         }}
                       >
-                        {(activeAccount?.display_name || 'B').charAt(0).toUpperCase()}
+                        {(activeAccount?.verified_name || activeAccount?.display_name || 'B').charAt(0).toUpperCase()}
                       </div>
                       <div className="lh-sm overflow-hidden">
                         <div className="fw-semibold text-truncate" style={{ fontSize: '0.84rem' }}>
-                          {activeAccount?.display_name || 'WhatsApp Business'}
+                          {activeAccount?.verified_name || activeAccount?.display_name || 'WhatsApp Business'}
                         </div>
                         <div style={{ fontSize: '0.7rem', opacity: 0.85 }}>
                           business account
@@ -1369,7 +1369,7 @@ export default function CampaignBuilder() {
                         className="bi bi-info-circle text-success"
                         title={
                           activeAccount
-                            ? `${activeAccount.display_name || ''} (${activeAccount.phone_number || ''})`
+                            ? `${activeAccount.verified_name || activeAccount.display_name || ''} (${activeAccount.phone_number || ''})`
                             : 'Connected WhatsApp Business number'
                         }
                       ></i>

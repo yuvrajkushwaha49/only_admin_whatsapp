@@ -444,21 +444,26 @@ export async function verifyAccount(businessId, accountId) {
   const newStatus = verification.isConnected ? 'connected' : 'restricted';
   const newConnStatus = verification.status || (verification.isConnected ? 'CONNECTED' : 'ACTION_REQUIRED');
   const qualityRating = verification.qualityRating || account.quality_rating;
+  const resolvedVerifiedName = verification.displayName || account.verified_name || account.display_name;
   const now = new Date();
 
   if (isUsingFallback()) {
     account.status = newStatus;
     account.connection_status = newConnStatus;
     account.quality_rating = qualityRating;
+    if (resolvedVerifiedName) {
+      account.verified_name = resolvedVerifiedName;
+      account.display_name = resolvedVerifiedName;
+    }
     account.last_verified_at = now;
     if (verification.webhookSubscribed) account.webhook_subscribed_at = now;
     saveMemoryStore();
   } else {
     await executeQuery(
       `UPDATE whatsapp_accounts 
-       SET status = ?, connection_status = ?, quality_rating = ?, last_verified_at = NOW(), updated_at = NOW() 
+       SET status = ?, connection_status = ?, quality_rating = ?, verified_name = COALESCE(?, verified_name), display_name = COALESCE(?, display_name), last_verified_at = NOW(), updated_at = NOW() 
        WHERE id = ?`,
-      [newStatus, newConnStatus, qualityRating, numAccountId]
+      [newStatus, newConnStatus, qualityRating, resolvedVerifiedName, resolvedVerifiedName, numAccountId]
     );
   }
 

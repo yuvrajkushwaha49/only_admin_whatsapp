@@ -333,7 +333,7 @@ export default function TemplateDetail() {
 
   const statusClass = template.status === 'APPROVED' ? 'badge-approved' :
     template.status === 'PENDING' ? 'badge-pending' :
-    template.status === 'REJECTED' ? 'badge-rejected' : 'badge-paused';
+      template.status === 'REJECTED' ? 'badge-rejected' : 'badge-paused';
 
   const catClass = template.category === 'MARKETING' ? 'badge-category-marketing' :
     template.category === 'UTILITY' ? 'badge-category-utility' : 'badge-category-auth';
@@ -1110,7 +1110,9 @@ export default function TemplateDetail() {
                 </div>
                 <div className="flex-grow-1 text-start ms-1" style={{ lineHeight: 1.2 }}>
                   <div className="fw-bold small d-flex align-items-center gap-1 text-white">
-                    <span>WhatsApp Business</span>
+                    <span className="text-truncate" style={{ maxWidth: '150px' }}>
+                      {template?.account?.verified_name || template?.account?.display_name || 'WhatsApp Business'}
+                    </span>
                     <i className="bi bi-patch-check-fill text-warning" style={{ fontSize: '0.85rem' }}></i>
                   </div>
                   <div style={{ fontSize: '0.64rem', color: '#bbf7d0' }}>
@@ -1210,54 +1212,54 @@ export default function TemplateDetail() {
           </div>
         </div>
 
-      {/* Delete Confirmation Modal */}
-      {showDeleteModal && (
-        <div className="modal fade show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(15,23,42,0.65)' }}>
-          <div className="modal-dialog modal-dialog-centered">
-            <div className="modal-content border-0 shadow-lg rounded-4">
-              <div className="modal-header border-0 pb-0">
-                <h5 className="modal-title fw-bold text-danger d-flex align-items-center gap-2">
-                  <i className="bi bi-exclamation-triangle-fill"></i>
-                  <span>Delete Template?</span>
-                </h5>
-                <button type="button" className="btn-close" onClick={() => setShowDeleteModal(false)}></button>
-              </div>
-              <div className="modal-body p-4">
-                <p className="text-dark mb-2">
-                  Are you sure you want to permanently delete <strong>{template.name}</strong>?
-                </p>
-                <div className="alert alert-warning py-2 small mb-0">
-                  <i className="bi bi-info-circle me-1"></i>
-                  This will remove the template from your local workspace and delete it from your official Meta WhatsApp Business Account. Any running campaigns using this template may fail.
+        {/* Delete Confirmation Modal */}
+        {showDeleteModal && (
+          <div className="modal fade show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(15,23,42,0.65)' }}>
+            <div className="modal-dialog modal-dialog-centered">
+              <div className="modal-content border-0 shadow-lg rounded-4">
+                <div className="modal-header border-0 pb-0">
+                  <h5 className="modal-title fw-bold text-danger d-flex align-items-center gap-2">
+                    <i className="bi bi-exclamation-triangle-fill"></i>
+                    <span>Delete Template?</span>
+                  </h5>
+                  <button type="button" className="btn-close" onClick={() => setShowDeleteModal(false)}></button>
                 </div>
-              </div>
-              <div className="modal-footer border-0 pt-0">
-                <button type="button" className="btn btn-outline-secondary" onClick={() => setShowDeleteModal(false)}>
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={deleting}
-                  onClick={handleDeleteTemplate}
-                  className="btn btn-danger d-flex align-items-center gap-1"
-                >
-                  {deleting ? (
-                    <>
-                      <div className="spinner-border spinner-border-sm" role="status"></div>
-                      <span>Deleting...</span>
-                    </>
-                  ) : (
-                    <>
-                      <i className="bi bi-trash"></i>
-                      <span>Confirm Delete</span>
-                    </>
-                  )}
-                </button>
+                <div className="modal-body p-4">
+                  <p className="text-dark mb-2">
+                    Are you sure you want to permanently delete <strong>{template.name}</strong>?
+                  </p>
+                  <div className="alert alert-warning py-2 small mb-0">
+                    <i className="bi bi-info-circle me-1"></i>
+                    This will remove the template from your local workspace and delete it from your official Meta WhatsApp Business Account. Any running campaigns using this template may fail.
+                  </div>
+                </div>
+                <div className="modal-footer border-0 pt-0">
+                  <button type="button" className="btn btn-outline-secondary" onClick={() => setShowDeleteModal(false)}>
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deleting}
+                    onClick={handleDeleteTemplate}
+                    className="btn btn-danger d-flex align-items-center gap-1"
+                  >
+                    {deleting ? (
+                      <>
+                        <div className="spinner-border spinner-border-sm" role="status"></div>
+                        <span>Deleting...</span>
+                      </>
+                    ) : (
+                      <>
+                        <i className="bi bi-trash"></i>
+                        <span>Confirm Delete</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
       </div>
     </div>
   );
