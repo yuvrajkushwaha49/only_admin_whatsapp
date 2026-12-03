@@ -103,7 +103,7 @@ function assertManagePermission(actorUser, targetUser, { allowSelfOwnerProfileEd
   }
 }
 
-export async function updateMember(businessId, targetUserId, { name, email, role } = {}, actorUser = null) {
+export async function updateMember(businessId, targetUserId, { name, email, role, password } = {}, actorUser = null) {
   const targetUser = await findWorkspaceUser(businessId, targetUserId);
   assertManagePermission(actorUser, targetUser, { allowSelfOwnerProfileEdit: true });
 
@@ -122,6 +122,17 @@ export async function updateMember(businessId, targetUserId, { name, email, role
     const error = new Error('Valid email address is required');
     error.statusCode = 400;
     throw error;
+  }
+
+  let passwordHash = null;
+  if (password !== undefined && String(password).length > 0) {
+    const rawPassword = String(password);
+    if (rawPassword.length < 6) {
+      const error = new Error('Password must be at least 6 characters long');
+      error.statusCode = 400;
+      throw error;
+    }
+    passwordHash = await bcrypt.hash(rawPassword, 10);
   }
 
   let nextRole = targetRole;
@@ -168,6 +179,7 @@ export async function updateMember(businessId, targetUserId, { name, email, role
     targetUser.name = nextName;
     targetUser.email = nextEmail;
     if (!isOwnerTarget) targetUser.role = nextRole;
+    if (passwordHash) targetUser.password_hash = passwordHash;
     return {
       id: targetUser.id,
       name: targetUser.name,
@@ -178,15 +190,29 @@ export async function updateMember(businessId, targetUserId, { name, email, role
   }
 
   if (isOwnerTarget) {
-    await executeQuery(
-      'UPDATE users SET name = ?, email = ? WHERE id = ? AND business_id = ? AND role = "owner"',
-      [nextName, nextEmail, targetUserId, businessId]
-    );
+    if (passwordHash) {
+      await executeQuery(
+        'UPDATE users SET name = ?, email = ?, password_hash = ? WHERE id = ? AND business_id = ? AND role = "owner"',
+        [nextName, nextEmail, passwordHash, targetUserId, businessId]
+      );
+    } else {
+      await executeQuery(
+        'UPDATE users SET name = ?, email = ? WHERE id = ? AND business_id = ? AND role = "owner"',
+        [nextName, nextEmail, targetUserId, businessId]
+      );
+    }
   } else {
-    await executeQuery(
-      'UPDATE users SET name = ?, email = ?, role = ? WHERE id = ? AND business_id = ? AND role != "owner" AND role != "superadmin"',
-      [nextName, nextEmail, nextRole, targetUserId, businessId]
-    );
+    if (passwordHash) {
+      await executeQuery(
+        'UPDATE users SET name = ?, email = ?, role = ?, password_hash = ? WHERE id = ? AND business_id = ? AND role != "owner" AND role != "superadmin"',
+        [nextName, nextEmail, nextRole, passwordHash, targetUserId, businessId]
+      );
+    } else {
+      await executeQuery(
+        'UPDATE users SET name = ?, email = ?, role = ? WHERE id = ? AND business_id = ? AND role != "owner" AND role != "superadmin"',
+        [nextName, nextEmail, nextRole, targetUserId, businessId]
+      );
+    }
   }
 
   return {
@@ -279,11 +305,38 @@ export async function removeMember(businessId, targetUserId, actorUser = null) {
   return { success: true };
 }
 
+export async function changeMemberPassword(businessId, targetUserId, { password } = {}, actorUser = null) {
+  const rawPassword = String(password || '');
+  if (rawPassword.length < 6) {
+    const error = new Error('Password must be at least 6 characters long');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const targetUser = await findWorkspaceUser(businessId, targetUserId);
+  assertManagePermission(actorUser, targetUser, { allowSelfOwnerProfileEdit: true });
+
+  const passwordHash = await bcrypt.hash(rawPassword, 10);
+
+  if (isUsingFallback()) {
+    targetUser.password_hash = passwordHash;
+    return { id: targetUser.id, updated: true };
+  }
+
+  await executeQuery(
+    'UPDATE users SET password_hash = ? WHERE id = ? AND business_id = ? AND role != "superadmin"',
+    [passwordHash, targetUserId, businessId]
+  );
+
+  return { id: Number(targetUserId), updated: true };
+}
+
 export default {
   listTeamMembers,
   inviteMember,
   updateMember,
   updateMemberRole,
   updateMemberStatus,
+  changeMemberPassword,
   removeMember
 };

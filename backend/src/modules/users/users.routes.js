@@ -55,6 +55,19 @@ router.patch('/:id/status', requireRole(['owner', 'admin']), async (req, res, ne
   }
 });
 
+router.patch('/:id/password', requireRole(['owner', 'admin']), async (req, res, next) => {
+  try {
+    const result = await usersService.changeMemberPassword(req.businessId, req.params.id, req.body, req.user);
+    res.json({
+      success: true,
+      message: 'Password updated successfully',
+      data: result
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.delete('/:id', requireRole(['owner', 'admin']), async (req, res, next) => {
   try {
     await usersService.removeMember(req.businessId, req.params.id, req.user);

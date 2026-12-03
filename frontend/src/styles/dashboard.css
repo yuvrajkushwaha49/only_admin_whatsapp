@@ -6248,6 +6248,14 @@
   background: #fef2f2;
 }
 
+.cnt-v2-icon-btn.is-blue {
+  color: #2563eb;
+}
+
+.cnt-v2-icon-btn.is-blue:hover {
+  background: #eff6ff;
+}
+
 .cnt-v2-pagination-wrap {
   display: flex;
   align-items: center;

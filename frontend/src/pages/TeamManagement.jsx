@@ -40,7 +40,16 @@ export default function TeamManagement() {
   const [editName, setEditName] = useState('');
   const [editEmail, setEditEmail] = useState('');
   const [editRole, setEditRole] = useState('agent');
+  const [editPassword, setEditPassword] = useState('');
+  const [showEditPassword, setShowEditPassword] = useState(false);
   const [updatingRole, setUpdatingRole] = useState(false);
+
+  // Change Password Modal
+  const [passwordTarget, setPasswordTarget] = useState(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
 
   // Confirm Pause / Activate / Delete Modal
   const [confirmAction, setConfirmAction] = useState(null);
@@ -62,6 +71,7 @@ export default function TeamManagement() {
   useEffect(() => {
     setShowInviteModal(false);
     setEditingMember(null);
+    setPasswordTarget(null);
     setConfirmAction(null);
   }, [activeRoleView]);
 
@@ -121,19 +131,30 @@ export default function TeamManagement() {
     setEditName(m.name || '');
     setEditEmail(m.email || '');
     setEditRole(m.role === 'owner' ? 'admin' : m.role || 'agent');
+    setEditPassword('');
+    setShowEditPassword(false);
   };
 
   const handleUpdateMember = async (e) => {
     e.preventDefault();
     if (!editingMember) return;
+    if (editPassword && editPassword.length < 6) {
+      showToast('danger', 'New password must be at least 6 characters.');
+      return;
+    }
     try {
       setUpdatingRole(true);
-      await api.patch(`/users/${editingMember.id}`, {
+      const payload = {
         name: editName.trim(),
         email: editEmail.trim(),
-        role: editRole
-      });
+        role: (editingMember.role || '').toLowerCase() === 'owner' ? undefined : editRole
+      };
+      if (editPassword) {
+        payload.password = editPassword;
+      }
+      await api.patch(`/users/${editingMember.id}`, payload);
       setEditingMember(null);
+      setEditPassword('');
       showToast('success', 'Member details updated successfully.');
       fetchMembers();
     } catch (err) {
@@ -143,6 +164,41 @@ export default function TeamManagement() {
       );
     } finally {
       setUpdatingRole(false);
+    }
+  };
+
+  const openPasswordModal = (m) => {
+    setPasswordTarget(m);
+    setNewPassword('');
+    setConfirmNewPassword('');
+    setShowNewPassword(false);
+  };
+
+  const handleChangePassword = async (e) => {
+    e.preventDefault();
+    if (!passwordTarget) return;
+    if (newPassword.length < 6) {
+      showToast('danger', 'Password must be at least 6 characters.');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      showToast('danger', 'Passwords do not match.');
+      return;
+    }
+    try {
+      setChangingPassword(true);
+      await api.patch(`/users/${passwordTarget.id}/password`, { password: newPassword });
+      showToast('success', `Password updated for ${passwordTarget.name || passwordTarget.email}.`);
+      setPasswordTarget(null);
+      setNewPassword('');
+      setConfirmNewPassword('');
+    } catch (err) {
+      showToast(
+        'danger',
+        err.response?.data?.error?.message || err.response?.data?.message || 'Failed to change password.'
+      );
+    } finally {
+      setChangingPassword(false);
     }
   };
 
@@ -396,6 +452,23 @@ export default function TeamManagement() {
                                 >
                                   <i className="bi bi-pencil"></i>
                                 </button>
+
+                                {isLeadView && (
+                                  <button
+                                    type="button"
+                                    disabled={!canEditRow}
+                                    onClick={() => openPasswordModal(m)}
+                                    className="cnt-v2-icon-btn is-blue"
+                                    style={!canEditRow ? { opacity: 0.4, cursor: 'not-allowed' } : undefined}
+                                    title={
+                                      !canEditRow
+                                        ? 'Only Workspace Owner can change Owner password'
+                                        : 'Change Password'
+                                    }
+                                  >
+                                    <i className="bi bi-key"></i>
+                                  </button>
+                                )}
 
                                 <button
                                   type="button"
@@ -668,7 +741,7 @@ export default function TeamManagement() {
                       required
                     />
                   </div>
-                  <div className="mb-0">
+                  <div className="mb-3">
                     <label className="form-label small fw-semibold text-dark">Role</label>
                     {(editingMember.role || '').toLowerCase() === 'owner' ? (
                       <input
@@ -691,6 +764,30 @@ export default function TeamManagement() {
                       </select>
                     )}
                   </div>
+                  <div className="mb-0">
+                    <label className="form-label small fw-semibold text-dark">
+                      New Password <span className="text-muted fw-normal">(Optional)</span>
+                    </label>
+                    <div className="input-group">
+                      <input
+                        type={showEditPassword ? 'text' : 'password'}
+                        className="form-control"
+                        placeholder="Leave blank to keep existing password"
+                        value={editPassword}
+                        onChange={(e) => setEditPassword(e.target.value)}
+                        minLength={6}
+                        autoComplete="new-password"
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-outline-secondary"
+                        onClick={() => setShowEditPassword((v) => !v)}
+                        title={showEditPassword ? 'Hide password' : 'Show password'}
+                      >
+                        <i className={`bi ${showEditPassword ? 'bi-eye-slash' : 'bi-eye'}`}></i>
+                      </button>
+                    </div>
+                  </div>
                 </div>
 
                 <div className="modal-footer border-top bg-light px-4 py-3">
@@ -708,6 +805,99 @@ export default function TeamManagement() {
                     style={{ backgroundColor: '#1cc861', borderColor: '#1cc861' }}
                   >
                     {updatingRole ? 'Saving...' : 'Save Changes'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Change Password Modal */}
+      {passwordTarget && (
+        <div
+          className="modal show d-block"
+          tabIndex="-1"
+          style={{ backgroundColor: 'rgba(15, 23, 42, 0.45)', zIndex: 1085 }}
+        >
+          <div className="modal-dialog modal-dialog-centered">
+            <div className="modal-content border-0 shadow-lg" style={{ borderRadius: '14px' }}>
+              <div className="modal-header border-bottom px-4 pt-3 pb-2">
+                <h5 className="modal-title fw-bold text-dark">
+                  Change Password — {passwordTarget.name || passwordTarget.email}
+                </h5>
+                <button
+                  type="button"
+                  className="btn-close"
+                  disabled={changingPassword}
+                  onClick={() => setPasswordTarget(null)}
+                />
+              </div>
+              <form onSubmit={handleChangePassword}>
+                <div className="modal-body p-4">
+                  <div className="mb-3">
+                    <label className="form-label small fw-semibold text-dark">Account Email</label>
+                    <input
+                      type="text"
+                      className="form-control bg-light"
+                      value={passwordTarget.email || ''}
+                      disabled
+                    />
+                  </div>
+                  <div className="mb-3">
+                    <label className="form-label small fw-semibold text-dark">New Password</label>
+                    <div className="input-group">
+                      <input
+                        type={showNewPassword ? 'text' : 'password'}
+                        className="form-control"
+                        placeholder="Minimum 6 characters"
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                        minLength={6}
+                        required
+                        autoComplete="new-password"
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-outline-secondary"
+                        onClick={() => setShowNewPassword((v) => !v)}
+                        title={showNewPassword ? 'Hide password' : 'Show password'}
+                      >
+                        <i className={`bi ${showNewPassword ? 'bi-eye-slash' : 'bi-eye'}`}></i>
+                      </button>
+                    </div>
+                  </div>
+                  <div className="mb-0">
+                    <label className="form-label small fw-semibold text-dark">Confirm Password</label>
+                    <input
+                      type={showNewPassword ? 'text' : 'password'}
+                      className="form-control"
+                      placeholder="Re-enter new password"
+                      value={confirmNewPassword}
+                      onChange={(e) => setConfirmNewPassword(e.target.value)}
+                      minLength={6}
+                      required
+                      autoComplete="new-password"
+                    />
+                  </div>
+                </div>
+
+                <div className="modal-footer border-top bg-light px-4 py-3">
+                  <button
+                    type="button"
+                    className="btn btn-outline-secondary btn-sm px-3"
+                    disabled={changingPassword}
+                    onClick={() => setPasswordTarget(null)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={changingPassword}
+                    className="btn btn-sm px-4 fw-semibold text-white"
+                    style={{ backgroundColor: '#1cc861', borderColor: '#1cc861' }}
+                  >
+                    {changingPassword ? 'Updating...' : 'Update Password'}
                   </button>
                 </div>
               </form>
