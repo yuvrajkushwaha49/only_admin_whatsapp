@@ -56,6 +56,8 @@
 html {
   font-size: 80% !important;
   /* Global 20% font-size reduction across entire application */
+  font-size: 104% !important;
+  /* Global 30% font-size increase (from 80% to 104%) across entire application */
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
