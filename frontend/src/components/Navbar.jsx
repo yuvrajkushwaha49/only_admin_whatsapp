@@ -95,7 +95,7 @@ export default function Navbar({ onToggleSidebar, sidebarOpen }) {
     }
     if (notif.link) {
       setShowNotifMenu(false);
-      navigate(notif.link);
+      navigate(isInboxOnlyMember ? '/inbox' : notif.link);
     }
   };
 
@@ -157,6 +157,9 @@ export default function Navbar({ onToggleSidebar, sidebarOpen }) {
     ? user.email.charAt(0).toUpperCase()
     : 'T';
 
+  const isInboxOnlyMember = ['marketer', 'agent'].includes(
+    String(user?.role || '').toLowerCase()
+  );
   const canViewAuditLogs = ['owner', 'admin', 'superadmin'].includes(
     String(user?.role || '').toLowerCase()
   );
@@ -165,7 +168,7 @@ export default function Navbar({ onToggleSidebar, sidebarOpen }) {
     <header className="aiveexa-top-navbar">
       {/* Left side: Logo & Hamburger */}
       <div className="aiveexa-top-left">
-        <Link to="/dashboard" className="aiveexa-brand-link">
+        <Link to={isInboxOnlyMember ? '/inbox' : '/dashboard'} className="aiveexa-brand-link">
           <img
             src={iconImg}
             alt="WhatsApp DRT"

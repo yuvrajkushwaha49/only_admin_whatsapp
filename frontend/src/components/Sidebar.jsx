@@ -62,20 +62,20 @@ export default function Sidebar({ isOpen, onClose, onToggle }) {
     {
       heading: 'HOME',
       items: [
-        { to: '/dashboard', label: 'Dashboard', icon: 'bi-house-door', roles: ['owner', 'admin', 'marketer', 'agent'] }
+        { to: '/dashboard', label: 'Dashboard', icon: 'bi-house-door', roles: ['owner', 'admin'] }
       ]
     },
     {
       heading: 'WHATSAPP',
       items: [
-        { to: '/connect', label: 'Connect', icon: 'bi-plug', roles: ['owner', 'admin', 'marketer'] },
-        { to: '/whatsapp', label: 'Connected Numbers', icon: 'bi-telephone', roles: ['owner', 'admin', 'marketer'] },
-        { to: '/business-profile', label: 'Business Profile', icon: 'bi-person-badge', roles: ['owner', 'admin', 'marketer'] },
-        { to: '/health', label: 'WhatsApp Health', icon: 'bi-heart-pulse', roles: ['owner', 'admin', 'marketer'] },
-        { to: '/templates', label: 'Templates', icon: 'bi-file-earmark-text', roles: ['owner', 'admin', 'marketer'] },
-        { to: '/media-uploads', label: 'Media Uploads', icon: 'bi-images', roles: ['owner', 'admin', 'marketer'] },
+        { to: '/connect', label: 'Connect', icon: 'bi-plug', roles: ['owner', 'admin'] },
+        { to: '/whatsapp', label: 'Connected Numbers', icon: 'bi-telephone', roles: ['owner', 'admin'] },
+        { to: '/business-profile', label: 'Business Profile', icon: 'bi-person-badge', roles: ['owner', 'admin'] },
+        { to: '/health', label: 'WhatsApp Health', icon: 'bi-heart-pulse', roles: ['owner', 'admin'] },
+        { to: '/templates', label: 'Templates', icon: 'bi-file-earmark-text', roles: ['owner', 'admin'] },
+        { to: '/media-uploads', label: 'Media Uploads', icon: 'bi-images', roles: ['owner', 'admin'] },
         { to: '/interactive-buttons', label: 'Interactive Buttons', icon: 'bi-grid', roles: ['owner', 'admin'] },
-        { to: '/webhooks', label: 'Webhooks', icon: 'bi-broadcast', roles: ['owner', 'admin', 'marketer'] }
+        { to: '/webhooks', label: 'Webhooks', icon: 'bi-broadcast', roles: ['owner', 'admin'] }
       ]
     },
     {
@@ -97,35 +97,35 @@ export default function Sidebar({ isOpen, onClose, onToggle }) {
           to: '/leads',
           label: 'Lead Manager',
           icon: 'bi-person-vcard',
-          roles: ['owner', 'admin', 'marketer', 'agent']
+          roles: ['owner', 'admin']
         }
       ]
     },
     {
       heading: 'CONTACTS',
       items: [
-        { to: '/contacts', label: 'All Contacts', icon: 'bi-person-lines-fill', roles: ['owner', 'admin', 'marketer', 'agent'] },
-        { to: '/imports', label: 'Import CSV', icon: 'bi-upload', roles: ['owner', 'admin', 'marketer'] },
-        { to: '/export', label: 'Export', icon: 'bi-download', roles: ['owner', 'admin', 'marketer'] },
-        { to: '/contacts/groups', label: 'Contact Groups', icon: 'bi-people', roles: ['owner', 'admin', 'marketer'] },
-        { to: '/tags', label: 'Tags', icon: 'bi-tag', roles: ['owner', 'admin', 'marketer'] }
+        { to: '/contacts', label: 'All Contacts', icon: 'bi-person-lines-fill', roles: ['owner', 'admin'] },
+        { to: '/imports', label: 'Import CSV', icon: 'bi-upload', roles: ['owner', 'admin'] },
+        { to: '/export', label: 'Export', icon: 'bi-download', roles: ['owner', 'admin'] },
+        { to: '/contacts/groups', label: 'Contact Groups', icon: 'bi-people', roles: ['owner', 'admin'] },
+        { to: '/tags', label: 'Tags', icon: 'bi-tag', roles: ['owner', 'admin'] }
       ]
     },
     {
       heading: 'ENGAGEMENT',
       items: [
-        { to: '/campaigns', label: 'Campaigns', icon: 'bi-send', roles: ['owner', 'admin', 'marketer'] },
-        { to: '/campaigns/new', label: 'Broadcast', icon: 'bi-megaphone', roles: ['owner', 'admin', 'marketer'] },
-        { to: '/analytics', label: 'Analytics', icon: 'bi-graph-up', roles: ['owner', 'admin', 'marketer'] },
+        { to: '/campaigns', label: 'Campaigns', icon: 'bi-send', roles: ['owner', 'admin'] },
+        { to: '/campaigns/new', label: 'Broadcast', icon: 'bi-megaphone', roles: ['owner', 'admin'] },
+        { to: '/analytics', label: 'Analytics', icon: 'bi-graph-up', roles: ['owner', 'admin'] },
         { to: '/activity-logs', label: 'Audit Logs', icon: 'bi-clock-history', roles: ['owner', 'admin'] }
       ]
     },
     {
       heading: 'REPORTS',
       items: [
-        { to: '/campaign-reports', label: 'Campaign Report', icon: 'bi-send', roles: ['owner', 'admin', 'marketer'] },
-        { to: '/message-reports', label: 'Message Report', icon: 'bi-chat-square-dots', roles: ['owner', 'admin', 'marketer'] },
-        { to: '/contact-reports', label: 'Contact Report', icon: 'bi-person-lines-fill', roles: ['owner', 'admin', 'marketer'] }
+        { to: '/campaign-reports', label: 'Campaign Report', icon: 'bi-send', roles: ['owner', 'admin'] },
+        { to: '/message-reports', label: 'Message Report', icon: 'bi-chat-square-dots', roles: ['owner', 'admin'] },
+        { to: '/contact-reports', label: 'Contact Report', icon: 'bi-person-lines-fill', roles: ['owner', 'admin'] }
       ]
     },
     {

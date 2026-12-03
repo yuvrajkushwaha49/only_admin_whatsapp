@@ -105,8 +105,9 @@ export default function Login({ initialView = 'login' }) {
         }
       } catch (_) {}
 
-      await login(email, password);
-      navigate('/dashboard');
+      const data = await login(email, password);
+      const role = String(data?.user?.role || '').toLowerCase();
+      navigate(role === 'marketer' || role === 'agent' ? '/inbox' : '/dashboard');
     } catch (err) {
       setError(err.response?.data?.error?.message || 'Login failed. Please verify credentials.');
     } finally {

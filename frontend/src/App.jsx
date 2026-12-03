@@ -47,6 +47,18 @@ import WhatsAppOAuthCallback from './pages/WhatsAppOAuthCallback';
 import PrivacyPolicy from './pages/PrivacyPolicy';
 import TermsOfService from './pages/TermsOfService';
 
+function isInboxOnlyRole(role) {
+  const r = String(role || '').toLowerCase();
+  return r === 'marketer' || r === 'agent';
+}
+
+function HomeRedirect() {
+  const { user, loading } = useAuth();
+  if (loading) return null;
+  if (!user) return <Navigate to="/login" replace />;
+  return <Navigate to={isInboxOnlyRole(user.role) ? '/inbox' : '/dashboard'} replace />;
+}
+
 // Protected Route Guard with Role-Based Access Control (RBAC)
 function ProtectedRoute({ children, requireSuperAdmin = false, allowedRoles = null }) {
   const { user, loading, isSuperAdmin } = useAuth();
@@ -64,15 +76,16 @@ function ProtectedRoute({ children, requireSuperAdmin = false, allowedRoles = nu
   }
 
   const isSuper = isSuperAdmin ? isSuperAdmin() : (user.role === 'superadmin');
+  const fallbackRoute = isInboxOnlyRole(user.role) ? '/inbox' : '/dashboard';
 
   if (requireSuperAdmin && !isSuper) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to={fallbackRoute} replace />;
   }
 
-  // Guard routes against non-permitted roles (e.g. Marketer / Agent accessing Billing or Team)
+  // Guard routes against non-permitted roles (e.g. Marketer / Agent restricted strictly to Inbox)
   if (allowedRoles && Array.isArray(allowedRoles) && !isSuper) {
     if (!allowedRoles.includes(user.role)) {
-      return <Navigate to="/dashboard" replace />;
+      return <Navigate to={fallbackRoute} replace />;
     }
   }
 
@@ -104,25 +117,60 @@ export default function App() {
           </ProtectedRoute>
         }
       >
-        <Route path="/" element={<Navigate to="/dashboard" replace />} />
-        <Route path="/dashboard" element={<Dashboard />} />
+        <Route path="/" element={<HomeRedirect />} />
+        <Route
+          path="/dashboard"
+          element={
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
+              <Dashboard />
+            </ProtectedRoute>
+          }
+        />
         <Route path="/inbox" element={<Inbox />} />
-        <Route path="/leads" element={<LeadManager />} />
-        <Route path="/leads/:id" element={<LeadDetail />} />
-        <Route path="/contacts" element={<Contacts />} />
+        <Route
+          path="/leads"
+          element={
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
+              <LeadManager />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/leads/:id"
+          element={
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
+              <LeadDetail />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/contacts"
+          element={
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
+              <Contacts />
+            </ProtectedRoute>
+          }
+        />
         <Route
           path="/contacts/groups"
           element={
-            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
               <ContactGroups />
             </ProtectedRoute>
           }
         />
-        <Route path="/contacts/:id" element={<ContactDetail />} />
+        <Route
+          path="/contacts/:id"
+          element={
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
+              <ContactDetail />
+            </ProtectedRoute>
+          }
+        />
         <Route
           path="/imports"
           element={
-            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
               <CsvImport />
             </ProtectedRoute>
           }
@@ -130,7 +178,7 @@ export default function App() {
         <Route
           path="/export"
           element={
-            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
               <ExportContacts />
             </ProtectedRoute>
           }
@@ -142,7 +190,7 @@ export default function App() {
         <Route
           path="/tags"
           element={
-            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
               <Tags />
             </ProtectedRoute>
           }
@@ -150,7 +198,7 @@ export default function App() {
         <Route
           path="/tags/:id"
           element={
-            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
               <TagDetail />
             </ProtectedRoute>
           }
@@ -162,7 +210,7 @@ export default function App() {
         <Route
           path="/connect"
           element={
-            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
               <WhatsAppConnect />
             </ProtectedRoute>
           }
@@ -170,7 +218,7 @@ export default function App() {
         <Route
           path="/whatsapp"
           element={
-            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
               <WhatsAppAccounts />
             </ProtectedRoute>
           }
@@ -178,7 +226,7 @@ export default function App() {
         <Route
           path="/business-profile"
           element={
-            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
               <WhatsAppBusinessProfile />
             </ProtectedRoute>
           }
@@ -186,7 +234,7 @@ export default function App() {
         <Route
           path="/health"
           element={
-            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
               <WhatsAppHealth />
             </ProtectedRoute>
           }
@@ -194,7 +242,7 @@ export default function App() {
         <Route
           path="/webhooks"
           element={
-            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
               <Webhooks />
             </ProtectedRoute>
           }
@@ -202,7 +250,7 @@ export default function App() {
         <Route
           path="/whatsapp/accounts/:id"
           element={
-            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
               <WhatsAppAccountDetail />
             </ProtectedRoute>
           }
@@ -210,7 +258,7 @@ export default function App() {
         <Route
           path="/whatsapp/:id"
           element={
-            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
               <WhatsAppAccountDetail />
             </ProtectedRoute>
           }
@@ -218,7 +266,7 @@ export default function App() {
         <Route
           path="/templates"
           element={
-            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
               <Templates />
             </ProtectedRoute>
           }
@@ -226,7 +274,7 @@ export default function App() {
         <Route
           path="/templates/:id"
           element={
-            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
               <TemplateDetail />
             </ProtectedRoute>
           }
@@ -234,7 +282,7 @@ export default function App() {
         <Route
           path="/media-uploads"
           element={
-            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer', 'agent']}>
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
               <MediaUploads />
             </ProtectedRoute>
           }
@@ -251,14 +299,14 @@ export default function App() {
           path="/whatsapp/interactive-buttons"
           element={<Navigate to="/interactive-buttons" replace />}
         />
-        <Route path="/automations/*" element={<Navigate to="/dashboard" replace />} />
-        <Route path="/automations" element={<Navigate to="/dashboard" replace />} />
-        <Route path="/products/*" element={<Navigate to="/dashboard" replace />} />
-        <Route path="/products" element={<Navigate to="/dashboard" replace />} />
+        <Route path="/automations/*" element={<HomeRedirect />} />
+        <Route path="/automations" element={<HomeRedirect />} />
+        <Route path="/products/*" element={<HomeRedirect />} />
+        <Route path="/products" element={<HomeRedirect />} />
         <Route
           path="/campaigns"
           element={
-            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
               <CampaignList />
             </ProtectedRoute>
           }
@@ -266,7 +314,7 @@ export default function App() {
         <Route
           path="/campaigns/new"
           element={
-            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
               <CampaignBuilder />
             </ProtectedRoute>
           }
@@ -274,7 +322,7 @@ export default function App() {
         <Route
           path="/campaigns/:id"
           element={
-            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
               <CampaignDetail />
             </ProtectedRoute>
           }
@@ -282,7 +330,7 @@ export default function App() {
         <Route
           path="/campaigns/:id/report"
           element={
-            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
               <CampaignReport />
             </ProtectedRoute>
           }
@@ -290,7 +338,7 @@ export default function App() {
         <Route
           path="/campaign-reports"
           element={
-            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
               <CampaignReports />
             </ProtectedRoute>
           }
@@ -298,7 +346,7 @@ export default function App() {
         <Route
           path="/campaigns/reports"
           element={
-            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
               <CampaignReports />
             </ProtectedRoute>
           }
@@ -306,7 +354,7 @@ export default function App() {
         <Route
           path="/message-reports"
           element={
-            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
               <MessageReports />
             </ProtectedRoute>
           }
@@ -314,7 +362,7 @@ export default function App() {
         <Route
           path="/messages/reports"
           element={
-            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
               <MessageReports />
             </ProtectedRoute>
           }
@@ -322,7 +370,7 @@ export default function App() {
         <Route
           path="/contact-reports"
           element={
-            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
               <ContactReports />
             </ProtectedRoute>
           }
@@ -330,7 +378,7 @@ export default function App() {
         <Route
           path="/contacts/reports"
           element={
-            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
               <ContactReports />
             </ProtectedRoute>
           }
@@ -338,7 +386,7 @@ export default function App() {
         <Route
           path="/analytics"
           element={
-            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
               <Analytics />
             </ProtectedRoute>
           }
@@ -346,12 +394,19 @@ export default function App() {
         <Route
           path="/analytics/:tab"
           element={
-            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer']}>
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
               <Analytics />
             </ProtectedRoute>
           }
         />
-        <Route path="/ai-assistant" element={<AiAssistant />} />
+        <Route
+          path="/ai-assistant"
+          element={
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
+              <AiAssistant />
+            </ProtectedRoute>
+          }
+        />
         <Route
           path="/team"
           element={
@@ -360,7 +415,7 @@ export default function App() {
             </ProtectedRoute>
           }
         />
-        <Route path="/billing" element={<Navigate to="/dashboard" replace />} />
+        <Route path="/billing" element={<HomeRedirect />} />
         <Route
           path="/activity-logs"
           element={
@@ -379,14 +434,14 @@ export default function App() {
         />
 
         {/* Legacy Multi-Tenant / SuperAdmin Routes Redirected in Single-Company Mode */}
-        <Route path="/superadmin" element={<Navigate to="/dashboard" replace />} />
+        <Route path="/superadmin" element={<HomeRedirect />} />
       </Route>
 
-      <Route path="/admin/*" element={<Navigate to="/dashboard" replace />} />
-      <Route path="/admin" element={<Navigate to="/dashboard" replace />} />
+      <Route path="/admin/*" element={<HomeRedirect />} />
+      <Route path="/admin" element={<HomeRedirect />} />
 
       {/* Fallback */}
-      <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      <Route path="*" element={<HomeRedirect />} />
     </Routes>
   );
 }

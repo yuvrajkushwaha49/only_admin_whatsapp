@@ -6,6 +6,11 @@ import { normalizePhone } from '../../utils/phone.js';
 import logger from '../../utils/logger.js';
 import { emitToTenant, emitToConversation } from '../../socket.js';
 
+function isAssignedOnlyRole(user) {
+  const role = String(user?.role || '').toLowerCase();
+  return role === 'agent' || role === 'marketer';
+}
+
 /**
  * Helper to get Meta API client for a business tenant with strict credential isolation
  */
@@ -81,9 +86,9 @@ export async function listConversations(businessId, user, options = {}) {
       conversations = conversations.filter(c => c.status !== 'closed');
     }
 
-    // Role-based visibility: Agent strictly only sees assigned conversations
-    if (user.role === 'agent') {
-      conversations = conversations.filter(c => c.assigned_user_id === user.id);
+    // Role-based visibility: Agent & Marketer strictly only see allotted conversations
+    if (isAssignedOnlyRole(user)) {
+      conversations = conversations.filter(c => Number(c.assigned_user_id) === Number(user.id));
     }
 
     // Search by name or phone
@@ -201,9 +206,9 @@ export async function listConversations(businessId, user, options = {}) {
     query += ' AND c.status != "closed"';
   }
 
-  if (user.role === 'agent') {
+  if (isAssignedOnlyRole(user)) {
     query += ' AND c.assigned_user_id = ?';
-    params.push(user.id);
+    params.push(Number(user.id));
   }
 
   if (search && search.trim()) {
@@ -285,7 +290,7 @@ export async function getConversation(businessId, conversationId, user = null) {
     const store = getMemoryStore();
     const conv = store.whatsapp_conversations?.find(c => c.id === numConvId && c.business_id === numBusinessId);
     if (!conv) return null;
-    if (user?.role === 'agent' && conv.assigned_user_id !== user.id) return null;
+    if (isAssignedOnlyRole(user) && Number(conv.assigned_user_id) !== Number(user.id)) return null;
 
     const contact = store.contacts?.find(ct => ct.id === conv.contact_id || (ct.phone && ct.phone === conv.customer_phone));
     const assignedUser = store.users?.find(u => u.id === conv.assigned_user_id);
@@ -341,7 +346,7 @@ export async function getConversation(businessId, conversationId, user = null) {
 
   if (!rows || rows.length === 0) return null;
   const r = rows[0];
-  if (user?.role === 'agent' && r.assigned_user_id !== user.id) return null;
+  if (isAssignedOnlyRole(user) && Number(r.assigned_user_id) !== Number(user.id)) return null;
 
   let parsedTags = [];
   try {
@@ -395,11 +400,20 @@ export async function getConversation(businessId, conversationId, user = null) {
 /**
  * 3. Get Messages for a Conversation (Always Latest with Backward Scroll Pagination)
  */
-export async function getMessages(businessId, conversationId, options = {}) {
+export async function getMessages(businessId, conversationId, options = {}, user = null) {
   const numBusinessId = Number(businessId);
   const numConvId = Number(conversationId);
   const limit = Math.min(Number(options.limit || 10), 100);
   const before = options.before;
+
+  if (user) {
+    const allowedConv = await getConversation(numBusinessId, numConvId, user);
+    if (!allowedConv) {
+      const err = new Error('Conversation not found');
+      err.statusCode = 404;
+      throw err;
+    }
+  }
 
   if (isUsingFallback()) {
     const store = getMemoryStore();
@@ -474,7 +488,7 @@ export async function sendTextMessage(businessId, user, conversationId, textBody
     throw err;
   }
 
-  const conversation = await getConversation(numBusinessId, numConvId);
+  const conversation = await getConversation(numBusinessId, numConvId, user);
   if (!conversation) {
     const err = new Error('Conversation not found');
     err.statusCode = 404;
@@ -658,7 +672,7 @@ export async function sendTemplateMessage(businessId, user, conversationId, temp
   const numConvId = Number(conversationId);
   const { templateId, templateName, language = 'en', components = [], variableMappings = {} } = templatePayload;
 
-  const conversation = await getConversation(numBusinessId, numConvId);
+  const conversation = await getConversation(numBusinessId, numConvId, user);
   if (!conversation) {
     const err = new Error('Conversation not found');
     err.statusCode = 404;
@@ -938,7 +952,7 @@ export async function sendMediaMessage(businessId, user, conversationId, mediaPa
   const numConvId = Number(conversationId);
   const { mediaType, mediaUrl, caption = '', filename = '' } = mediaPayload;
 
-  const conversation = await getConversation(numBusinessId, numConvId);
+  const conversation = await getConversation(numBusinessId, numConvId, user);
   if (!conversation) {
     const err = new Error('Conversation not found');
     err.statusCode = 404;
@@ -1143,6 +1157,13 @@ export async function updateStatus(businessId, user, conversationId, status) {
     throw err;
   }
 
+  const allowedConv = await getConversation(numBusinessId, numConvId, user);
+  if (!allowedConv) {
+    const err = new Error('Conversation not found');
+    err.statusCode = 404;
+    throw err;
+  }
+
   if (isUsingFallback()) {
     const store = getMemoryStore();
     const conv = store.whatsapp_conversations?.find(c => c.id === numConvId && c.business_id === numBusinessId);
@@ -1234,9 +1255,18 @@ export async function deleteConversation(businessId, user, conversationId) {
 /**
  * 9. Mark As Read / Unread
  */
-export async function markAsRead(businessId, conversationId) {
+export async function markAsRead(businessId, conversationId, user = null) {
   const numBusinessId = Number(businessId);
   const numConvId = Number(conversationId);
+
+  if (user) {
+    const allowedConv = await getConversation(numBusinessId, numConvId, user);
+    if (!allowedConv) {
+      const err = new Error('Conversation not found');
+      err.statusCode = 404;
+      throw err;
+    }
+  }
 
   if (isUsingFallback()) {
     const store = getMemoryStore();
@@ -1262,9 +1292,18 @@ export async function markAsRead(businessId, conversationId) {
   return { success: true };
 }
 
-export async function markAsUnread(businessId, conversationId) {
+export async function markAsUnread(businessId, conversationId, user = null) {
   const numBusinessId = Number(businessId);
   const numConvId = Number(conversationId);
+
+  if (user) {
+    const allowedConv = await getConversation(numBusinessId, numConvId, user);
+    if (!allowedConv) {
+      const err = new Error('Conversation not found');
+      err.statusCode = 404;
+      throw err;
+    }
+  }
 
   if (isUsingFallback()) {
     const store = getMemoryStore();
@@ -1303,6 +1342,13 @@ export async function addNote(businessId, user, conversationId, noteText) {
     throw err;
   }
 
+  const allowedConv = await getConversation(numBusinessId, numConvId, user);
+  if (!allowedConv) {
+    const err = new Error('Conversation not found');
+    err.statusCode = 404;
+    throw err;
+  }
+
   if (isUsingFallback()) {
     const store = getMemoryStore();
     if (!store.whatsapp_conversation_notes) store.whatsapp_conversation_notes = [];
@@ -1338,9 +1384,18 @@ export async function addNote(businessId, user, conversationId, noteText) {
   };
 }
 
-export async function getNotes(businessId, conversationId) {
+export async function getNotes(businessId, conversationId, user = null) {
   const numBusinessId = Number(businessId);
   const numConvId = Number(conversationId);
+
+  if (user) {
+    const allowedConv = await getConversation(numBusinessId, numConvId, user);
+    if (!allowedConv) {
+      const err = new Error('Conversation not found');
+      err.statusCode = 404;
+      throw err;
+    }
+  }
 
   if (isUsingFallback()) {
     const store = getMemoryStore();
@@ -1362,12 +1417,12 @@ export async function getNotes(businessId, conversationId) {
 /**
  * 11. Update Contact CRM Details
  */
-export async function updateContact(businessId, conversationId, contactData) {
+export async function updateContact(businessId, conversationId, contactData, user = null) {
   const numBusinessId = Number(businessId);
   const numConvId = Number(conversationId);
   const { first_name, last_name, email, tags } = contactData;
 
-  const conv = await getConversation(numBusinessId, numConvId);
+  const conv = await getConversation(numBusinessId, numConvId, user);
   if (!conv || !conv.contact_id) {
     const err = new Error('Associated contact not found');
     err.statusCode = 404;
@@ -1408,8 +1463,8 @@ export async function getInboxStats(businessId, user, accountId = null) {
   if (isUsingFallback()) {
     const store = getMemoryStore();
     let convs = (store.whatsapp_conversations || []).filter(c => c.business_id === numBusinessId);
-    if (user?.role === 'agent') {
-      convs = convs.filter(c => c.assigned_user_id === user.id);
+    if (isAssignedOnlyRole(user)) {
+      convs = convs.filter(c => Number(c.assigned_user_id) === Number(user.id));
     }
     if (accountId && accountId !== 'all') {
       convs = convs.filter(c => String(c.whatsapp_account_id) === String(accountId));
@@ -1459,9 +1514,9 @@ export async function getInboxStats(businessId, user, accountId = null) {
     }
   }
 
-  if (user?.role === 'agent') {
+  if (isAssignedOnlyRole(user)) {
     statsQuery += ' AND assigned_user_id = ?';
-    statsParams.push(user.id);
+    statsParams.push(Number(user.id));
   }
 
   const [stats] = await executeQuery(statsQuery, statsParams);

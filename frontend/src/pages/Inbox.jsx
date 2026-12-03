@@ -11,8 +11,13 @@ import '../styles/inbox.css';
 
 export default function Inbox() {
   const { user, isSuperAdmin } = useAuth();
-  const isAgent = user?.role === 'agent';
-  const canDelete = Boolean((isSuperAdmin && isSuperAdmin()) || user?.role === 'superadmin' || user?.role === 'owner');
+  const userRole = String(user?.role || '').toLowerCase();
+  const isAgent = userRole === 'agent' || userRole === 'marketer';
+  const userRef = useRef(user);
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
+  const canDelete = Boolean((isSuperAdmin && isSuperAdmin()) || userRole === 'superadmin' || userRole === 'owner');
   const [searchParams] = useSearchParams();
   const targetContactId = searchParams.get('contactId');
   const targetPhone = searchParams.get('phone');
@@ -154,6 +159,7 @@ export default function Inbox() {
 
   // 1.1 Deep-link Contact: If navigated from Contacts page with ?contactId=...&phone=...
   useEffect(() => {
+    if (isAgent) return;
     if ((targetContactId || targetPhone) && !handledTargetRef.current) {
       handledTargetRef.current = true;
       const initiateAndSelect = async () => {
@@ -622,7 +628,15 @@ export default function Inbox() {
     const { conversation, message } = data;
     if (!message) return;
 
+    const currentUser = userRef.current;
+    const currentRole = String(currentUser?.role || '').toLowerCase();
+    const isRestrictedMember = currentRole === 'agent' || currentRole === 'marketer';
     const currentSelected = selectedConversationRef.current;
+
+    // Restricted members (agent/marketer) must ignore messages for chats not allotted to them
+    if (isRestrictedMember && conversation && Number(conversation.assigned_user_id) !== Number(currentUser?.id)) {
+      return;
+    }
 
     // If belongs to currently viewed conversation, append safely without duplicates
     if (currentSelected && (message.conversation_id === currentSelected.id || data.conversationId === currentSelected.id)) {
@@ -636,6 +650,12 @@ export default function Inbox() {
       if (idx !== -1) {
         const updated = [...prev];
         const existing = updated[idx];
+        if (
+          isRestrictedMember &&
+          Number(conversation?.assigned_user_id ?? existing.assigned_user_id) !== Number(currentUser?.id)
+        ) {
+          return prev;
+        }
         const isCurrentActive = currentSelected?.id === existing.id;
         updated[idx] = {
           ...existing,
@@ -649,6 +669,9 @@ export default function Inbox() {
         const item = updated.splice(idx, 1)[0];
         return [item, ...updated];
       } else if (conversation) {
+        if (isRestrictedMember && Number(conversation.assigned_user_id) !== Number(currentUser?.id)) {
+          return prev;
+        }
         if (selectedAccountIdRef.current && selectedAccountIdRef.current !== 'all') {
           if (String(conversation.whatsapp_account_id) !== String(selectedAccountIdRef.current)) {
             return prev;
@@ -675,6 +698,41 @@ export default function Inbox() {
   const handleSocketConversationUpdated = (data) => {
     const { conversation } = data;
     if (!conversation) return;
+
+    const currentUser = userRef.current;
+    const currentRole = String(currentUser?.role || '').toLowerCase();
+    const isRestrictedMember = currentRole === 'agent' || currentRole === 'marketer';
+
+    if (isRestrictedMember) {
+      const isAllottedToMe = Number(conversation.assigned_user_id) === Number(currentUser?.id);
+      if (!isAllottedToMe) {
+        setConversations(prev => prev.filter(c => c.id !== conversation.id));
+        if (selectedConversationRef.current?.id === conversation.id) {
+          setSelectedConversation(null);
+        }
+        return;
+      }
+
+      setConversations(prev => {
+        const exists = prev.some(c => c.id === conversation.id);
+        if (exists) {
+          return prev.map(c => (c.id === conversation.id ? { ...c, ...conversation } : c));
+        }
+        if (
+          selectedAccountIdRef.current &&
+          selectedAccountIdRef.current !== 'all' &&
+          String(conversation.whatsapp_account_id) !== String(selectedAccountIdRef.current)
+        ) {
+          return prev;
+        }
+        return [conversation, ...prev];
+      });
+      if (selectedConversationRef.current?.id === conversation.id) {
+        setSelectedConversation(prev => ({ ...prev, ...conversation }));
+      }
+      return;
+    }
+
     setConversations(prev =>
       prev.map(c => (c.id === conversation.id ? { ...c, ...conversation } : c))
     );
@@ -1768,14 +1826,16 @@ export default function Inbox() {
               <div className="crm-section-title">
                 <span>Lead</span>
                 {conversationLead ? (
-                  <Link
-                    to={`/leads/${conversationLead.hash_id || conversationLead.id}`}
-                    className="text-decoration-none fw-semibold d-inline-flex align-items-center gap-1"
-                    style={{ color: '#059669', fontSize: '0.78rem', textTransform: 'none', letterSpacing: 0 }}
-                  >
-                    <span>Open lead</span>
-                    <i className="bi bi-box-arrow-up-right"></i>
-                  </Link>
+                  !isAgent && (
+                    <Link
+                      to={`/leads/${conversationLead.hash_id || conversationLead.id}`}
+                      className="text-decoration-none fw-semibold d-inline-flex align-items-center gap-1"
+                      style={{ color: '#059669', fontSize: '0.78rem', textTransform: 'none', letterSpacing: 0 }}
+                    >
+                      <span>Open lead</span>
+                      <i className="bi bi-box-arrow-up-right"></i>
+                    </Link>
+                  )
                 ) : (
                   <span className="small text-muted" style={{ fontSize: '0.72rem', textTransform: 'none', letterSpacing: 0 }}>
                     Add to Lead Manager

@@ -13,11 +13,11 @@ router.get('/inbox/stats', inboxController.getStats);
 
 // Conversations Routes
 router.get('/conversations', inboxController.getConversations);
-router.post('/conversations/initiate', inboxController.initiateConversation);
+router.post('/conversations/initiate', requireRole(['owner', 'admin']), inboxController.initiateConversation);
 router.get('/conversations/:id', inboxController.getConversation);
 
 // Conversation Actions
-router.post('/conversations/:id/assign', requireRole(['owner', 'admin', 'marketer', 'agent']), inboxController.assign);
+router.post('/conversations/:id/assign', requireRole(['owner', 'admin']), inboxController.assign);
 router.post('/conversations/:id/close', inboxController.closeConversation);
 router.post('/conversations/:id/reopen', inboxController.reopenConversation);
 router.delete('/conversations/:id', requireRole(['owner', 'admin']), inboxController.deleteConversation);

@@ -63,7 +63,7 @@ export async function getMessages(req, res, next) {
     const { id } = req.params;
     const { limit, before } = req.query;
 
-    const messages = await inboxService.getMessages(businessId, id, { limit, before });
+    const messages = await inboxService.getMessages(businessId, id, { limit, before }, req.user);
     res.json({ success: true, data: messages });
   } catch (err) {
     next(err);
@@ -128,8 +128,8 @@ export async function sendMedia(req, res, next) {
 
 export async function assign(req, res, next) {
   try {
-    if (req.user?.role === 'agent') {
-      return res.status(403).json({ success: false, message: 'Agents are not authorized to reassign conversations' });
+    if (['agent', 'marketer'].includes(String(req.user?.role || '').toLowerCase())) {
+      return res.status(403).json({ success: false, message: 'Members are not authorized to reassign conversations' });
     }
     const businessId = req.businessId;
     const user = req.user;
@@ -187,7 +187,7 @@ export async function markRead(req, res, next) {
     const businessId = req.businessId;
     const { id } = req.params;
 
-    await inboxService.markAsRead(businessId, id);
+    await inboxService.markAsRead(businessId, id, req.user);
     res.json({ success: true, message: 'Marked as read' });
   } catch (err) {
     next(err);
@@ -199,7 +199,7 @@ export async function markUnread(req, res, next) {
     const businessId = req.businessId;
     const { id } = req.params;
 
-    await inboxService.markAsUnread(businessId, id);
+    await inboxService.markAsUnread(businessId, id, req.user);
     res.json({ success: true, message: 'Marked as unread' });
   } catch (err) {
     next(err);
@@ -225,7 +225,7 @@ export async function getNotes(req, res, next) {
     const businessId = req.businessId;
     const { id } = req.params;
 
-    const notes = await inboxService.getNotes(businessId, id);
+    const notes = await inboxService.getNotes(businessId, id, req.user);
     res.json({ success: true, data: notes });
   } catch (err) {
     next(err);
@@ -238,7 +238,7 @@ export async function updateContact(req, res, next) {
     const { id } = req.params;
     const contactData = req.body;
 
-    const updated = await inboxService.updateContact(businessId, id, contactData);
+    const updated = await inboxService.updateContact(businessId, id, contactData, req.user);
     res.json({ success: true, data: updated, message: 'Contact updated' });
   } catch (err) {
     next(err);
