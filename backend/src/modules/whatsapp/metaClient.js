@@ -71,14 +71,16 @@ export class MetaCloudApiClient {
     const status = error?.response?.status;
     const errResp = error?.response?.data?.error;
     const msg = String(errResp?.message || error?.message || '');
+    const errCode = Number(errResp?.code);
+    const isExplicitTokenAuthMsg = /access token|session has expired|oauth access token|cannot parse access token|validating application/i.test(msg);
     return (
       status === 401 ||
       status === 403 ||
-      errResp?.code === 190 ||
-      errResp?.code === 0 ||
-      errResp?.code === 102 ||
-      errResp?.type === 'OAuthException' ||
-      /authentication|access token|oauth|session has expired/i.test(msg)
+      errCode === 190 ||
+      errCode === 102 ||
+      errCode === 0 ||
+      (errResp?.type === 'OAuthException' && isExplicitTokenAuthMsg) ||
+      isExplicitTokenAuthMsg
     );
   }
 

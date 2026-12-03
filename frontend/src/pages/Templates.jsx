@@ -182,12 +182,23 @@ export default function Templates() {
     });
   }, [interactivePresets, presetSearch]);
 
+  const sanitizeMetaButtonLabel = (rawText, fallback = 'Action') => {
+    const cleaned = String(rawText || '')
+      .replace(/\{\{[^}]*\}\}/g, ' ')
+      .replace(/[\r\n\t]+/g, ' ')
+      .replace(/[*_~`]/g, '')
+      .replace(/\p{Extended_Pictographic}|\uFE0F|\u200D|[\u2600-\u27BF]/gu, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return (cleaned || fallback).slice(0, 25).trim();
+  };
+
   const handleSelectInteractivePreset = (preset) => {
     const rawButtons = normalizePresetButtonsData(preset);
     let presetButtons = [];
 
     if (rawButtons.length > 0) {
-      presetButtons = rawButtons.slice(0, 3).map((b) => {
+      presetButtons = rawButtons.slice(0, 3).map((b, idx) => {
         const targetVal = String(b.url || b.phone_number || b.target || preset.value || '').trim();
         const chosenHint = String(b.when_chosen || '').toLowerCase();
         const isUrlHint =
@@ -212,7 +223,7 @@ export default function Templates() {
 
         const item = {
           type: bType,
-          text: String(b.label || b.text || preset.title || 'Action').slice(0, 25)
+          text: sanitizeMetaButtonLabel(b.label || b.text || preset.title, `Action ${idx + 1}`)
         };
         if (bType === 'URL') {
           item.url = /^https?:\/\//i.test(targetVal) ? targetVal : 'https://example.com';
@@ -225,7 +236,7 @@ export default function Templates() {
     }
 
     if (presetButtons.length === 0) {
-      presetButtons = [{ type: 'QUICK_REPLY', text: String(preset.title || preset.name || 'Action').slice(0, 25) }];
+      presetButtons = [{ type: 'QUICK_REPLY', text: sanitizeMetaButtonLabel(preset.title || preset.name, 'Action') }];
     }
 
     setButtons(presetButtons);

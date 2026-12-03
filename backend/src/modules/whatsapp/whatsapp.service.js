@@ -2228,6 +2228,18 @@ async function ensureTemplateDraftEnum() {
   }
 }
 
+function sanitizeTemplateButtonText(rawText, fallback = '') {
+  const cleaned = String(rawText || '')
+    .replace(/\{\{[^}]*\}\}/g, ' ')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/[*_~`]/g, '')
+    .replace(/\p{Extended_Pictographic}|\uFE0F|\u200D|[\u2600-\u27BF]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const result = cleaned || fallback;
+  return result.slice(0, 25).trim();
+}
+
 function buildValidatedTemplatePayload(templateData = {}) {
   const {
     name,
@@ -2334,24 +2346,29 @@ function buildValidatedTemplatePayload(templateData = {}) {
     });
   }
 
+  // Buttons component
   if (Array.isArray(buttons) && buttons.length > 0) {
     const metaButtons = [];
     buttons.forEach((btn) => {
       if (!btn.text || !btn.text.trim()) return;
+      const cleanBtnText = sanitizeTemplateButtonText(btn.text);
+      if (!cleanBtnText) {
+        throw new Error(`Button "${btn.text}" cannot contain only emojis, variables, newlines, or formatting characters.`);
+      }
       const btnType = btn.type?.toUpperCase();
 
       if (btnType === 'QUICK_REPLY') {
         metaButtons.push({
           type: 'QUICK_REPLY',
-          text: btn.text.trim()
+          text: cleanBtnText
         });
       } else if (btnType === 'URL') {
         if (!btn.url || !btn.url.trim()) {
-          throw new Error(`Button "${btn.text}" requires a destination URL.`);
+          throw new Error(`Button "${cleanBtnText}" requires a destination URL.`);
         }
         const btnObj = {
           type: 'URL',
-          text: btn.text.trim(),
+          text: cleanBtnText,
           url: btn.url.trim()
         };
         if (btn.url.includes('{{1}}') && btn.example) {
@@ -2360,11 +2377,11 @@ function buildValidatedTemplatePayload(templateData = {}) {
         metaButtons.push(btnObj);
       } else if (btnType === 'PHONE_NUMBER') {
         if (!btn.phone_number || !btn.phone_number.trim()) {
-          throw new Error(`Button "${btn.text}" requires a phone number.`);
+          throw new Error(`Button "${cleanBtnText}" requires a phone number.`);
         }
         metaButtons.push({
           type: 'PHONE_NUMBER',
-          text: btn.text.trim(),
+          text: cleanBtnText,
           phone_number: btn.phone_number.trim().replace(/[^\d+]/g, '')
         });
       }
@@ -2715,9 +2732,21 @@ export async function submitDraftTemplate(businessId, templateId, userId) {
     throw err;
   }
 
-  const comps = Array.isArray(tpl.components)
+  const comps = (Array.isArray(tpl.components)
     ? tpl.components
-    : (typeof tpl.components === 'string' ? JSON.parse(tpl.components || '[]') : []);
+    : (typeof tpl.components === 'string' ? JSON.parse(tpl.components || '[]') : [])
+  ).map((comp) => {
+    if (String(comp?.type || '').toUpperCase() === 'BUTTONS' && Array.isArray(comp.buttons)) {
+      return {
+        ...comp,
+        buttons: comp.buttons.map((b, idx) => ({
+          ...b,
+          text: sanitizeTemplateButtonText(b.text, `Option ${idx + 1}`)
+        }))
+      };
+    }
+    return comp;
+  });
   const headerComp = comps.find(c => String(c.type || '').toUpperCase() === 'HEADER');
   const builtPayload = {
     cleanName: tpl.name,
