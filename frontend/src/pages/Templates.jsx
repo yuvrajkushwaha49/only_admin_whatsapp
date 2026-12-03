@@ -110,17 +110,40 @@ export default function Templates() {
 
   // Interactive Button Presets for Call to Action buttons builder
   const [interactivePresets, setInteractivePresets] = useState([]);
+  const [loadingPresets, setLoadingPresets] = useState(false);
   const [presetDropdownOpen, setPresetDropdownOpen] = useState(false);
   const [presetSearch, setPresetSearch] = useState('');
   const presetDropdownRef = useRef(null);
 
+  const normalizePresetButtonsData = (preset) => {
+    let raw = preset?.buttons_data;
+    if (typeof raw === 'string') {
+      try {
+        raw = JSON.parse(raw);
+      } catch (_) {
+        raw = [];
+      }
+    }
+    if (Array.isArray(raw) && raw.length > 0) return raw;
+    if (preset?.button_text) {
+      return [{ label: preset.button_text, target: preset.value || '' }];
+    }
+    return [];
+  };
+
   const fetchInteractivePresets = async () => {
     try {
+      setLoadingPresets(true);
       const res = await interactiveButtonsService.getButtons();
-      if (res?.success && Array.isArray(res.data)) {
-        setInteractivePresets(res.data);
-      }
-    } catch (_) { }
+      const rawData = res?.data;
+      const list = Array.isArray(rawData)
+        ? rawData
+        : (Array.isArray(rawData?.buttons) ? rawData.buttons : []);
+      setInteractivePresets(list);
+    } catch (_) {
+    } finally {
+      setLoadingPresets(false);
+    }
   };
 
   useEffect(() => {
@@ -145,66 +168,59 @@ export default function Templates() {
     if (!presetSearch.trim()) return interactivePresets;
     const q = presetSearch.toLowerCase();
     return interactivePresets.filter(p => {
-      const matchTitle = (p.title || '').toLowerCase().includes(q);
+      const matchTitle = (p.title || p.name || '').toLowerCase().includes(q);
       const matchType = (p.component_type || p.button_type || '').toLowerCase().includes(q);
       const matchText = (p.message_text || '').toLowerCase().includes(q);
-      const matchBtns = Array.isArray(p.buttons_data) && p.buttons_data.some(b => (b.label || '').toLowerCase().includes(q));
+      const btnsData = normalizePresetButtonsData(p);
+      const matchBtns = btnsData.some(b => (b.label || b.text || '').toLowerCase().includes(q));
       return matchTitle || matchType || matchText || matchBtns;
     });
   }, [interactivePresets, presetSearch]);
 
   const handleSelectInteractivePreset = (preset) => {
+    const rawButtons = normalizePresetButtonsData(preset);
     let presetButtons = [];
 
-    if (Array.isArray(preset.buttons_data) && preset.buttons_data.length > 0) {
-      presetButtons = preset.buttons_data.slice(0, 3).map((b) => {
-        let bType = 'QUICK_REPLY';
-        let bUrl = 'https://example.com';
-        let bPhone = '+919999999999';
-
-        if (
-          preset.component_type === 'Call to action' ||
-          preset.button_type === 'URL' ||
-          b.url ||
-          (typeof b.id === 'string' && (b.id.startsWith('http://') || b.id.startsWith('https://')))
-        ) {
-          bType = 'URL';
-          bUrl = b.url || (preset.value && preset.value.startsWith('http') ? preset.value : 'https://example.com');
-        } else if (
+    if (rawButtons.length > 0) {
+      presetButtons = rawButtons.slice(0, 3).map((b) => {
+        const targetVal = String(b.url || b.phone_number || b.target || preset.value || '').trim();
+        const chosenHint = String(b.when_chosen || '').toLowerCase();
+        const isUrlHint =
+          chosenHint.includes('url') ||
+          chosenHint.includes('link') ||
+          chosenHint.includes('website') ||
+          /^https?:\/\//i.test(targetVal) ||
+          (typeof b.id === 'string' && /^https?:\/\//i.test(b.id));
+        const isPhoneHint =
+          chosenHint.includes('call') ||
+          chosenHint.includes('phone') ||
           preset.button_type === 'PHONE_NUMBER' ||
-          b.phone_number ||
-          (typeof b.id === 'string' && /^\+?[0-9]{7,15}$/.test(b.id))
-        ) {
+          Boolean(b.phone_number) ||
+          (/^\+?[0-9]{7,15}$/.test(targetVal) && !isUrlHint);
+
+        let bType = 'QUICK_REPLY';
+        if (preset.button_type === 'URL' || isUrlHint || (preset.component_type === 'Call to action' && !isPhoneHint)) {
+          bType = 'URL';
+        } else if (isPhoneHint) {
           bType = 'PHONE_NUMBER';
-          bPhone = b.phone_number || (preset.value ? preset.value : '+919999999999');
-        } else {
-          bType = 'QUICK_REPLY';
         }
 
         const item = {
           type: bType,
-          text: (b.label || b.text || 'Action').slice(0, 25)
+          text: String(b.label || b.text || preset.title || 'Action').slice(0, 25)
         };
-        if (bType === 'URL') item.url = bUrl;
-        if (bType === 'PHONE_NUMBER') item.phone_number = bPhone;
+        if (bType === 'URL') {
+          item.url = /^https?:\/\//i.test(targetVal) ? targetVal : 'https://example.com';
+        }
+        if (bType === 'PHONE_NUMBER') {
+          item.phone_number = /^\+?[0-9]{7,15}$/.test(targetVal) ? targetVal : '+919999999999';
+        }
         return item;
       });
-    } else if (preset.button_text) {
-      let bType = preset.button_type || 'QUICK_REPLY';
-      if (!['QUICK_REPLY', 'URL', 'PHONE_NUMBER'].includes(bType)) {
-        bType = 'QUICK_REPLY';
-      }
-      const item = {
-        type: bType,
-        text: preset.button_text.slice(0, 25)
-      };
-      if (bType === 'URL') item.url = preset.value || 'https://example.com';
-      if (bType === 'PHONE_NUMBER') item.phone_number = preset.value || '+919999999999';
-      presetButtons = [item];
     }
 
     if (presetButtons.length === 0) {
-      presetButtons = [{ type: 'QUICK_REPLY', text: (preset.title || 'Action').slice(0, 25) }];
+      presetButtons = [{ type: 'QUICK_REPLY', text: String(preset.title || preset.name || 'Action').slice(0, 25) }];
     }
 
     setButtons(presetButtons);
@@ -1516,8 +1532,9 @@ export default function Templates() {
                                   type="button"
                                   className="tpl-preset-trigger-btn"
                                   onClick={() => {
-                                    setPresetDropdownOpen(!presetDropdownOpen);
-                                    if (!presetDropdownOpen && interactivePresets.length === 0) {
+                                    const nextOpen = !presetDropdownOpen;
+                                    setPresetDropdownOpen(nextOpen);
+                                    if (nextOpen) {
                                       fetchInteractivePresets();
                                     }
                                   }}
@@ -1547,16 +1564,19 @@ export default function Templates() {
 
                                     {/* Presets List */}
                                     <div className="tpl-preset-list">
-                                      {filteredPresets.length === 0 ? (
+                                      {loadingPresets && interactivePresets.length === 0 ? (
+                                        <div className="p-3 text-center text-muted small">
+                                          <span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                                          Loading saved buttons...
+                                        </div>
+                                      ) : filteredPresets.length === 0 ? (
                                         <div className="p-3 text-center text-muted small">
                                           <i className="bi bi-inbox d-block mb-1 fs-5"></i>
                                           {presetSearch ? 'No matching button presets' : 'No presets found'}
                                         </div>
                                       ) : (
                                         filteredPresets.map((preset) => {
-                                          const cardBtns = Array.isArray(preset.buttons_data) && preset.buttons_data.length > 0
-                                            ? preset.buttons_data
-                                            : (preset.button_text ? [{ label: preset.button_text }] : []);
+                                          const cardBtns = normalizePresetButtonsData(preset);
 
                                           return (
                                             <div
@@ -1566,7 +1586,7 @@ export default function Templates() {
                                               title="Click to apply these buttons"
                                             >
                                               <div className="tpl-preset-item-header">
-                                                <span className="tpl-preset-item-title">{preset.title}</span>
+                                                <span className="tpl-preset-item-title">{preset.title || preset.name}</span>
                                                 <span className="tpl-preset-item-type">
                                                   {preset.component_type || preset.button_type}
                                                 </span>
@@ -1579,7 +1599,7 @@ export default function Templates() {
                                               <div className="tpl-preset-item-btns">
                                                 {cardBtns.map((cb, idx) => (
                                                   <span key={idx} className="tpl-preset-mini-pill">
-                                                    {cb.label}
+                                                    {cb.label || cb.text}
                                                   </span>
                                                 ))}
                                               </div>

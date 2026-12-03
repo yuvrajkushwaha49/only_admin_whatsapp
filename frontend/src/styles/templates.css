@@ -2704,8 +2704,9 @@
 
 .tpl-preset-menu {
   position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
+  bottom: calc(100% + 6px);
+  top: auto;
+  left: 0;
   width: 330px;
   max-width: 90vw;
   background: #ffffff;
@@ -2715,7 +2716,6 @@
   z-index: 1060;
   overflow: hidden;
   animation: tplMenuFade 0.15s ease-out;
-  left: 0;
 }
 
 @keyframes tplMenuFade {
@@ -2856,8 +2856,9 @@
 
 .tpl-preset-menu {
   position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
+  bottom: calc(100% + 6px);
+  top: auto;
+  left: 0;
   width: 330px;
   max-width: 90vw;
   background: #ffffff;
@@ -2867,7 +2868,6 @@
   z-index: 1060;
   overflow: hidden;
   animation: tplMenuFade 0.15s ease-out;
-  left: 0;
 }
 
 @keyframes tplMenuFade {
