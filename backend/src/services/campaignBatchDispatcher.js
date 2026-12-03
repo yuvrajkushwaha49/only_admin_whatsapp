@@ -2,7 +2,8 @@ import logger from '../utils/logger.js';
 import { executeQuery, isUsingFallback, getMemoryStore, saveMemoryStore } from '../database/db.js';
 import { MetaCloudApiClient } from '../modules/whatsapp/metaClient.js';
 import { resolveSendMediaObject, getDefaultFallbackMediaUrl } from '../modules/whatsapp/templateMediaHelper.js';
-import { decryptToken } from '../utils/crypto.js';
+import { getAccountWithCredentials, isUsableMetaToken } from '../modules/whatsapp/whatsapp.service.js';
+import { encryptToken, decryptToken } from '../utils/crypto.js';
 import { emitToTenant } from '../socket.js';
 import { createNotification } from '../modules/notifications/notifications.service.js';
 import { createAuditLog } from '../modules/logs/logs.service.js';
@@ -44,8 +45,17 @@ export async function processCampaignBatch(campaign) {
       ? JSON.parse(campaign.variable_mappings || '{}')
       : (campaign.variable_mappings || {});
     const senderIds = rawMappings.sender_account_ids || (campaign.whatsapp_account_id ? [campaign.whatsapp_account_id] : []);
-    senderAccounts = (store.whatsapp_accounts || []).filter(a => senderIds.includes(a.id));
-    if (senderAccounts.length === 0 && campaign.whatsapp_account_id) {
+    senderAccounts = (store.whatsapp_accounts || []).filter(a => senderIds.includes(a.id) && a.business_id === businessId);
+    const connectedBusinessAccounts = (store.whatsapp_accounts || []).filter(
+      a => a.business_id === businessId && a.status === 'connected'
+    );
+    // Prefer active connected accounts if campaign's stored sender was disconnected
+    const activeMatched = senderAccounts.filter(a => a.status === 'connected');
+    if (activeMatched.length > 0) {
+      senderAccounts = activeMatched;
+    } else if (connectedBusinessAccounts.length > 0) {
+      senderAccounts = connectedBusinessAccounts;
+    } else if (senderAccounts.length === 0 && campaign.whatsapp_account_id) {
       const single = store.whatsapp_accounts?.find(a => a.id === campaign.whatsapp_account_id);
       if (single) senderAccounts = [single];
     }
@@ -69,16 +79,18 @@ export async function processCampaignBatch(campaign) {
         [...senderIds.map(Number), businessId]
       );
     }
-    if (senderAccounts.length === 0 && campaign.whatsapp_account_id) {
+    const connectedBusinessAccounts = await executeQuery(
+      "SELECT * FROM whatsapp_accounts WHERE business_id = ? AND status = 'connected' ORDER BY is_primary DESC, updated_at DESC, id DESC",
+      [businessId]
+    );
+    const activeMatched = senderAccounts.filter(a => a.status === 'connected');
+    if (activeMatched.length > 0) {
+      senderAccounts = activeMatched;
+    } else if (connectedBusinessAccounts.length > 0) {
+      senderAccounts = connectedBusinessAccounts;
+    } else if (senderAccounts.length === 0 && campaign.whatsapp_account_id) {
       const single = await executeQuery('SELECT * FROM whatsapp_accounts WHERE id = ? LIMIT 1', [campaign.whatsapp_account_id]);
       if (single?.[0]) senderAccounts = [single[0]];
-    }
-    if (senderAccounts.length === 0) {
-      const primaryAcc = await executeQuery(
-        'SELECT * FROM whatsapp_accounts WHERE business_id = ? AND status = "connected" ORDER BY is_primary DESC, id DESC LIMIT 1',
-        [businessId]
-      );
-      if (primaryAcc?.[0]) senderAccounts = [primaryAcc[0]];
     }
   }
 
@@ -173,32 +185,45 @@ export async function processCampaignBatch(campaign) {
         continue;
       }
 
-      // Select active sender account with round-robin rotation
+      // Select active sender account with round-robin rotation & unified token resolution
       const activeAccount = senderAccounts.length > 0 ? senderAccounts[i % senderAccounts.length] : null;
       const normalizeUsableToken = (raw) => {
         const t = String(raw || '').trim();
-        if (!t || t === 'null' || t === 'undefined' || t.includes(':') || t.includes('mock_') || t.startsWith('placeholder') || t.includes('your_')) {
-          return null;
-        }
-        return t;
+        return isUsableMetaToken(t) ? t : null;
       };
+
+      let resolvedCreds = null;
+      if (activeAccount?.id) {
+        try {
+          resolvedCreds = await getAccountWithCredentials(businessId, activeAccount.id);
+        } catch (_) {
+          resolvedCreds = null;
+        }
+      }
 
       const envToken = normalizeUsableToken(
         process.env.META_ACCESS_TOKEN || process.env.WHATSAPP_TOKEN || process.env.SYSTEM_USER_ACCESS_TOKEN
       );
 
-      let tokenToUse = activeAccount?.access_token_encrypted
-        ? normalizeUsableToken(decryptToken(activeAccount.access_token_encrypted))
-        : null;
+      let tokenToUse = normalizeUsableToken(resolvedCreds?.decryptedToken) ||
+        (activeAccount?.access_token_encrypted
+          ? normalizeUsableToken(decryptToken(activeAccount.access_token_encrypted))
+          : null);
 
       const fallbackTokens = [];
-      for (const altAcc of senderAccounts) {
-        const candidate = normalizeUsableToken(decryptToken(altAcc?.access_token_encrypted));
-        if (candidate && candidate !== tokenToUse) {
+      for (const ft of (resolvedCreds?.fallbackTokens || [])) {
+        const candidate = normalizeUsableToken(ft);
+        if (candidate && candidate !== tokenToUse && !fallbackTokens.includes(candidate)) {
           fallbackTokens.push(candidate);
         }
       }
-      if (envToken && envToken !== tokenToUse) {
+      for (const altAcc of senderAccounts) {
+        const candidate = normalizeUsableToken(decryptToken(altAcc?.access_token_encrypted));
+        if (candidate && candidate !== tokenToUse && !fallbackTokens.includes(candidate)) {
+          fallbackTokens.push(candidate);
+        }
+      }
+      if (envToken && envToken !== tokenToUse && !fallbackTokens.includes(envToken)) {
         fallbackTokens.push(envToken);
       }
 
@@ -212,6 +237,7 @@ export async function processCampaignBatch(campaign) {
 
       const phoneIdToUse = activeAccount?.phone_number_id || process.env.META_PHONE_NUMBER_ID || process.env.WHATSAPP_PHONE_NUMBER_ID;
       const wabaIdToUse = activeAccount?.waba_id || process.env.META_WABA_ID || process.env.WHATSAPP_WABA_ID;
+      const initialDispatchToken = tokenToUse;
 
       if (!tokenToUse || !phoneIdToUse) {
         totalFailedInRun++;
@@ -304,6 +330,16 @@ export async function processCampaignBatch(campaign) {
           });
           providerMsgId = resp?.messages?.[0]?.id || `wamid.msg_${Date.now()}_${rec.id}`;
           sendSuccess = true;
+          // Persist working fallback token back to activeAccount if auth retry switched tokens
+          if (activeAccount?.id && client.accessToken && client.accessToken !== initialDispatchToken && process.env.NODE_ENV !== 'test') {
+            activeAccount.access_token_encrypted = encryptToken(client.accessToken);
+            if (!isUsingFallback()) {
+              executeQuery('UPDATE whatsapp_accounts SET access_token_encrypted = ?, updated_at = NOW() WHERE id = ?', [
+                activeAccount.access_token_encrypted,
+                activeAccount.id
+              ]).catch(() => {});
+            }
+          }
           break;
         } catch (err) {
           lastErrMsg = err.message || 'Meta API error';

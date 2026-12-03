@@ -680,6 +680,36 @@ export async function startCampaign(businessId, campaignId, userId = null, ipAdd
     throw error;
   }
 
+  // If campaign references a disconnected account while workspace now has a connected primary account, rebind cleanly
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    const camp = (store.campaigns || []).find(c => c.id === cId && c.business_id === bId);
+    const boundAcc = camp ? (store.whatsapp_accounts || []).find(a => a.id === camp.whatsapp_account_id) : null;
+    if (camp && (!boundAcc || boundAcc.status !== 'connected')) {
+      const connectedPrimary = (store.whatsapp_accounts || []).find(a => a.business_id === bId && a.status === 'connected');
+      if (connectedPrimary) camp.whatsapp_account_id = connectedPrimary.id;
+    }
+  } else {
+    const campRows = await executeQuery('SELECT whatsapp_account_id FROM campaigns WHERE id = ? AND business_id = ? LIMIT 1', [cId, bId]);
+    const currentAccId = campRows?.[0]?.whatsapp_account_id;
+    const accRows = currentAccId
+      ? await executeQuery('SELECT status FROM whatsapp_accounts WHERE id = ? AND business_id = ? LIMIT 1', [currentAccId, bId])
+      : [];
+    if (!accRows[0] || accRows[0].status !== 'connected') {
+      const connectedRows = await executeQuery(
+        "SELECT id FROM whatsapp_accounts WHERE business_id = ? AND status = 'connected' ORDER BY is_primary DESC, updated_at DESC, id DESC LIMIT 1",
+        [bId]
+      );
+      if (connectedRows[0]?.id) {
+        await executeQuery('UPDATE campaigns SET whatsapp_account_id = ? WHERE id = ? AND business_id = ?', [
+          connectedRows[0].id,
+          cId,
+          bId
+        ]);
+      }
+    }
+  }
+
   const preflight = await preflightCheck(businessId, { campaignId: cId });
   await enqueueCampaign(cId, businessId);
   createAuditLog({

@@ -84,7 +84,7 @@ export function isNumberAllocatedToTenant(candidateId, candidatePhone, allowedLi
   });
 }
 
-function isUsableMetaToken(token) {
+export function isUsableMetaToken(token) {
   const clean = String(token || '').trim();
   if (
     !clean ||
@@ -749,7 +749,7 @@ export async function sendTestMessage(businessId, accountId, payload = {}) {
     err.statusCode = 400;
     throw err;
   }
-  const client = new MetaCloudApiClient(token, account.phone_number_id, account.waba_id);
+  const client = new MetaCloudApiClient(token, account.phone_number_id, account.waba_id, account.fallbackTokens || []);
 
   logger.info(`[TestMessenger] Dispatching test ${messageType} from ${account.phone_number} to ${cleanRecipient}...`);
 
@@ -1579,6 +1579,23 @@ export async function getAccountWithCredentials(businessId, accountId = null) {
         }
       }
     }
+  }
+
+  // Include configured tenant_meta_integrations token if available
+  if (!isUsingFallback()) {
+    try {
+      const integRows = await executeQuery(
+        'SELECT encrypted_meta_app_secret FROM tenant_meta_integrations WHERE business_id = ? LIMIT 1',
+        [numBusinessId]
+      );
+      const rawInteg = integRows?.[0]?.encrypted_meta_app_secret;
+      if (rawInteg) {
+        const decInteg = decryptToken(rawInteg);
+        if (isUsableMetaToken(decInteg) && !candidatePool.includes(decInteg)) {
+          candidatePool.push(decInteg);
+        }
+      }
+    } catch (_) {}
   }
 
   // Include configured .env System User Token(s) in clean fallback pool

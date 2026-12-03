@@ -3,6 +3,7 @@ import { useParams, Link, useOutletContext } from 'react-router-dom';
 import api from '../services/api';
 import { initSocket } from '../services/socket';
 import AiwavoHeader from '../components/AiwavoHeader';
+import ConfirmActionModal from '../components/ConfirmActionModal';
 import { useAuth } from '../hooks/useAuth';
 import '../styles/dashboard.css';
 
@@ -21,6 +22,7 @@ export default function CampaignDetail() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
+  const [confirmAction, setConfirmAction] = useState(null);
   const [toastMsg, setToastMsg] = useState(null);
 
   // Recipient table search, filter & pagination
@@ -85,20 +87,8 @@ export default function CampaignDetail() {
     }
   };
 
-  const handleStartCampaign = async () => {
-    if (!window.confirm('Start this broadcast now?')) return;
-    try {
-      setActionLoading(true);
-      const res = await api.post(`/campaigns/${id}/start`);
-      if (res.data?.success) {
-        showToast('success', res.data.message || 'Broadcast started.');
-        fetchCampaignDetails();
-      }
-    } catch (err) {
-      showToast('danger', err.response?.data?.message || 'Failed to start broadcast.');
-    } finally {
-      setActionLoading(false);
-    }
+  const handleStartCampaign = () => {
+    setConfirmAction('start');
   };
 
   const handlePauseCampaign = async () => {
@@ -110,23 +100,42 @@ export default function CampaignDetail() {
         fetchCampaignDetails();
       }
     } catch (err) {
-      showToast('danger', err.response?.data?.message || 'Failed to pause broadcast.');
+      showToast('danger', err.response?.data?.error?.message || err.response?.data?.message || 'Failed to pause broadcast.');
     } finally {
       setActionLoading(false);
     }
   };
 
-  const handleCancelCampaign = async () => {
-    if (!window.confirm('Cancel this broadcast? Unsent recipients will be stopped.')) return;
+  const handleCancelCampaign = () => {
+    setConfirmAction('cancel');
+  };
+
+  const handleConfirmCampaignAction = async () => {
+    if (!confirmAction) return;
     try {
       setActionLoading(true);
-      const res = await api.post(`/campaigns/${id}/cancel`);
-      if (res.data?.success) {
-        showToast('info', 'Broadcast cancelled.');
-        fetchCampaignDetails();
+      if (confirmAction === 'start') {
+        const res = await api.post(`/campaigns/${id}/start`);
+        if (res.data?.success) {
+          showToast('success', res.data.message || 'Broadcast started.');
+          setConfirmAction(null);
+          fetchCampaignDetails();
+        }
+      } else if (confirmAction === 'cancel') {
+        const res = await api.post(`/campaigns/${id}/cancel`);
+        if (res.data?.success) {
+          showToast('info', 'Broadcast cancelled.');
+          setConfirmAction(null);
+          fetchCampaignDetails();
+        }
       }
     } catch (err) {
-      showToast('danger', err.response?.data?.message || 'Failed to cancel broadcast.');
+      showToast(
+        'danger',
+        err.response?.data?.error?.message ||
+          err.response?.data?.message ||
+          (confirmAction === 'start' ? 'Failed to start broadcast.' : 'Failed to cancel broadcast.')
+      );
     } finally {
       setActionLoading(false);
     }
@@ -700,6 +709,33 @@ export default function CampaignDetail() {
           )}
         </div>
       </div>
+
+      <ConfirmActionModal
+        show={Boolean(confirmAction)}
+        title={confirmAction === 'start' ? 'Start Broadcast Now' : 'Cancel Broadcast'}
+        message={
+          confirmAction === 'start'
+            ? `Start broadcasting "${campaign?.name || 'this campaign'}" to all pending recipients now?`
+            : `Cancel "${campaign?.name || 'this campaign'}"? Unsent recipients will be stopped immediately.`
+        }
+        details={
+          campaign
+            ? [
+                { label: 'Campaign', value: campaign.name },
+                { label: 'Template', value: campaign.template_name || '—' },
+                { label: 'Total Recipients', value: `${Number(campaign.total_recipients || 0)}` }
+              ]
+            : []
+        }
+        confirmText={confirmAction === 'start' ? 'Start Broadcast' : 'Cancel Broadcast'}
+        variant={confirmAction === 'start' ? 'success' : 'danger'}
+        iconClass={confirmAction === 'start' ? 'bi-send-fill' : 'bi-x-circle-fill'}
+        loading={actionLoading}
+        onConfirm={handleConfirmCampaignAction}
+        onCancel={() => {
+          if (!actionLoading) setConfirmAction(null);
+        }}
+      />
     </div>
   );
 }
