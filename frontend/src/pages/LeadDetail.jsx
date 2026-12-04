@@ -71,6 +71,14 @@ export default function LeadDetail() {
       const res = await leadsService.update(lead.hash_id || lead.id, patch);
       if (res.data?.success) {
         setLead(res.data.data);
+        if (patch.assigned_to !== undefined) {
+          setFeedback({
+            type: 'success',
+            text: patch.assigned_to
+              ? 'Lead assigned and synced to member WhatsApp Inbox.'
+              : 'Lead marked as Unassigned.'
+          });
+        }
       }
     } catch (err) {
       setFeedback({

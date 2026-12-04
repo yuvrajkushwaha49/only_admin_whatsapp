@@ -186,12 +186,205 @@ async function findOrCreateLinkedContact(businessId, { name, phone, email, compa
     return Number(rows[0].id);
   }
 
+  const countryCodeMatch = String(phone || '').match(/^\+?(\d{1,3})/);
+  const countryCode = countryCodeMatch ? countryCodeMatch[1] : '91';
   const insertRes = await executeQuery(
-    `INSERT INTO contacts (business_id, name, first_name, last_name, phone, email, source, status, is_opted_in, notes)
-     VALUES (?, ?, ?, ?, ?, ?, 'lead_manager', 'active', 1, ?)`,
-    [numBusinessId, fullName, firstName, lastName, phone, email || null, notesText]
+    `INSERT INTO contacts (business_id, name, first_name, last_name, phone, country_code, email, status, is_opted_in)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'active', 1)`,
+    [numBusinessId, fullName, firstName, lastName, phone, countryCode, email || null]
   );
   return Number(insertRes.insertId);
+}
+
+async function syncLeadAssignmentToInbox(businessId, lead, assignedUserId, actorUser = null) {
+  if (!lead) return;
+  const numBusinessId = Number(businessId);
+  const nextAssignedId = assignedUserId ? Number(assignedUserId) : null;
+
+  try {
+    let contactId = lead.contact_id ? Number(lead.contact_id) : null;
+    if (!contactId && lead.phone) {
+      contactId = await findOrCreateLinkedContact(numBusinessId, {
+        name: lead.name || lead.phone,
+        phone: lead.phone,
+        email: lead.email,
+        companyName: lead.company_name,
+        state: lead.state,
+        district: lead.district
+      });
+      if (contactId && !isUsingFallback()) {
+        await executeQuery('UPDATE leads SET contact_id = ? WHERE id = ? AND business_id = ?', [
+          contactId,
+          lead.id,
+          numBusinessId
+        ]);
+      }
+    }
+
+    const digits = String(lead.phone || '').replace(/\D/g, '');
+    const last10 = digits.length >= 10 ? digits.slice(-10) : digits;
+
+    if (isUsingFallback()) {
+      const store = getMemoryStore();
+      if (!store.whatsapp_conversations) store.whatsapp_conversations = [];
+
+      if (store.contacts && (contactId || last10)) {
+        store.contacts.forEach((c) => {
+          if (Number(c.business_id) !== numBusinessId) return;
+          const cLast10 = String(c.phone || '').replace(/\D/g, '').slice(-10);
+          if ((contactId && Number(c.id) === contactId) || (last10 && cLast10 === last10)) {
+            c.assigned_user_id = nextAssignedId;
+            c.updated_at = new Date();
+          }
+        });
+      }
+
+      const matchingConvs = store.whatsapp_conversations.filter((c) => {
+        if (Number(c.business_id) !== numBusinessId) return false;
+        const cLast10 = String(c.customer_phone || '').replace(/\D/g, '').slice(-10);
+        return (
+          (contactId && Number(c.contact_id) === contactId) ||
+          (last10 && cLast10 === last10)
+        );
+      });
+
+      if (matchingConvs.length > 0) {
+        matchingConvs.forEach((conv) => {
+          conv.assigned_user_id = nextAssignedId;
+          if (nextAssignedId && conv.status === 'closed') conv.status = 'open';
+          conv.updated_at = new Date();
+        });
+        saveMemoryStore();
+        const { getConversation } = await import('../inbox/inbox.service.js');
+        for (const conv of matchingConvs) {
+          const hydrated = await getConversation(numBusinessId, conv.id);
+          if (hydrated) {
+            emitToTenant(numBusinessId, 'inbox:conversation_updated', { conversation: hydrated });
+          }
+        }
+      } else if (nextAssignedId && contactId) {
+        const accounts = (store.whatsapp_accounts || []).filter(
+          (a) => Number(a.business_id) === numBusinessId
+        );
+        const targetAcc =
+          accounts.find((a) => a.status === 'connected' || a.connection_status === 'CONNECTED') ||
+          accounts.find((a) => a.is_primary) ||
+          accounts[0];
+        if (targetAcc) {
+          const nextId =
+            Math.max(0, ...store.whatsapp_conversations.map((c) => Number(c.id) || 0)) + 1;
+          const newConv = {
+            id: nextId,
+            business_id: numBusinessId,
+            whatsapp_account_id: targetAcc.id,
+            contact_id: contactId,
+            customer_phone: lead.phone,
+            assigned_user_id: nextAssignedId,
+            status: 'open',
+            unread_count: 0,
+            last_message_text: 'Lead assigned — ready to chat',
+            last_message_at: new Date(),
+            created_at: new Date(),
+            updated_at: new Date()
+          };
+          store.whatsapp_conversations.push(newConv);
+          saveMemoryStore();
+          const { getConversation } = await import('../inbox/inbox.service.js');
+          const hydrated = await getConversation(numBusinessId, newConv.id);
+          if (hydrated) {
+            emitToTenant(numBusinessId, 'inbox:conversation_updated', { conversation: hydrated });
+          }
+        }
+      }
+      return;
+    }
+
+    if (contactId || last10) {
+      await executeQuery(
+        `UPDATE contacts SET assigned_user_id = ?, updated_at = NOW()
+         WHERE business_id = ? AND (
+           (? IS NOT NULL AND id = ?) OR
+           (? != '' AND RIGHT(REPLACE(REPLACE(phone, '+', ''), ' ', ''), 10) = ?)
+         )`,
+        [nextAssignedId, numBusinessId, contactId, contactId, last10, last10]
+      );
+    }
+
+    const convRows = await executeQuery(
+      `SELECT id, status FROM whatsapp_conversations
+       WHERE business_id = ? AND (
+         (? IS NOT NULL AND contact_id = ?) OR
+         customer_phone = ? OR
+         (? != '' AND RIGHT(REPLACE(REPLACE(customer_phone, '+', ''), ' ', ''), 10) = ?)
+       )`,
+      [numBusinessId, contactId, contactId, lead.phone || '', last10, last10]
+    );
+
+    const { getConversation } = await import('../inbox/inbox.service.js');
+
+    if (convRows && convRows.length > 0) {
+      for (const conv of convRows) {
+        await executeQuery(
+          `UPDATE whatsapp_conversations
+           SET assigned_user_id = ?,
+               status = CASE WHEN ? IS NOT NULL AND status = 'closed' THEN 'open' ELSE status END,
+               updated_at = NOW()
+           WHERE id = ? AND business_id = ?`,
+          [nextAssignedId, nextAssignedId, conv.id, numBusinessId]
+        );
+        if (actorUser?.id) {
+          try {
+            await executeQuery(
+              `INSERT INTO whatsapp_conversation_assignments (business_id, conversation_id, assigned_to, assigned_by, created_at)
+               VALUES (?, ?, ?, ?, NOW())`,
+              [numBusinessId, conv.id, nextAssignedId, actorUser.id]
+            );
+          } catch (_) {}
+        }
+        const hydrated = await getConversation(numBusinessId, conv.id);
+        if (hydrated) {
+          emitToTenant(numBusinessId, 'inbox:conversation_updated', { conversation: hydrated });
+        }
+      }
+    } else if (nextAssignedId && contactId) {
+      const accRows = await executeQuery(
+        `SELECT id FROM whatsapp_accounts
+         WHERE business_id = ?
+         ORDER BY (status = 'connected' OR connection_status = 'CONNECTED') DESC, is_primary DESC, id ASC
+         LIMIT 1`,
+        [numBusinessId]
+      );
+      const targetAccountId = accRows?.[0]?.id;
+      if (targetAccountId) {
+        const ins = await executeQuery(
+          `INSERT INTO whatsapp_conversations
+             (business_id, whatsapp_account_id, contact_id, customer_phone, assigned_user_id, status, unread_count, last_message_text, last_message_at, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, 'open', 0, 'Lead assigned — ready to chat', NOW(), NOW(), NOW())
+           ON DUPLICATE KEY UPDATE
+             assigned_user_id = VALUES(assigned_user_id),
+             status = 'open',
+             updated_at = NOW()`,
+          [numBusinessId, targetAccountId, contactId, lead.phone, nextAssignedId]
+        );
+        let convId = ins?.insertId ? Number(ins.insertId) : null;
+        if (!convId) {
+          const fallbackRows = await executeQuery(
+            'SELECT id FROM whatsapp_conversations WHERE business_id = ? AND contact_id = ? LIMIT 1',
+            [numBusinessId, contactId]
+          );
+          convId = fallbackRows?.[0]?.id ? Number(fallbackRows[0].id) : null;
+        }
+        if (convId) {
+          const hydrated = await getConversation(numBusinessId, convId);
+          if (hydrated) {
+            emitToTenant(numBusinessId, 'inbox:conversation_updated', { conversation: hydrated });
+          }
+        }
+      }
+    }
+  } catch (syncErr) {
+    logger.warn(`[LeadAssignSync] Non-fatal sync error for lead #${lead.id}: ${syncErr.message}`);
+  }
 }
 
 async function recordLeadActivity({ leadId, businessId, activityType, title, description = null, actorName = 'System', nextFollowUpAt = null }) {
@@ -575,6 +768,10 @@ export async function createLead(businessId, payload = {}, user = null) {
       actorName: addedBy
     });
 
+    if (assignedTo) {
+      await syncLeadAssignmentToInbox(numBusinessId, newLead, assignedTo, user);
+    }
+
     return getLeadById(numBusinessId, nextId);
   }
 
@@ -613,7 +810,12 @@ export async function createLead(businessId, payload = {}, user = null) {
     actorName: addedBy
   });
 
-  return getLeadById(numBusinessId, newLeadId);
+  const createdLead = await getLeadById(numBusinessId, newLeadId);
+  if (assignedTo) {
+    await syncLeadAssignmentToInbox(numBusinessId, createdLead, assignedTo, user);
+  }
+
+  return createdLead;
 }
 
 export async function updateLead(businessId, rawId, payload = {}, user = null) {
@@ -698,6 +900,10 @@ export async function updateLead(businessId, rawId, payload = {}, user = null) {
   }
 
   const updated = await getLeadById(numBusinessId, existing.id);
+
+  if (updates.assigned_to !== undefined) {
+    await syncLeadAssignmentToInbox(numBusinessId, updated, updates.assigned_to, user);
+  }
 
   if (updates.status && updates.status !== prevStatus) {
     await recordLeadActivity({

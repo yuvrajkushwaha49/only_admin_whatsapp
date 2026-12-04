@@ -1112,6 +1112,18 @@ export async function assignConversation(businessId, user, conversationId, targe
     conv.assigned_user_id = targetId;
     conv.updated_at = new Date();
 
+    if (store.leads) {
+      const convLast10 = String(conv.customer_phone || '').replace(/\D/g, '').slice(-10);
+      store.leads.forEach((l) => {
+        if (Number(l.business_id) !== numBusinessId) return;
+        const lLast10 = String(l.phone || '').replace(/\D/g, '').slice(-10);
+        if ((conv.contact_id && Number(l.contact_id) === Number(conv.contact_id)) || (convLast10 && lLast10 === convLast10)) {
+          l.assigned_to = targetId;
+          l.updated_at = new Date();
+        }
+      });
+    }
+
     if (!store.whatsapp_conversation_assignments) store.whatsapp_conversation_assignments = [];
     store.whatsapp_conversation_assignments.push({
       id: store.whatsapp_conversation_assignments.length + 1,
@@ -1140,6 +1152,20 @@ export async function assignConversation(businessId, user, conversationId, targe
   );
 
   const updated = await getConversation(numBusinessId, numConvId);
+  if (updated) {
+    try {
+      const last10 = String(updated.customer_phone || '').replace(/\D/g, '').slice(-10);
+      await executeQuery(
+        `UPDATE leads SET assigned_to = ?, updated_at = NOW()
+         WHERE business_id = ? AND (
+           (? IS NOT NULL AND contact_id = ?) OR
+           phone = ? OR
+           (? != '' AND RIGHT(REPLACE(REPLACE(phone, '+', ''), ' ', ''), 10) = ?)
+         )`,
+        [targetId, numBusinessId, updated.contact_id || null, updated.contact_id || null, updated.customer_phone || '', last10, last10]
+      );
+    } catch (_) {}
+  }
   emitToTenant(numBusinessId, 'inbox:conversation_updated', { conversation: updated });
   return updated;
 }
@@ -1204,6 +1230,20 @@ export async function updateStatus(businessId, user, conversationId, status) {
   );
 
   const updated = await getConversation(numBusinessId, numConvId);
+  if (updated) {
+    try {
+      const last10 = String(updated.customer_phone || '').replace(/\D/g, '').slice(-10);
+      await executeQuery(
+        `UPDATE leads SET assigned_to = ?, updated_at = NOW()
+         WHERE business_id = ? AND (
+           (? IS NOT NULL AND contact_id = ?) OR
+           phone = ? OR
+           (? != '' AND RIGHT(REPLACE(REPLACE(phone, '+', ''), ' ', ''), 10) = ?)
+         )`,
+        [targetId, numBusinessId, updated.contact_id || null, updated.contact_id || null, updated.customer_phone || '', last10, last10]
+      );
+    } catch (_) {}
+  }
   emitToTenant(numBusinessId, 'inbox:conversation_updated', { conversation: updated });
   return updated;
 }
