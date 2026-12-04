@@ -15,7 +15,7 @@ router.get('/', async (req, res, next) => {
     next(err);
   }
 });
-router.post('/invite', requireRole(['owner', 'admin']), async (req, res, next) => {
+router.post('/invite', requireRole(['owner']), async (req, res, next) => {
   try {
     const result = await usersService.inviteMember(req.businessId, req.body);
     res.status(201).json({ success: true, message: 'Team member invited', data: result });
@@ -24,7 +24,7 @@ router.post('/invite', requireRole(['owner', 'admin']), async (req, res, next) =
   }
 });
 
-router.patch('/:id', requireRole(['owner', 'admin']), async (req, res, next) => {
+router.patch('/:id', requireRole(['owner']), async (req, res, next) => {
   try {
     const result = await usersService.updateMember(req.businessId, req.params.id, req.body, req.user);
     res.json({ success: true, message: 'Team member updated', data: result });
@@ -33,7 +33,7 @@ router.patch('/:id', requireRole(['owner', 'admin']), async (req, res, next) => 
   }
 });
 
-router.patch('/:id/role', requireRole(['owner', 'admin']), async (req, res, next) => {
+router.patch('/:id/role', requireRole(['owner']), async (req, res, next) => {
   try {
     const result = await usersService.updateMemberRole(req.businessId, req.params.id, req.body.role, req.user);
     res.json({ success: true, message: 'Member role updated', data: result });
@@ -42,7 +42,7 @@ router.patch('/:id/role', requireRole(['owner', 'admin']), async (req, res, next
   }
 });
 
-router.patch('/:id/status', requireRole(['owner', 'admin']), async (req, res, next) => {
+router.patch('/:id/status', requireRole(['owner']), async (req, res, next) => {
   try {
     const result = await usersService.updateMemberStatus(req.businessId, req.params.id, req.body.status, req.user);
     res.json({
@@ -55,7 +55,7 @@ router.patch('/:id/status', requireRole(['owner', 'admin']), async (req, res, ne
   }
 });
 
-router.patch('/:id/password', requireRole(['owner', 'admin']), async (req, res, next) => {
+router.patch('/:id/password', requireRole(['owner']), async (req, res, next) => {
   try {
     const result = await usersService.changeMemberPassword(req.businessId, req.params.id, req.body, req.user);
     res.json({
@@ -68,7 +68,7 @@ router.patch('/:id/password', requireRole(['owner', 'admin']), async (req, res, 
   }
 });
 
-router.delete('/:id', requireRole(['owner', 'admin']), async (req, res, next) => {
+router.delete('/:id', requireRole(['owner']), async (req, res, next) => {
   try {
     await usersService.removeMember(req.businessId, req.params.id, req.user);
     res.json({ success: true, message: 'Member removed from workspace' });

@@ -74,7 +74,7 @@ async function findWorkspaceUser(businessId, targetUserId) {
   return rows[0] || null;
 }
 
-function assertManagePermission(actorUser, targetUser, { allowOwnerDetailsEdit = false } = {}) {
+function assertManagePermission(actorUser, targetUser) {
   if (!targetUser) {
     const error = new Error('Team member not found');
     error.statusCode = 404;
@@ -84,17 +84,14 @@ function assertManagePermission(actorUser, targetUser, { allowOwnerDetailsEdit =
   const actorRole = (actorUser?.role || '').toLowerCase();
   const targetRole = (targetUser.role || '').toLowerCase();
 
-  if (targetRole === 'superadmin') {
-    const error = new Error('Cannot modify SuperAdmin account');
+  if (actorRole !== 'owner' && actorRole !== 'superadmin') {
+    const error = new Error('Only workspace Owner can manage Team Leads and Members');
     error.statusCode = 403;
     throw error;
   }
 
-  if (targetRole === 'owner') {
-    if (allowOwnerDetailsEdit && (actorRole === 'superadmin' || actorRole === 'owner')) {
-      return;
-    }
-    const error = new Error('Cannot modify workspace Owner account');
+  if (targetRole === 'superadmin') {
+    const error = new Error('Cannot modify SuperAdmin account');
     error.statusCode = 403;
     throw error;
   }
@@ -102,7 +99,7 @@ function assertManagePermission(actorUser, targetUser, { allowOwnerDetailsEdit =
 
 export async function updateMember(businessId, targetUserId, { name, email, role, password } = {}, actorUser = null) {
   const targetUser = await findWorkspaceUser(businessId, targetUserId);
-  assertManagePermission(actorUser, targetUser, { allowOwnerDetailsEdit: true });
+  assertManagePermission(actorUser, targetUser);
 
   const actorRole = (actorUser?.role || '').toLowerCase();
   const targetRole = (targetUser.role || '').toLowerCase();
@@ -213,7 +210,7 @@ export async function updateMember(businessId, targetUserId, { name, email, role
 }
 
 export async function updateMemberRole(businessId, targetUserId, newRole, actorUser = null) {
-  if (!['admin', 'marketer', 'agent'].includes(newRole)) {
+  if (!['owner', 'admin', 'marketer', 'agent'].includes(newRole)) {
     const error = new Error('Invalid role specified');
     error.statusCode = 400;
     throw error;
@@ -222,13 +219,19 @@ export async function updateMemberRole(businessId, targetUserId, newRole, actorU
   const targetUser = await findWorkspaceUser(businessId, targetUserId);
   assertManagePermission(actorUser, targetUser);
 
+  if (actorUser && Number(actorUser.id) === Number(targetUser.id) && newRole !== targetUser.role) {
+    const error = new Error('You cannot change your own role');
+    error.statusCode = 400;
+    throw error;
+  }
+
   if (isUsingFallback()) {
     targetUser.role = newRole;
     return { id: targetUser.id, role: newRole };
   }
 
   await executeQuery(
-    'UPDATE users SET role = ? WHERE id = ? AND business_id = ? AND role != "owner" AND role != "superadmin"',
+    'UPDATE users SET role = ? WHERE id = ? AND business_id = ? AND role != "superadmin"',
     [newRole, targetUserId, businessId]
   );
 
@@ -258,7 +261,7 @@ export async function updateMemberStatus(businessId, targetUserId, status, actor
   }
 
   await executeQuery(
-    'UPDATE users SET status = ? WHERE id = ? AND business_id = ? AND role != "owner" AND role != "superadmin"',
+    'UPDATE users SET status = ? WHERE id = ? AND business_id = ? AND role != "superadmin"',
     [nextStatus, targetUserId, businessId]
   );
 
@@ -287,7 +290,7 @@ export async function removeMember(businessId, targetUserId, actorUser = null) {
   }
 
   await executeQuery(
-    'DELETE FROM users WHERE id = ? AND business_id = ? AND role != "owner" AND role != "superadmin"',
+    'DELETE FROM users WHERE id = ? AND business_id = ? AND role != "superadmin"',
     [targetUserId, businessId]
   );
   return { success: true };
@@ -302,7 +305,7 @@ export async function changeMemberPassword(businessId, targetUserId, { password 
   }
 
   const targetUser = await findWorkspaceUser(businessId, targetUserId);
-  assertManagePermission(actorUser, targetUser, { allowOwnerDetailsEdit: true });
+  assertManagePermission(actorUser, targetUser);
 
   const passwordHash = await bcrypt.hash(rawPassword, 10);
 

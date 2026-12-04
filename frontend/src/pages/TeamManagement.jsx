@@ -281,7 +281,9 @@ export default function TeamManagement() {
     ? 'Manage workspace team leads and administrators'
     : 'Manage workspace members and permissions';
 
-  const canModify = (user?.role || '').toLowerCase() === 'owner' || (user?.role || '').toLowerCase() === 'superadmin' || (user?.role || '').toLowerCase() === 'admin';
+  const canModify =
+    (user?.role || '').toLowerCase() === 'owner' ||
+    (user?.role || '').toLowerCase() === 'superadmin';
 
   return (
     <div>
@@ -321,14 +323,16 @@ export default function TeamManagement() {
           <div className="cnt-v2-header mb-3">
             <h1 className="cnt-v2-title">{cardTitle}</h1>
 
-            <button
-              type="button"
-              onClick={openInviteModal}
-              className="cnt-v2-add-btn"
-            >
-              <i className="bi bi-plus-lg"></i>
-              <span>Add</span>
-            </button>
+            {canModify && (
+              <button
+                type="button"
+                onClick={openInviteModal}
+                className="cnt-v2-add-btn"
+              >
+                <i className="bi bi-plus-lg"></i>
+                <span>Add</span>
+              </button>
+            )}
           </div>
 
           {/* Search & Status Filter Bar */}
@@ -392,15 +396,11 @@ export default function TeamManagement() {
                       m.is_email_verified === undefined
                         ? true
                         : Boolean(Number(m.is_email_verified));
-                    const actorRole = (user?.role || '').toLowerCase();
                     const targetRole = (m.role || '').toLowerCase();
-                    const isOwner = targetRole === 'owner' || targetRole === 'superadmin';
+                    const isSuperAdminTarget = targetRole === 'superadmin';
                     const isSelf = Number(m.id) === Number(user?.id);
-                    const canEditRow =
-                      canModify &&
-                      targetRole !== 'superadmin' &&
-                      (actorRole === 'superadmin' || actorRole === 'owner' || !isOwner);
-                    const canPauseOrDeleteRow = canModify && !isOwner && !isSelf;
+                    const canEditRow = canModify && !isSuperAdminTarget;
+                    const canPauseOrDeleteRow = canModify && !isSuperAdminTarget && !isSelf;
 
                     return (
                       <tr key={m.id}>
@@ -475,8 +475,8 @@ export default function TeamManagement() {
                                   className={`cnt-v2-icon-btn ${isActive ? 'is-orange' : 'is-green'}`}
                                   style={!canPauseOrDeleteRow ? { opacity: 0.4, cursor: 'not-allowed' } : undefined}
                                   title={
-                                    isOwner
-                                      ? 'Workspace Owner cannot be paused'
+                                    isSuperAdminTarget
+                                      ? 'SuperAdmin cannot be paused'
                                       : isSelf
                                         ? 'Cannot pause your own account'
                                         : isActive
@@ -510,8 +510,8 @@ export default function TeamManagement() {
                                   className="cnt-v2-icon-btn is-red"
                                   style={!canPauseOrDeleteRow ? { opacity: 0.4, cursor: 'not-allowed' } : undefined}
                                   title={
-                                    isOwner
-                                      ? 'Workspace Owner cannot be removed'
+                                    isSuperAdminTarget
+                                      ? 'SuperAdmin cannot be removed'
                                       : isSelf
                                         ? 'Cannot remove your own account'
                                         : isLeadView
