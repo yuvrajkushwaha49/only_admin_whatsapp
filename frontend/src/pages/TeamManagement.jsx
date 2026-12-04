@@ -128,7 +128,7 @@ export default function TeamManagement() {
     setEditingMember(m);
     setEditName(m.name || '');
     setEditEmail(m.email || '');
-    setEditRole(m.role === 'owner' ? 'admin' : m.role || 'agent');
+    setEditRole((m.role || 'agent').toLowerCase());
     setEditPassword('');
     setShowEditPassword(false);
   };
@@ -142,10 +142,11 @@ export default function TeamManagement() {
     }
     try {
       setUpdatingRole(true);
+      const isSelfEdit = Number(editingMember.id) === Number(user?.id);
       const payload = {
         name: editName.trim(),
         email: editEmail.trim(),
-        role: (editingMember.role || '').toLowerCase() === 'owner' ? undefined : editRole
+        role: isSelfEdit ? undefined : editRole
       };
       if (editPassword) {
         payload.password = editPassword;
@@ -397,9 +398,8 @@ export default function TeamManagement() {
                     const isSelf = Number(m.id) === Number(user?.id);
                     const canEditRow =
                       canModify &&
-                      (!isOwner ||
-                        actorRole === 'superadmin' ||
-                        (targetRole === 'owner' && actorRole === 'owner' && isSelf));
+                      targetRole !== 'superadmin' &&
+                      (actorRole === 'superadmin' || actorRole === 'owner' || !isOwner);
                     const canPauseOrDeleteRow = canModify && !isOwner && !isSelf;
 
                     return (
@@ -746,7 +746,8 @@ export default function TeamManagement() {
                   </div>
                   <div className="mb-3">
                     <label className="form-label small fw-semibold text-dark">Role</label>
-                    {(editingMember.role || '').toLowerCase() === 'owner' ? (
+                    {Number(editingMember.id) === Number(user?.id) &&
+                    (editingMember.role || '').toLowerCase() === 'owner' ? (
                       <input
                         type="text"
                         className="form-control bg-light"
@@ -761,6 +762,9 @@ export default function TeamManagement() {
                         onChange={(e) => setEditRole(e.target.value)}
                         disabled={Number(editingMember.id) === Number(user?.id)}
                       >
+                        {['owner', 'superadmin'].includes((user?.role || '').toLowerCase()) && (
+                          <option value="owner">Workspace Owner</option>
+                        )}
                         <option value="admin">Admin / Team Lead</option>
                         <option value="agent">Agent / Member</option>
                         {editRole === 'marketer' && <option value="marketer">Marketer</option>}
