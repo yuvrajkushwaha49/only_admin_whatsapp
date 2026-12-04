@@ -30,7 +30,7 @@ router.post('/execute', requireRole(['owner', 'admin', 'marketer']), importsCont
 // 4. Job History & Management
 router.get('/', importsController.list);
 router.get('/:id/errors', importsController.errors);
-router.get('/:id/export-errors', importsController.exportErrors);
+router.get('/:id/export-errors', requireRole(['owner']), importsController.exportErrors);
 router.post('/:id/retry', requireRole(['owner', 'admin', 'marketer']), importsController.retry);
 router.post('/:id/cancel', requireRole(['owner', 'admin', 'marketer']), importsController.cancel);
 router.delete('/:id', requireRole(['owner', 'admin']), importsController.deleteJob);

@@ -275,11 +275,11 @@ export default function ExportContacts() {
                         </div>
 
                         <div className="wa-conn-guide-section">
-                            <h6>You only export what you can see</h6>
+                            <h6>Owner-only export access</h6>
                             <p>
-                                Admins export the whole company. Team leads and members export
-                                their own team’s contacts only. Every export is written to the
-                                audit log.
+                                Only Workspace Owners and Super Admins can download contact CSV
+                                exports. Team Leaders can upload contacts and leads via Import CSV
+                                without downloading customer lists.
                             </p>
                         </div>
 

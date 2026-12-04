@@ -3,10 +3,15 @@ import { Link, useOutletContext } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import api from '../services/api';
 import AiwavoHeader from '../components/AiwavoHeader';
+import { useAuth } from '../hooks/useAuth';
 import { encodeHashId } from '../utils/hashId';
 import '../styles/dashboard.css';
 
 export default function ContactReports() {
+  const { user, isSuperAdmin } = useAuth();
+  const canExport = Boolean(
+    (isSuperAdmin && isSuperAdmin()) || ['superadmin', 'owner'].includes(String(user?.role || '').toLowerCase())
+  );
   const outletContext = useOutletContext();
   const onToggleSidebar = outletContext?.onToggleSidebar;
 
@@ -341,6 +346,7 @@ export default function ContactReports() {
     }));
 
   const handleExportCsv = () => {
+    if (!canExport) return;
     const rows = buildExportRows();
     if (rows.length === 0) {
       showToast('warning', 'No contact rows to export.');
@@ -366,6 +372,7 @@ export default function ContactReports() {
   };
 
   const handleExportExcel = () => {
+    if (!canExport) return;
     const rows = buildExportRows();
     if (rows.length === 0) {
       showToast('warning', 'No contact rows to export.');
@@ -523,39 +530,41 @@ export default function ContactReports() {
           <div className="cnt-v2-header mb-3">
             <h1 className="cnt-v2-title">Contact Report</h1>
 
-            <div className="d-flex align-items-center gap-2 flex-wrap">
-              <button
-                type="button"
-                onClick={handleExportCsv}
-                className="btn btn-sm bg-white d-inline-flex align-items-center gap-2 fw-medium"
-                style={{
-                  border: '1px solid #86efac',
-                  color: '#16a34a',
-                  borderRadius: '8px',
-                  padding: '0.45rem 0.9rem',
-                  fontSize: '0.84rem'
-                }}
-              >
-                <i className="bi bi-download"></i>
-                <span>Export CSV</span>
-              </button>
+            {canExport && (
+              <div className="d-flex align-items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={handleExportCsv}
+                  className="btn btn-sm bg-white d-inline-flex align-items-center gap-2 fw-medium"
+                  style={{
+                    border: '1px solid #86efac',
+                    color: '#16a34a',
+                    borderRadius: '8px',
+                    padding: '0.45rem 0.9rem',
+                    fontSize: '0.84rem'
+                  }}
+                >
+                  <i className="bi bi-download"></i>
+                  <span>Export CSV</span>
+                </button>
 
-              <button
-                type="button"
-                onClick={handleExportExcel}
-                className="btn btn-sm bg-white d-inline-flex align-items-center gap-2 fw-medium"
-                style={{
-                  border: '1px solid #86efac',
-                  color: '#16a34a',
-                  borderRadius: '8px',
-                  padding: '0.45rem 0.9rem',
-                  fontSize: '0.84rem'
-                }}
-              >
-                <i className="bi bi-file-earmark-excel"></i>
-                <span>Export Excel</span>
-              </button>
-            </div>
+                <button
+                  type="button"
+                  onClick={handleExportExcel}
+                  className="btn btn-sm bg-white d-inline-flex align-items-center gap-2 fw-medium"
+                  style={{
+                    border: '1px solid #86efac',
+                    color: '#16a34a',
+                    borderRadius: '8px',
+                    padding: '0.45rem 0.9rem',
+                    fontSize: '0.84rem'
+                  }}
+                >
+                  <i className="bi bi-file-earmark-excel"></i>
+                  <span>Export Excel</span>
+                </button>
+              </div>
+            )}
           </div>
 
           {/* 6 Filter Controls */}

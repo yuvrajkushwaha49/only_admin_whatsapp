@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
+import * as XLSX from 'xlsx';
 import AiwavoHeader from '../components/AiwavoHeader';
 import LeadFormModal from '../components/LeadFormModal';
 import LeadManagementSettings from '../components/LeadManagementSettings';
@@ -29,6 +30,7 @@ export default function LeadManager() {
   const onToggleSidebar = outletContext?.onToggleSidebar;
   const { user, isSuperAdmin } = useAuth();
   const canDelete = Boolean((isSuperAdmin && isSuperAdmin()) || ['superadmin', 'owner', 'admin', 'marketer'].includes(user?.role));
+  const canExport = Boolean((isSuperAdmin && isSuperAdmin()) || ['superadmin', 'owner'].includes(String(user?.role || '').toLowerCase()));
 
   const [activeView, setActiveView] = useState(
     searchParams.get('tab') === 'keywords' || searchParams.get('tab') === 'settings' ? 'settings' : 'leads'
@@ -64,6 +66,15 @@ export default function LeadManager() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [savingLead, setSavingLead] = useState(false);
   const [modalError, setModalError] = useState('');
+
+  // Bulk Upload Leads Modal State (Available to Owner & Team Leader)
+  const [showUploadModal, setShowUploadModal] = useState(false);
+  const [uploadFileName, setUploadFileName] = useState('');
+  const [uploadRows, setUploadRows] = useState([]);
+  const [uploadError, setUploadError] = useState('');
+  const [uploadingLeads, setUploadingLeads] = useState(false);
+  const [exportingLeads, setExportingLeads] = useState(false);
+  const uploadInputRef = useRef(null);
 
   const loadMetadata = async () => {
     const [teamList, campRes, metaRes] = await Promise.all([
@@ -195,6 +206,130 @@ export default function LeadManager() {
     }
   };
 
+  const normalizeUploadLeadRow = (rawRow = {}) => {
+    const normalized = {};
+    Object.entries(rawRow).forEach(([k, v]) => {
+      const cleanKey = String(k || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_');
+      normalized[cleanKey] = v;
+    });
+    const pick = (...keys) => {
+      for (const key of keys) {
+        const val = normalized[key];
+        if (val !== undefined && val !== null && String(val).trim() !== '') {
+          return String(val).trim();
+        }
+      }
+      return '';
+    };
+    return {
+      name: pick('name', 'full_name', 'lead_name', 'customer_name', 'contact_name'),
+      phone: pick('phone', 'mobile', 'mobile_number', 'phone_number', 'whatsapp', 'whatsapp_number', 'contact'),
+      email: pick('email', 'email_id', 'mail'),
+      company_name: pick('company', 'company_name', 'business', 'business_name', 'firm'),
+      state: pick('state'),
+      district: pick('district', 'city'),
+      source: pick('source', 'lead_source') || 'CSV Upload',
+      status: pick('status', 'lead_status').toLowerCase().replace(/\s+/g, '_') || 'new_lead',
+      campaign_name: pick('campaign', 'campaign_name'),
+      dl_number: pick('dl', 'dl_number', 'drug_license'),
+      gst_number: pick('gst', 'gst_number', 'gstin')
+    };
+  };
+
+  const handleSelectUploadFile = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadError('');
+    try {
+      const buffer = await file.arrayBuffer();
+      const wb = XLSX.read(buffer, { type: 'array' });
+      const firstSheet = wb.SheetNames[0];
+      if (!firstSheet) {
+        setUploadError('No worksheet found inside file.');
+        return;
+      }
+      const rawJson = XLSX.utils.sheet_to_json(wb.Sheets[firstSheet], { defval: '' });
+      const parsed = rawJson
+        .map(normalizeUploadLeadRow)
+        .filter((r) => r.name || r.phone);
+
+      if (parsed.length === 0) {
+        setUploadError('No valid rows found. Make sure your CSV/Excel has Name and Phone columns.');
+        setUploadRows([]);
+        setUploadFileName('');
+        return;
+      }
+
+      setUploadFileName(file.name);
+      setUploadRows(parsed);
+    } catch (err) {
+      setUploadError(err.message || 'Failed to read selected CSV/Excel file.');
+      setUploadRows([]);
+      setUploadFileName('');
+    }
+  };
+
+  const handleConfirmUploadLeads = async (e) => {
+    e.preventDefault();
+    if (uploadRows.length === 0) {
+      setUploadError('Please select a valid CSV or Excel file first.');
+      return;
+    }
+    try {
+      setUploadingLeads(true);
+      setUploadError('');
+      const res = await leadsService.importBulk(uploadRows);
+      const summary = res.data?.data || {};
+      setShowUploadModal(false);
+      setUploadFileName('');
+      setUploadRows([]);
+      setFeedback({
+        type: 'success',
+        text: `Leads uploaded: ${summary.imported ?? 0} added, ${summary.skipped ?? 0} duplicates skipped${summary.failed ? `, ${summary.failed} failed` : ''}.`
+      });
+      loadLeads();
+    } catch (err) {
+      setUploadError(err.response?.data?.error?.message || err.response?.data?.message || 'Failed to upload leads.');
+    } finally {
+      setUploadingLeads(false);
+    }
+  };
+
+  const handleExportLeadsCsv = async () => {
+    if (!canExport) return;
+    try {
+      setExportingLeads(true);
+      const res = await leadsService.exportCsv({
+        search: search.trim() || undefined,
+        status: statusFilter,
+        source: sourceFilter,
+        campaign: campaignFilter,
+        assignedTo: assignedFilter,
+        state: stateFilter,
+        district: districtFilter,
+        dateFrom: dateFrom || undefined,
+        dateTo: dateTo || undefined
+      });
+      const blob = new Blob([res.data], { type: 'text/csv;charset=utf-8;' });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `leads_export_${new Date().toISOString().slice(0, 10)}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+      setFeedback({ type: 'success', text: 'Leads exported successfully.' });
+    } catch (err) {
+      setFeedback({
+        type: 'danger',
+        text: err.response?.data?.error?.message || 'You are not authorized to download leads.'
+      });
+    } finally {
+      setExportingLeads(false);
+    }
+  };
+
   const hasActiveFilters = Boolean(
     search.trim() ||
     statusFilter !== 'all' ||
@@ -304,6 +439,44 @@ export default function LeadManager() {
               <i className="bi bi-key"></i>
               <span>Capture Keywords</span>
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                setUploadError('');
+                setUploadFileName('');
+                setUploadRows([]);
+                setShowUploadModal(true);
+              }}
+              className="btn btn-light d-inline-flex align-items-center gap-2 fw-semibold"
+              style={{
+                borderRadius: '10px',
+                border: '1px solid rgba(255,255,255,0.45)',
+                padding: '0.58rem 1rem',
+                fontSize: '0.88rem',
+                color: '#065f46'
+              }}
+            >
+              <i className="bi bi-upload"></i>
+              <span>Upload Leads</span>
+            </button>
+            {canExport && (
+              <button
+                type="button"
+                disabled={exportingLeads}
+                onClick={handleExportLeadsCsv}
+                className="btn btn-light d-inline-flex align-items-center gap-2 fw-semibold"
+                style={{
+                  borderRadius: '10px',
+                  border: '1px solid rgba(255,255,255,0.45)',
+                  padding: '0.58rem 1rem',
+                  fontSize: '0.88rem',
+                  color: '#065f46'
+                }}
+              >
+                <i className="bi bi-download"></i>
+                <span>{exportingLeads ? 'Downloading...' : 'Export Leads'}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -737,6 +910,85 @@ export default function LeadManager() {
         onClose={() => setShowAddModal(false)}
         onSubmit={handleCreateLead}
       />
+
+      {/* Upload Leads Modal (CSV / Excel) */}
+      {showUploadModal && (
+        <div
+          className="modal show d-block"
+          tabIndex="-1"
+          style={{ backgroundColor: 'rgba(15, 23, 42, 0.5)', zIndex: 1080 }}
+        >
+          <div className="modal-dialog modal-dialog-centered">
+            <div className="modal-content border-0 shadow-lg" style={{ borderRadius: '14px' }}>
+              <div className="modal-header border-bottom px-4 pt-3 pb-2">
+                <h5 className="modal-title fw-bold text-dark">
+                  <i className="bi bi-upload text-success me-2"></i>
+                  Upload Leads (CSV / Excel)
+                </h5>
+                <button
+                  type="button"
+                  className="btn-close"
+                  disabled={uploadingLeads}
+                  onClick={() => setShowUploadModal(false)}
+                />
+              </div>
+              <form onSubmit={handleConfirmUploadLeads}>
+                <div className="modal-body p-4">
+                  {uploadError && (
+                    <div className="alert alert-danger py-2 px-3 small mb-3">{uploadError}</div>
+                  )}
+
+                  <div className="mb-3">
+                    <label className="form-label small fw-semibold text-dark">
+                      Select CSV or Excel File (.csv, .xlsx, .xls)
+                    </label>
+                    <input
+                      ref={uploadInputRef}
+                      type="file"
+                      accept=".csv,.xlsx,.xls"
+                      className="form-control"
+                      onChange={handleSelectUploadFile}
+                    />
+                    <div className="form-text small mt-1">
+                      Required columns: <strong>Name</strong>, <strong>Phone</strong>. Optional: Email, Company, State, District, Source, Status, Campaign, DL Number, GST Number.
+                    </div>
+                  </div>
+
+                  {uploadRows.length > 0 && (
+                    <div className="border rounded-3 p-3 bg-light small">
+                      <div className="fw-semibold text-dark mb-1">
+                        <i className="bi bi-file-earmark-check text-success me-1"></i>
+                        {uploadFileName} — {uploadRows.length} row(s) ready to upload
+                      </div>
+                      <div className="text-muted">
+                        First lead: {uploadRows[0]?.name || '—'} ({uploadRows[0]?.phone || '—'})
+                      </div>
+                    </div>
+                  )}
+                </div>
+                <div className="modal-footer border-top bg-light px-4 py-3">
+                  <button
+                    type="button"
+                    className="btn btn-outline-secondary btn-sm px-3"
+                    disabled={uploadingLeads}
+                    onClick={() => setShowUploadModal(false)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={uploadingLeads || uploadRows.length === 0}
+                    className="btn btn-sm px-4 fw-semibold text-white"
+                    style={{ backgroundColor: '#1cc861', borderColor: '#1cc861' }}
+                  >
+                    {uploadingLeads ? 'Uploading...' : `Upload ${uploadRows.length || ''} Leads`}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -106,7 +106,7 @@ export default function Sidebar({ isOpen, onClose, onToggle }) {
       items: [
         { to: '/contacts', label: 'All Contacts', icon: 'bi-person-lines-fill', roles: ['owner', 'admin'] },
         { to: '/imports', label: 'Import CSV', icon: 'bi-upload', roles: ['owner', 'admin'] },
-        { to: '/export', label: 'Export', icon: 'bi-download', roles: ['owner', 'admin'] },
+        { to: '/export', label: 'Export', icon: 'bi-download', roles: ['owner'] },
         { to: '/contacts/groups', label: 'Contact Groups', icon: 'bi-people', roles: ['owner', 'admin'] },
         { to: '/tags', label: 'Tags', icon: 'bi-tag', roles: ['owner', 'admin'] }
       ]

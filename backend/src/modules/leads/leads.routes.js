@@ -8,6 +8,8 @@ const router = Router();
 router.use(authenticate, requireTenant);
 
 router.get('/', leadsController.list);
+router.get('/export', requireRole(['owner']), leadsController.exportCsv);
+router.post('/import', requireRole(['owner', 'admin']), leadsController.importBulk);
 router.get('/lookup', leadsController.lookup);
 router.post('/upsert-from-inbox', requireRole(['owner', 'admin', 'marketer', 'agent']), leadsController.upsertFromInbox);
 

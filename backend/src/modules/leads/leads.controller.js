@@ -9,6 +9,32 @@ export async function list(req, res, next) {
   }
 }
 
+export async function importBulk(req, res, next) {
+  try {
+    const rows = Array.isArray(req.body?.leads) ? req.body.leads : [];
+    const result = await leadsService.importLeadsBulk(req.businessId, rows, req.user);
+    res.status(201).json({
+      success: true,
+      message: `${result.imported} lead(s) uploaded successfully.`,
+      data: result
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function exportCsv(req, res, next) {
+  try {
+    const csvContent = await leadsService.exportLeadsCsv(req.businessId, req.query);
+    const dateStr = new Date().toISOString().slice(0, 10);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="leads_export_${dateStr}.csv"`);
+    res.send(csvContent);
+  } catch (error) {
+    next(error);
+  }
+}
+
 export async function details(req, res, next) {
   try {
     const lead = await leadsService.getLeadById(req.businessId, req.params.id);

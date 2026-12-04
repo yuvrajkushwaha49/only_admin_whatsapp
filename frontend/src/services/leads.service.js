@@ -43,6 +43,8 @@ export async function fetchTeamAgents() {
 
 export default {
   list: (params) => api.get('/leads', { params }),
+  importBulk: (leads) => api.post('/leads/import', { leads }),
+  exportCsv: (params) => api.get('/leads/export', { params, responseType: 'blob' }),
   get: (id) => api.get(`/leads/${id}`),
   lookup: (params) => api.get('/leads/lookup', { params }),
   upsertFromInbox: (data) => api.post('/leads/upsert-from-inbox', data),

@@ -178,7 +178,7 @@ export default function App() {
         <Route
           path="/export"
           element={
-            <ProtectedRoute allowedRoles={['owner', 'admin']}>
+            <ProtectedRoute allowedRoles={['owner']}>
               <ExportContacts />
             </ProtectedRoute>
           }

@@ -225,8 +225,7 @@ async function recordLeadActivity({ leadId, businessId, activityType, title, des
   return rows?.[0] || null;
 }
 
-export async function listLeads(businessId, filters = {}) {
-  const numBusinessId = Number(businessId);
+function buildMySqlLeadsWhere(numBusinessId, filters = {}) {
   const {
     search = '',
     status = 'all',
@@ -238,42 +237,6 @@ export async function listLeads(businessId, filters = {}) {
     dateFrom = '',
     dateTo = ''
   } = filters;
-
-  const limit = Math.min(100, Math.max(1, parseInt(filters.limit, 10) || 20));
-  const requestedPage = Math.max(1, parseInt(filters.page, 10) || 1);
-
-  if (isUsingFallback()) {
-    const store = getMemoryStore();
-    if (!store.leads) store.leads = [];
-    const usersMap = {};
-    (store.users || []).forEach((u) => {
-      usersMap[Number(u.id)] = u.name || u.email;
-    });
-
-    const allBusinessLeads = store.leads
-      .filter((l) => Number(l.business_id) === numBusinessId)
-      .map((l) => formatLeadRecord(l, usersMap));
-
-    const stats = computeLeadStats(allBusinessLeads);
-    const filtered = applyInMemoryFilters(allBusinessLeads, filters)
-      .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-
-    const total = filtered.length;
-    const totalPages = Math.max(1, Math.ceil(total / limit));
-    const page = Math.min(requestedPage, totalPages);
-    const offset = (page - 1) * limit;
-    const paged = filtered.slice(offset, offset + limit);
-
-    return {
-      leads: paged,
-      total,
-      stats,
-      pagination: { total, page, limit, totalPages },
-      filtersMeta: extractFiltersMeta(allBusinessLeads)
-    };
-  }
-
-  await ensureLeadsTables();
 
   const where = ['l.business_id = ?'];
   const params = [numBusinessId];
@@ -320,8 +283,51 @@ export async function listLeads(businessId, filters = {}) {
     params.push(dateTo);
   }
 
+  return { whereSql: where.join(' AND '), params };
+}
+
+export async function listLeads(businessId, filters = {}) {
+  const numBusinessId = Number(businessId);
+  const limit = Math.min(100, Math.max(1, parseInt(filters.limit, 10) || 20));
+  const requestedPage = Math.max(1, parseInt(filters.page, 10) || 1);
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    if (!store.leads) store.leads = [];
+    const usersMap = {};
+    (store.users || []).forEach((u) => {
+      usersMap[Number(u.id)] = u.name || u.email;
+    });
+
+    const allBusinessLeads = store.leads
+      .filter((l) => Number(l.business_id) === numBusinessId)
+      .map((l) => formatLeadRecord(l, usersMap));
+
+    const stats = computeLeadStats(allBusinessLeads);
+    const filtered = applyInMemoryFilters(allBusinessLeads, filters)
+      .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+    const total = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const page = Math.min(requestedPage, totalPages);
+    const offset = (page - 1) * limit;
+    const paged = filtered.slice(offset, offset + limit);
+
+    return {
+      leads: paged,
+      total,
+      stats,
+      pagination: { total, page, limit, totalPages },
+      filtersMeta: extractFiltersMeta(allBusinessLeads)
+    };
+  }
+
+  await ensureLeadsTables();
+
+  const { whereSql, params } = buildMySqlLeadsWhere(numBusinessId, filters);
+
   const countRows = await executeQuery(
-    `SELECT COUNT(*) AS cnt FROM leads l WHERE ${where.join(' AND ')}`,
+    `SELECT COUNT(*) AS cnt FROM leads l WHERE ${whereSql}`,
     params
   );
   const total = Number(countRows?.[0]?.cnt || 0);
@@ -333,7 +339,7 @@ export async function listLeads(businessId, filters = {}) {
     `SELECT l.*, COALESCE(u.name, u.email) AS assigned_to_name
      FROM leads l
      LEFT JOIN users u ON l.assigned_to = u.id
-     WHERE ${where.join(' AND ')}
+     WHERE ${whereSql}
      ORDER BY l.created_at DESC, l.id DESC
      LIMIT ${limit} OFFSET ${offset}`,
     params
@@ -1505,4 +1511,175 @@ export async function captureLeadFromInboundWebhook(
     logger.warn(`[LeadAutoCapture] Non-fatal error while evaluating inbound lead capture: ${err.message}`);
     return null;
   }
+}
+
+/**
+ * Bulk upload / import leads (permitted for Workspace Owner & Team Leader).
+ */
+export async function importLeadsBulk(businessId, rows = [], user = null) {
+  const numBusinessId = Number(businessId);
+  if (!Array.isArray(rows) || rows.length === 0) {
+    const err = new Error('Please upload at least one lead row.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  await ensureLeadsTables();
+
+  const existingPhones = new Set();
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    (store.leads || [])
+      .filter((l) => Number(l.business_id) === numBusinessId)
+      .forEach((l) => {
+        if (l.phone) existingPhones.add(String(l.phone).trim());
+      });
+  } else {
+    const phoneRows = await executeQuery(
+      'SELECT phone FROM leads WHERE business_id = ?',
+      [numBusinessId]
+    );
+    phoneRows.forEach((r) => {
+      if (r.phone) existingPhones.add(String(r.phone).trim());
+    });
+  }
+
+  let imported = 0;
+  let skipped = 0;
+  const errors = [];
+
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i] || {};
+    const name = String(row.name || '').trim();
+    const rawPhone = String(row.phone || '').trim();
+    if (!name || !rawPhone) {
+      errors.push(`Row ${i + 1}: Missing name or phone`);
+      continue;
+    }
+
+    const phoneResult = normalizePhone(rawPhone, '91');
+    if (!phoneResult.isValid) {
+      errors.push(`Row ${i + 1}: ${phoneResult.error || 'Invalid mobile number'}`);
+      continue;
+    }
+
+    if (existingPhones.has(phoneResult.phone)) {
+      skipped += 1;
+      continue;
+    }
+
+    try {
+      await createLead(
+        numBusinessId,
+        {
+          name,
+          phone: phoneResult.phone,
+          email: row.email,
+          state: row.state,
+          district: row.district,
+          source: row.source || 'CSV Upload',
+          status: row.status || 'new_lead',
+          campaign_name: row.campaign_name || row.campaignName,
+          company_name: row.company_name || row.companyName,
+          dl_number: row.dl_number || row.dlNumber,
+          gst_number: row.gst_number || row.gstNumber,
+          assigned_to: row.assigned_to || row.assignedTo
+        },
+        user
+      );
+      existingPhones.add(phoneResult.phone);
+      imported += 1;
+    } catch (err) {
+      errors.push(`Row ${i + 1}: ${err.message}`);
+    }
+  }
+
+  try {
+    emitToTenant(numBusinessId, 'leads:updated', { imported, skipped });
+  } catch (_) {}
+
+  return {
+    total: rows.length,
+    imported,
+    skipped,
+    failed: errors.length,
+    errors: errors.slice(0, 20)
+  };
+}
+
+/**
+ * Export leads as CSV (Owner & SuperAdmin only).
+ */
+export async function exportLeadsCsv(businessId, filters = {}) {
+  const numBusinessId = Number(businessId);
+  let records = [];
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    const usersMap = {};
+    (store.users || []).forEach((u) => {
+      usersMap[Number(u.id)] = u.name || u.email;
+    });
+    const allBusinessLeads = (store.leads || [])
+      .filter((l) => Number(l.business_id) === numBusinessId)
+      .map((l) => formatLeadRecord(l, usersMap));
+    records = applyInMemoryFilters(allBusinessLeads, filters).sort(
+      (a, b) => new Date(b.created_at) - new Date(a.created_at)
+    );
+  } else {
+    await ensureLeadsTables();
+    const { whereSql, params } = buildMySqlLeadsWhere(numBusinessId, filters);
+    const rows = await executeQuery(
+      `SELECT l.*, COALESCE(u.name, u.email) AS assigned_to_name
+       FROM leads l
+       LEFT JOIN users u ON l.assigned_to = u.id
+       WHERE ${whereSql}
+       ORDER BY l.created_at DESC, l.id DESC`,
+      params
+    );
+    records = rows.map((r) => formatLeadRecord(r));
+  }
+
+  const headers = [
+    'Name',
+    'Phone',
+    'Email',
+    'Company',
+    'Status',
+    'Source',
+    'Campaign',
+    'Assigned To',
+    'State',
+    'District',
+    'DL Number',
+    'GST Number',
+    'Created At'
+  ];
+
+  const escapeCell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines = [headers.map(escapeCell).join(',')];
+
+  for (const lead of records) {
+    lines.push(
+      [
+        lead.name || '',
+        lead.phone || '',
+        lead.email || '',
+        lead.company_name || '',
+        LEAD_STATUS_LABELS[lead.status] || lead.status || '',
+        lead.source || '',
+        lead.campaign_name || '',
+        lead.assigned_to_name || 'Unassigned',
+        lead.state || '',
+        lead.district || '',
+        lead.dl_number || '',
+        lead.gst_number || '',
+        lead.created_at ? new Date(lead.created_at).toISOString() : ''
+      ]
+        .map(escapeCell)
+        .join(',')
+    );
+  }
+
+  return lines.join('\n');
 }

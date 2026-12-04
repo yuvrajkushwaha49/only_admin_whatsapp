@@ -1558,7 +1558,7 @@ export default function CsvImport() {
                           >
                             <i className="bi bi-tag"></i>
                           </button>
-                          {Number(job.failed_rows || 0) > 0 && (
+                          {canDelete && Number(job.failed_rows || 0) > 0 && (
                             <button
                               type="button"
                               onClick={() => handleDownloadErrorReport(job.id)}
