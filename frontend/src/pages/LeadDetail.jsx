@@ -4,6 +4,7 @@ import AiwavoHeader from '../components/AiwavoHeader';
 import LeadFormModal from '../components/LeadFormModal';
 import leadsService, {
   buildInboxUrlForLead,
+  buildWhatsAppWebUrl,
   fetchTeamAgents,
   formatLeadDateTime,
   formatLeadPhoneDisplay
@@ -179,6 +180,7 @@ export default function LeadDetail() {
   const statusMeta = getLeadStatusMeta(lead.status);
   const activities = Array.isArray(lead.activities) ? lead.activities : [];
   const inboxUrl = buildInboxUrlForLead(lead);
+  const whatsappWebUrl = buildWhatsAppWebUrl(lead.phone);
   const locationSummary = [lead.district, lead.state].filter(Boolean).join(', ');
 
   return (
@@ -226,14 +228,16 @@ export default function LeadDetail() {
           </div>
 
           <div className="d-flex flex-wrap align-items-center gap-2">
-            <Link
-              to={inboxUrl}
+            <a
+              href={whatsappWebUrl}
+              target="_blank"
+              rel="noopener noreferrer"
               className="btn fw-semibold text-white d-inline-flex align-items-center gap-2 px-3 py-2 shadow-xs"
               style={{ backgroundColor: '#25D366', borderRadius: '10px', border: 'none', fontSize: '0.88rem' }}
             >
               <i className="bi bi-whatsapp"></i>
               <span>Open WhatsApp chat</span>
-            </Link>
+            </a>
             <button
               type="button"
               onClick={() => {
@@ -336,7 +340,7 @@ export default function LeadDetail() {
                   style={{ color: '#059669' }}
                 >
                   <i className="bi bi-whatsapp fs-6" style={{ color: '#25D366' }}></i>
-                  <span>Open WhatsApp chat</span>
+                  <span>Open inbox chat</span>
                 </Link>
               </div>
             </div>
