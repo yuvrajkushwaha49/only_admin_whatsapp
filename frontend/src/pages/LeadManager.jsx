@@ -6,7 +6,7 @@ import LeadFormModal from '../components/LeadFormModal';
 import LeadManagementSettings from '../components/LeadManagementSettings';
 import { initSocket } from '../services/socket';
 import leadsService, {
-  buildInboxUrlForLead,
+  buildWhatsAppWebUrl,
   fetchTeamAgents,
   formatLeadDateTime,
   formatLeadPhoneDisplay
@@ -737,7 +737,7 @@ export default function LeadManager() {
                     const statusMeta = getLeadStatusMeta(lead.status);
                     const locationStr = [lead.district, lead.state].filter(Boolean).join(', ') || '—';
                     const leadRoute = `/leads/${lead.hash_id || lead.id}`;
-                    const inboxRoute = buildInboxUrlForLead(lead);
+                    const whatsappWebUrl = buildWhatsAppWebUrl(lead.phone);
 
                     return (
                       <tr key={lead.id}>
@@ -793,14 +793,15 @@ export default function LeadManager() {
                                 </button>
                               </>
                             )}
-                            <button
-                              type="button"
-                              className="mc-action-btn-green"
-                              title="Open WhatsApp Chat in Inbox"
-                              onClick={() => navigate(inboxRoute)}
+                            <a
+                              href={whatsappWebUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="mc-action-btn-green text-decoration-none"
+                              title="Open in WhatsApp Web"
                             >
                               <i className="bi bi-whatsapp"></i>
-                            </button>
+                            </a>
                             <Link
                               to={leadRoute}
                               className="mc-action-btn-blue"

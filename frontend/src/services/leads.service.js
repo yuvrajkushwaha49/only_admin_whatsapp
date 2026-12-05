@@ -29,6 +29,13 @@ export function buildInboxUrlForLead(lead) {
   return `/inbox?${params.toString()}`;
 }
 
+export function buildWhatsAppWebUrl(phone) {
+  const digits = String(phone || '').replace(/\D/g, '');
+  if (!digits) return 'https://web.whatsapp.com/';
+  const fullDigits = digits.length === 10 ? `91${digits}` : digits;
+  return `https://web.whatsapp.com/send?phone=${fullDigits}`;
+}
+
 export async function fetchTeamAgents() {
   try {
     const res = await api.get('/users');
