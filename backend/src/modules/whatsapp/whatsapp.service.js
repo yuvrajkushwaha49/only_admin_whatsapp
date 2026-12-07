@@ -308,18 +308,18 @@ export async function completeEmbeddedSignup(businessId, payload = {}) {
 
   // Gather verified workspace / System User tokens for reconnect & Tech Provider asset-sharing recovery
   // (e.g. when Embedded Signup config_id only returns whatsapp_business_manage_events on the short-lived user token)
-  const envToken = String(process.env.META_ACCESS_TOKEN || process.env.WHATSAPP_TOKEN || '').trim();
+  const envToken = sanitizeMetaToken(process.env.META_ACCESS_TOKEN || process.env.WHATSAPP_TOKEN || process.env.SYSTEM_USER_ACCESS_TOKEN || '');
   const recoveryTokens = [];
+  if (isUsableMetaToken(envToken)) {
+    recoveryTokens.push(envToken);
+  }
   for (const acct of existingAccounts) {
     if (acct.access_token_encrypted) {
-      const dec = decryptToken(acct.access_token_encrypted);
+      const dec = sanitizeMetaToken(decryptToken(acct.access_token_encrypted));
       if (isUsableMetaToken(dec) && !recoveryTokens.includes(dec)) {
         recoveryTokens.push(dec);
       }
     }
-  }
-  if (isUsableMetaToken(envToken) && !recoveryTokens.includes(envToken)) {
-    recoveryTokens.push(envToken);
   }
 
   // If frontend sent targetWabaId (Tech Provider asset sharing) but user token lacks WABA read scope, switch to verified recovery token
@@ -1556,7 +1556,7 @@ export async function getAccountWithCredentials(businessId, accountId = null) {
     return null;
   }
 
-  let decryptedToken = decryptToken(account.access_token_encrypted);
+  let decryptedToken = sanitizeMetaToken(decryptToken(account.access_token_encrypted));
   if (!isUsableMetaToken(decryptedToken)) {
     decryptedToken = null;
   }
@@ -1601,8 +1601,8 @@ export async function getAccountWithCredentials(businessId, accountId = null) {
       );
       const rawInteg = integRows?.[0]?.encrypted_meta_app_secret;
       if (rawInteg) {
-        const decInteg = decryptToken(rawInteg);
-        if (isUsableMetaToken(decInteg) && !candidatePool.includes(decInteg)) {
+        const decInteg = sanitizeMetaToken(decryptToken(rawInteg));
+        if (decInteg.startsWith('EAA') && isUsableMetaToken(decInteg) && !candidatePool.includes(decInteg)) {
           candidatePool.push(decInteg);
         }
       }
