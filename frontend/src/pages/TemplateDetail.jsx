@@ -176,7 +176,7 @@ export default function TemplateDetail() {
       if (res.data?.success) {
         setTestResult({
           success: true,
-          message: `Test message dispatched to +${cleanPhone}! Message ID: ${res.data.data?.messageId || 'Generated'}`
+          message: `Test message successfully dispatched to +${cleanPhone}`
         });
       } else {
         setTestResult({

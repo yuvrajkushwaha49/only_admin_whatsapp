@@ -656,7 +656,7 @@ export default function Templates() {
       if (res.data?.success) {
         setQuickTestResult({
           success: true,
-          message: `Test message successfully dispatched to +${quickTestPhone.replace(/[^0-9]/g, '')}! Message ID: ${res.data.data?.messageId || 'Delivered'}`
+          message: `Test message successfully dispatched to +${quickTestPhone.replace(/[^0-9]/g, '')}`
         });
       } else {
         setQuickTestResult({
