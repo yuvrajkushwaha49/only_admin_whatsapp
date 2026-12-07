@@ -382,7 +382,7 @@ export async function sendWebPushForNotification(notification) {
     body: notification.message || '',
     icon: '/icon.png?v=drt1',
     badge: '/icon.png?v=drt1',
-    tag: `cf-${targetUrl}-${notification.id || Date.now()}`,
+    tag: notification.id ? `cf-notif-${notification.id}` : `cf-${targetUrl}-${Date.now()}`,
     data: {
       url: targetUrl,
       notificationId: notification.id || null,
