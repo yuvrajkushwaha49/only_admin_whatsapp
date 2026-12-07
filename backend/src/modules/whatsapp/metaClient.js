@@ -247,7 +247,47 @@ export class MetaCloudApiClient {
         template: templateObj
       };
 
-      return await this.postMessageWithAuthRetry(payload);
+      try {
+        return await this.postMessageWithAuthRetry(payload);
+      } catch (sendErr) {
+        const metaErr = sendErr?.response?.data?.error;
+        if (Number(metaErr?.code) === 132001 && this.wabaId) {
+          try {
+            const tplRes = await this.requestWithAuthRetry(
+              'get',
+              `${META_BASE_URL}/${this.wabaId}/message_templates?name=${encodeURIComponent(templateName)}`
+            );
+            const liveTemplates = Array.isArray(tplRes?.data) ? tplRes.data : [];
+            const matchingApproved = liveTemplates.find(
+              (t) => t.name === templateName && String(t.status || '').toUpperCase() === 'APPROVED' && t.language && t.language !== languageCode
+            );
+            if (matchingApproved) {
+              logger.warn(`[MetaClient] Retrying template "${templateName}" with Meta-approved language "${matchingApproved.language}" (was "${languageCode}")`);
+              payload.template.language = { code: matchingApproved.language };
+              return await this.postMessageWithAuthRetry(payload);
+            }
+
+            let phoneStatusInfo = '';
+            try {
+              const phoneRes = await this.requestWithAuthRetry(
+                'get',
+                `${META_BASE_URL}/${this.phoneNumberId}?fields=id,display_phone_number,status,code_verification_status,name_status`
+              );
+              phoneStatusInfo = ` Phone(${this.phoneNumberId}): status=${phoneRes?.status || 'unknown'}, name_status=${phoneRes?.name_status || 'unknown'}, verified=${phoneRes?.code_verification_status || 'unknown'}`;
+            } catch (_) {}
+
+            const summary = liveTemplates.map((t) => `${t.name}[lang=${t.language},status=${t.status}]`).join(', ') || 'none found on WABA';
+            const diagNote = `Meta WABA(${this.wabaId}) templates=[${summary}].${phoneStatusInfo}`;
+            logger.warn(`[MetaClient] Meta #132001 diagnostic: ${diagNote}`);
+            if (metaErr?.message) {
+              metaErr.message = `${metaErr.message} (${diagNote})`;
+            }
+          } catch (diagErr) {
+            logger.warn(`[MetaClient] Meta #132001 diagnostic lookup failed: ${diagErr.message}`);
+          }
+        }
+        throw sendErr;
+      }
     } catch (error) {
       const errData = error.response ? error.response.data : error.message;
       logger.error(`[MetaClient] Send message failed to ${recipientPhone}`, error, { response: errData });
