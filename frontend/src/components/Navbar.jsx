@@ -3,6 +3,12 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import api from '../services/api';
 import { initSocket } from '../services/socket';
+import {
+  getCurrentDevicePushState,
+  syncBrowserPushSubscription,
+  disableBrowserPush,
+  sendTestWebPush
+} from '../services/pushNotifications';
 import iconImg from '../assets/icon.png';
 import '../styles/newNavbar.css';
 
@@ -16,6 +22,20 @@ export default function Navbar({ onToggleSidebar, sidebarOpen }) {
   const [showNotifMenu, setShowNotifMenu] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [liveToast, setLiveToast] = useState(null);
+  const [pushState, setPushState] = useState({
+    supported: false,
+    permission: 'default',
+    subscribed: false
+  });
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushFeedback, setPushFeedback] = useState('');
+  const [pushPromptDismissed, setPushPromptDismissed] = useState(() => {
+    try {
+      return localStorage.getItem('cf_push_prompt_dismissed') === '1';
+    } catch (_) {
+      return false;
+    }
+  });
 
   const notifRef = useRef(null);
   const profileRef = useRef(null);
@@ -143,6 +163,107 @@ export default function Navbar({ onToggleSidebar, sidebarOpen }) {
     });
   };
 
+  const isInboxOnlyMember = ['marketer', 'agent'].includes(
+    String(user?.role || '').toLowerCase()
+  );
+
+  const resolveAllowedLink = useCallback(
+    (rawLink) => {
+      if (!rawLink) return null;
+      if (isInboxOnlyMember) {
+        return rawLink.startsWith('/inbox') || rawLink.startsWith('/leads')
+          ? rawLink
+          : '/inbox';
+      }
+      return rawLink;
+    },
+    [isInboxOnlyMember]
+  );
+
+  useEffect(() => {
+    if (!user?.id) return undefined;
+    let active = true;
+
+    const initPush = async () => {
+      try {
+        await syncBrowserPushSubscription({ prompt: false });
+      } catch (_) {}
+      const state = await getCurrentDevicePushState();
+      if (active) setPushState(state);
+    };
+    initPush();
+
+    const handleSwMessage = (event) => {
+      if (event?.data?.type === 'NAVIGATE_PUSH' && event.data?.url) {
+        const target = resolveAllowedLink(event.data.url);
+        if (target) navigate(target);
+      }
+    };
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    }
+
+    return () => {
+      active = false;
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+      }
+    };
+  }, [user?.id, navigate, resolveAllowedLink]);
+
+  const handleEnablePush = async () => {
+    try {
+      setPushBusy(true);
+      setPushFeedback('');
+      const res = await syncBrowserPushSubscription({ prompt: true });
+      const next = await getCurrentDevicePushState();
+      setPushState(next);
+      if (res.permission === 'denied') {
+        setPushFeedback('Blocked in browser settings');
+      } else if (res.subscribed) {
+        setPushFeedback('Browser push enabled');
+      }
+    } catch (err) {
+      setPushFeedback(err?.response?.data?.message || err?.message || 'Could not enable push');
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const handleDisablePush = async () => {
+    try {
+      setPushBusy(true);
+      setPushFeedback('');
+      await disableBrowserPush();
+      const next = await getCurrentDevicePushState();
+      setPushState(next);
+      setPushFeedback('Browser push paused');
+    } catch (_) {
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const handleTestPush = async () => {
+    try {
+      setPushBusy(true);
+      setPushFeedback('');
+      const res = await sendTestWebPush();
+      setPushFeedback(res?.message || 'Test push triggered');
+    } catch (err) {
+      setPushFeedback(err?.response?.data?.message || 'Failed to send test push');
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const handleDismissPushChip = () => {
+    setPushPromptDismissed(true);
+    try {
+      localStorage.setItem('cf_push_prompt_dismissed', '1');
+    } catch (_) {}
+  };
+
   const handleMarkAsRead = async (notif) => {
     if (!notif.is_read) {
       setNotifications((prev) =>
@@ -153,14 +274,10 @@ export default function Navbar({ onToggleSidebar, sidebarOpen }) {
         await api.patch(`/notifications/${notif.id}/read`);
       } catch (_) {}
     }
-    if (notif.link) {
+    const target = resolveAllowedLink(notif.link);
+    if (target) {
       setShowNotifMenu(false);
-      if (isInboxOnlyMember) {
-        const memberAllowedLink = notif.link.startsWith('/inbox') || notif.link.startsWith('/leads');
-        navigate(memberAllowedLink ? notif.link : '/inbox');
-      } else {
-        navigate(notif.link);
-      }
+      navigate(target);
     }
   };
 
@@ -222,9 +339,6 @@ export default function Navbar({ onToggleSidebar, sidebarOpen }) {
     ? user.email.charAt(0).toUpperCase()
     : 'T';
 
-  const isInboxOnlyMember = ['marketer', 'agent'].includes(
-    String(user?.role || '').toLowerCase()
-  );
   const canViewAuditLogs = ['owner', 'admin', 'superadmin'].includes(
     String(user?.role || '').toLowerCase()
   );
@@ -254,8 +368,43 @@ export default function Navbar({ onToggleSidebar, sidebarOpen }) {
         </button>
       </div>
 
-      {/* Right side: Notifications & User Avatar */}
+      {/* Right side: Push quick-enable, Notifications & User Avatar */}
       <div className="aiveexa-top-right">
+        {pushState.supported &&
+          !pushState.subscribed &&
+          pushState.permission === 'default' &&
+          !pushPromptDismissed && (
+            <div
+              className="d-none d-sm-inline-flex align-items-center gap-1 px-2 py-1 rounded-pill border"
+              style={{
+                backgroundColor: '#ecfdf5',
+                borderColor: '#a7f3d0',
+                fontSize: '0.74rem'
+              }}
+            >
+              <button
+                type="button"
+                onClick={handleEnablePush}
+                disabled={pushBusy}
+                className="btn btn-link btn-sm p-0 text-decoration-none fw-semibold d-flex align-items-center gap-1"
+                style={{ color: '#047857', fontSize: '0.74rem' }}
+                title="Receive browser push alerts when leads arrive even if tab is closed"
+              >
+                <i className="bi bi-bell-fill"></i>
+                <span>{pushBusy ? 'Enabling...' : 'Enable Push'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleDismissPushChip}
+                className="btn btn-link btn-sm p-0 text-muted text-decoration-none ms-1"
+                aria-label="Dismiss push prompt"
+                style={{ fontSize: '0.75rem', lineHeight: 1 }}
+              >
+                <i className="bi bi-x"></i>
+              </button>
+            </div>
+          )}
+
         {/* Notification Bell + Dropdown */}
         <div ref={notifRef} className="aiveexa-notif-container">
           <button
@@ -317,6 +466,78 @@ export default function Navbar({ onToggleSidebar, sidebarOpen }) {
                   </div>
                 )}
               </div>
+
+              {pushState.supported && (
+                <div
+                  className="px-3 py-2 border-bottom d-flex flex-column gap-1"
+                  style={{ backgroundColor: '#f8fafc', fontSize: '0.76rem' }}
+                >
+                  <div className="d-flex align-items-center justify-content-between gap-2">
+                    <div className="d-flex align-items-center gap-1 fw-semibold text-dark">
+                      <i
+                        className={`bi ${
+                          pushState.subscribed
+                            ? 'bi-broadcast text-success'
+                            : pushState.permission === 'denied'
+                            ? 'bi-slash-circle text-danger'
+                            : 'bi-bell-slash text-secondary'
+                        }`}
+                      ></i>
+                      <span>
+                        {pushState.subscribed
+                          ? 'Browser Push Active'
+                          : pushState.permission === 'denied'
+                          ? 'Browser Push Blocked'
+                          : 'Browser Push Off'}
+                      </span>
+                    </div>
+
+                    <div className="d-flex align-items-center gap-2">
+                      {pushState.subscribed ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={handleTestPush}
+                            disabled={pushBusy}
+                            className="btn btn-link btn-sm p-0 text-decoration-none fw-semibold"
+                            style={{ color: '#16a34a', fontSize: '0.73rem' }}
+                          >
+                            Test
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleDisablePush}
+                            disabled={pushBusy}
+                            className="btn btn-link btn-sm p-0 text-decoration-none text-muted"
+                            style={{ fontSize: '0.73rem' }}
+                          >
+                            Turn off
+                          </button>
+                        </>
+                      ) : pushState.permission === 'denied' ? (
+                        <span className="text-muted" style={{ fontSize: '0.7rem' }}>
+                          Allow in site settings
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={handleEnablePush}
+                          disabled={pushBusy}
+                          className="btn btn-success btn-sm py-0 px-2"
+                          style={{ fontSize: '0.72rem' }}
+                        >
+                          {pushBusy ? 'Enabling...' : 'Enable'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  {pushFeedback && (
+                    <div className="text-muted" style={{ fontSize: '0.7rem' }}>
+                      {pushFeedback}
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className="aiveexa-notif-list">
                 {loadingNotifs && notifications.length === 0 ? (

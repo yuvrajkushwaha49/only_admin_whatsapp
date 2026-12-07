@@ -1,5 +1,6 @@
 import { executeQuery, isUsingFallback, getMemoryStore } from '../../database/db.js';
 import { emitToTenant } from '../../socket.js';
+import { sendWebPushForNotification } from './push.service.js';
 
 function isGlobalOrUserNotif(n, bId, uId) {
   const matchBusiness = !bId || Number(n.business_id) === Number(bId) || n.business_id === null;
@@ -190,7 +191,8 @@ export async function createNotification({
   title,
   message,
   type = 'info',
-  link = null
+  link = null,
+  sendPush = false
 }) {
   const now = new Date();
   let created = null;
@@ -239,6 +241,12 @@ export async function createNotification({
     try {
       emitToTenant(Number(businessId), 'notification', created);
     } catch (_) {}
+
+    const isLeadOrInboxLink =
+      typeof link === 'string' && (link.startsWith('/inbox') || link.startsWith('/leads'));
+    if (sendPush || isLeadOrInboxLink) {
+      sendWebPushForNotification(created).catch(() => {});
+    }
   }
 
   return created;
@@ -302,7 +310,8 @@ export async function notifyLeadOrInboxUsers({
       title,
       message,
       type,
-      link
+      link,
+      sendPush: true
     });
     if (item) results.push(item);
   }

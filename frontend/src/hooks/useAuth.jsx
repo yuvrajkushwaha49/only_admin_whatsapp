@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import api from '../services/api';
+import { disableBrowserPush } from '../services/pushNotifications';
 
 const AuthContext = createContext(null);
 
@@ -58,6 +59,11 @@ export function AuthProvider({ children }) {
   };
 
   const logout = async () => {
+    try {
+      await disableBrowserPush();
+    } catch (_) {
+      // Ignore push unsubscribe failures on logout
+    }
     try {
       await api.post('/auth/logout');
     } catch (e) {
