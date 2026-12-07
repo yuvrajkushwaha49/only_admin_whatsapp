@@ -344,6 +344,32 @@ export async function completeEmbeddedSignup(businessId, payload = {}) {
     }
   }
 
+  // Probe fresh OAuth accessToken directly against known workspace / configured WABAs
+  // (Meta often returns granular_scopes without target_ids, and /me/businesses requires extra business_management permission)
+  if (!targetWabaId && isUsableMetaToken(accessToken)) {
+    const knownWabaCandidates = Array.from(
+      new Set(
+        [
+          ...existingWabaIds,
+          String(process.env.META_WABA_ID || '').trim(),
+          String(process.env.WHATSAPP_WABA_ID || '').trim()
+        ].filter(Boolean)
+      )
+    );
+    for (const candidateWabaId of knownWabaCandidates) {
+      if (await canTokenAccessWaba(accessToken, candidateWabaId)) {
+        targetWabaId = candidateWabaId;
+        const matchedAcct = existingAccounts.find(a => String(a.waba_id) === candidateWabaId);
+        if (!targetPhoneId && matchedAcct?.phone_number_id) {
+          targetPhoneId = String(matchedAcct.phone_number_id);
+        }
+        effectiveAccessToken = accessToken;
+        logger.info(`[EmbeddedSignup] Verified fresh OAuth token directly against WABA ID ${targetWabaId}`);
+        break;
+      }
+    }
+  }
+
   // Reconnect recovery: ONLY when not replacing via fresh OAuth code (or let fresh OAuth fail with MISSING_WABA_ACCESS so full-scope popup runs)
   if (!targetWabaId && !isOAuthCodeConnect) {
     for (const acct of existingAccounts) {
