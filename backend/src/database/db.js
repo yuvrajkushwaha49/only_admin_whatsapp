@@ -246,7 +246,7 @@ async function initFallbackStore() {
       if (!memoryStore.users.find(u => u.id === 5)) {
         const hash = await bcrypt.hash('Password123!', 10);
         memoryStore.users.push(
-          { id: 5, business_id: 2, name: 'Vikram Malhotra (Owner)', email: 'vikram@techsky.io', password_hash: hash, role: 'owner', is_email_verified: 1, status: 'active', created_at: new Date('2026-11-01T08:30:00Z') },
+          { id: 5, business_id: 2, name: 'Mr. Rakesh', email: 'info@drtlifesciences.com', password_hash: hash, role: 'owner', is_email_verified: 1, status: 'active', created_at: new Date('2026-11-01T08:30:00Z') },
           { id: 6, business_id: 2, name: 'Sneha Roy (Marketer)', email: 'sneha@techsky.io', password_hash: hash, role: 'marketer', is_email_verified: 1, status: 'active', created_at: new Date('2026-11-02T10:00:00Z') }
         );
       }
@@ -282,7 +282,7 @@ async function initFallbackStore() {
     { id: 2, business_id: 1, name: 'Rahul Sharma (Owner)', email: 'owner@acmeretail.com', password_hash: hash, role: 'owner', is_email_verified: 1, status: 'active', created_at: new Date() },
     { id: 3, business_id: 1, name: 'Priya Patel (Marketer)', email: 'marketer@acmeretail.com', password_hash: hash, role: 'marketer', is_email_verified: 1, status: 'active', created_at: new Date() },
     { id: 4, business_id: 1, name: 'Amit Verma (Support Agent)', email: 'agent@acmeretail.com', password_hash: hash, role: 'agent', is_email_verified: 1, status: 'active', created_at: new Date() },
-    { id: 5, business_id: 2, name: 'Vikram Malhotra (Owner)', email: 'vikram@techsky.io', password_hash: hash, role: 'owner', is_email_verified: 1, status: 'active', created_at: new Date('2026-11-01T08:30:00Z') },
+    { id: 5, business_id: 2, name: 'Mr. Rakesh', email: 'info@drtlifesciences.com', password_hash: hash, role: 'owner', is_email_verified: 1, status: 'active', created_at: new Date('2026-11-01T08:30:00Z') },
     { id: 6, business_id: 2, name: 'Sneha Roy (Marketer)', email: 'sneha@techsky.io', password_hash: hash, role: 'marketer', is_email_verified: 1, status: 'active', created_at: new Date('2026-11-02T10:00:00Z') }
   ];
 
@@ -856,7 +856,7 @@ async function seedMySqlAuditLogs(p) {
     await p.execute(`
       INSERT INTO users (id, business_id, name, email, password_hash, role, is_email_verified, status)
       VALUES 
-      (5, 2, 'Vikram Malhotra (Owner)', 'vikram@techsky.io', ?, 'owner', TRUE, 'active'),
+      (5, 2, 'Mr. Rakesh', 'info@drtlifesciences.com', ?, 'owner', TRUE, 'active'),
       (6, 2, 'Sneha Roy (Marketer)', 'sneha@techsky.io', ?, 'marketer', TRUE, 'active')
       ON DUPLICATE KEY UPDATE password_hash=VALUES(password_hash), role=VALUES(role)
     `, [hash, hash]);
@@ -871,7 +871,7 @@ async function seedMySqlAuditLogs(p) {
       [1, 2, 'PLAN_UPGRADE', 'BILLING', 3, JSON.stringify({ message: 'Upgraded subscription tier to Pro Automation ($79.00/month)', plan: 'Pro Automation', price: 79.00 }), '192.168.1.45', new Date(Date.now() - 48 * 3600000)],
       [1, 2, 'WHATSAPP_CONNECT', 'WHATSAPP', 1, JSON.stringify({ message: 'Connected Meta Cloud API WhatsApp Phone Number +91 98765 43210 (WABA: 1763651071618866)', verified: true }), '192.168.1.45', new Date(Date.now() - 72 * 3600000)],
 
-      [2, 5, 'USER_LOGIN', 'AUTH', 5, JSON.stringify({ message: 'Vikram Malhotra logged into TechSky Solutions workspace', method: 'password' }), '103.21.12.8', new Date(Date.now() - 30 * 60000)],
+      [2, 5, 'USER_LOGIN', 'AUTH', 5, JSON.stringify({ message: 'Mr. Rakesh logged into DRT Life Sciences workspace', method: 'password' }), '103.21.12.8', new Date(Date.now() - 30 * 60000)],
       [2, 6, 'CAMPAIGN_CREATED', 'CAMPAIGNS', 101, JSON.stringify({ message: 'Created campaign draft "Black Friday Early Access"', status: 'draft' }), '103.21.12.14', new Date(Date.now() - 3 * 3600000)],
       [2, 6, 'GROUP_CREATED', 'CONTACTS', 201, JSON.stringify({ message: 'Created contact group "Enterprise SaaS Leads 2026"', groupName: 'Enterprise SaaS Leads 2026' }), '103.21.12.14', new Date(Date.now() - 6 * 3600000)],
 
@@ -1358,7 +1358,7 @@ function seedAuditLogsData(store) {
         created_at: new Date(now - 72 * 3600000)
       },
 
-      // Business 2 (TechSky Solutions) logs
+      // Business 2 (DRT Life Sciences) logs
       {
         id: 9,
         business_id: 2,
@@ -1366,7 +1366,7 @@ function seedAuditLogsData(store) {
         action: 'USER_LOGIN',
         entity_type: 'AUTH',
         entity_id: 5,
-        details: { message: 'Vikram Malhotra logged into TechSky Solutions workspace', method: 'password' },
+        details: { message: 'Mr. Rakesh logged into DRT Life Sciences workspace', method: 'password' },
         ip_address: '103.21.12.8',
         created_at: new Date(now - 30 * 60000)
       },

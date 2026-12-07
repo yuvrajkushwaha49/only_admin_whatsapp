@@ -134,7 +134,7 @@ export default function ActivityLogs() {
   };
 
   const getAvatarBg = (role, name) => {
-    if (role === 'owner' || name?.toLowerCase().includes('rahul') || name?.toLowerCase().includes('vikram')) {
+    if (role === 'owner' || name?.toLowerCase().includes('rahul') || name?.toLowerCase().includes('vikram') || name?.toLowerCase().includes('rakesh')) {
       return '#10b981'; // emerald
     }
     if (role === 'marketer' || name?.toLowerCase().includes('priya') || name?.toLowerCase().includes('sneha')) {
