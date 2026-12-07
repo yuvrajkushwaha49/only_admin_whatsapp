@@ -118,6 +118,7 @@ export default function Templates() {
   const [loadingPresets, setLoadingPresets] = useState(false);
   const [presetDropdownOpen, setPresetDropdownOpen] = useState(false);
   const [presetSearch, setPresetSearch] = useState('');
+  const [buttonSanitizeNotice, setButtonSanitizeNotice] = useState('');
   const presetDropdownRef = useRef(null);
 
   const normalizePresetButtonsData = (preset) => {
@@ -182,12 +183,17 @@ export default function Templates() {
     });
   }, [interactivePresets, presetSearch]);
 
+  const META_BUTTON_EMOJI_PATTERN = '\\p{Extended_Pictographic}|\\uFE0F|\\u200D|[\\u2600-\\u27BF]';
+
+  const hasDisallowedMetaButtonEmoji = (rawText) =>
+    new RegExp(META_BUTTON_EMOJI_PATTERN, 'u').test(String(rawText || ''));
+
   const sanitizeMetaButtonLabel = (rawText, fallback = 'Action') => {
     const cleaned = String(rawText || '')
       .replace(/\{\{[^}]*\}\}/g, ' ')
       .replace(/[\r\n\t]+/g, ' ')
       .replace(/[*_~`]/g, '')
-      .replace(/\p{Extended_Pictographic}|\uFE0F|\u200D|[\u2600-\u27BF]/gu, '')
+      .replace(new RegExp(META_BUTTON_EMOJI_PATTERN, 'gu'), '')
       .replace(/\s+/g, ' ')
       .trim();
     return (cleaned || fallback).slice(0, 25).trim();
@@ -196,6 +202,7 @@ export default function Templates() {
   const handleSelectInteractivePreset = (preset) => {
     const rawButtons = normalizePresetButtonsData(preset);
     let presetButtons = [];
+    let strippedEmojisCount = 0;
 
     if (rawButtons.length > 0) {
       presetButtons = rawButtons.slice(0, 3).map((b, idx) => {
@@ -221,9 +228,14 @@ export default function Templates() {
           bType = 'PHONE_NUMBER';
         }
 
+        const rawLabel = b.label || b.text || preset.title || '';
+        if (hasDisallowedMetaButtonEmoji(rawLabel)) {
+          strippedEmojisCount += 1;
+        }
+
         const item = {
           type: bType,
-          text: sanitizeMetaButtonLabel(b.label || b.text || preset.title, `Action ${idx + 1}`)
+          text: sanitizeMetaButtonLabel(rawLabel, `Action ${idx + 1}`)
         };
         if (bType === 'URL') {
           item.url = /^https?:\/\//i.test(targetVal) ? targetVal : 'https://example.com';
@@ -236,9 +248,18 @@ export default function Templates() {
     }
 
     if (presetButtons.length === 0) {
-      presetButtons = [{ type: 'QUICK_REPLY', text: sanitizeMetaButtonLabel(preset.title || preset.name, 'Action') }];
+      const rawFallback = preset.title || preset.name || '';
+      if (hasDisallowedMetaButtonEmoji(rawFallback)) {
+        strippedEmojisCount += 1;
+      }
+      presetButtons = [{ type: 'QUICK_REPLY', text: sanitizeMetaButtonLabel(rawFallback, 'Action') }];
     }
 
+    setButtonSanitizeNotice(
+      strippedEmojisCount > 0
+        ? 'Meta does not allow emojis inside approved Template buttons (e.g. 👍 / 👎), so icons were removed here to prevent Meta Error 100. Emojis still appear when sending Interactive Buttons in 24h Inbox or Automations.'
+        : ''
+    );
     setButtons(presetButtons);
     setPresetDropdownOpen(false);
     setPresetSearch('');
@@ -294,6 +315,7 @@ export default function Templates() {
     setVariableExamples({ '1': 'Customer' });
     setFooterText('');
     setButtons([]);
+    setButtonSanitizeNotice('');
     if (accounts.length > 0) {
       const defaultAcc = accounts.find(a => a.is_primary) || accounts.find(a => a.is_default) || accounts[0];
       setFormAccountId(defaultAcc.id);
@@ -348,6 +370,7 @@ export default function Templates() {
     setVariableExamples(nextExamples);
     setFooterText(fComp?.text || '');
     setButtons(Array.isArray(btnsComp?.buttons) ? btnsComp.buttons.map(b => ({ ...b })) : []);
+    setButtonSanitizeNotice('');
     setShowCreateModal(true);
   };
 
@@ -686,7 +709,11 @@ export default function Templates() {
   };
 
   const handleRemoveButton = (index) => {
-    setButtons(buttons.filter((_, i) => i !== index));
+    const next = buttons.filter((_, i) => i !== index);
+    setButtons(next);
+    if (next.length === 0) {
+      setButtonSanitizeNotice('');
+    }
   };
 
   const handleCreateSubmit = async (e) => {
@@ -928,7 +955,7 @@ export default function Templates() {
                 {btnList.map((btn, idx) => (
                   <button key={idx} type="button" className="wa-action-button shadow-xs">
                     <i className={`bi ${btn.type === 'URL' ? 'bi-box-arrow-up-right' : btn.type === 'PHONE_NUMBER' ? 'bi-telephone-fill' : 'bi-reply-fill'}`}></i>
-                    <span>{btn.text}</span>
+                    <span>{isForm ? sanitizeMetaButtonLabel(btn.text, btn.text || `Action ${idx + 1}`) : btn.text}</span>
                   </button>
                 ))}
               </div>
@@ -1679,7 +1706,7 @@ export default function Templates() {
                             <div>
                               <label className="form-label small fw-bold mb-0">Call to Action Buttons (Max 3)</label>
                               <div className="text-muted" style={{ fontSize: '0.72rem' }}>
-                                Add custom buttons or choose from your saved Interactive Buttons Library
+                                Add custom buttons or choose from your Interactive Buttons Library (Meta template buttons support plain text only; emojis are removed automatically)
                               </div>
                             </div>
 
@@ -1809,6 +1836,22 @@ export default function Templates() {
                             </div>
                           </div>
 
+                          {buttonSanitizeNotice && (
+                            <div className="alert alert-warning py-2 px-3 small d-flex align-items-start justify-content-between gap-2 mb-2 rounded-3">
+                              <div>
+                                <i className="bi bi-info-circle-fill me-2"></i>
+                                <span>{buttonSanitizeNotice}</span>
+                              </div>
+                              <button
+                                type="button"
+                                className="btn-close btn-sm"
+                                style={{ fontSize: '0.65rem' }}
+                                onClick={() => setButtonSanitizeNotice('')}
+                                aria-label="Dismiss"
+                              ></button>
+                            </div>
+                          )}
+
                           {buttons.map((btn, idx) => (
                             <div key={idx} className="card p-2 mb-2 border bg-light rounded-3">
                               <div className="d-flex align-items-center justify-content-between mb-1">
@@ -1834,6 +1877,12 @@ export default function Templates() {
                                       setButtons(next);
                                     }}
                                   />
+                                  {hasDisallowedMetaButtonEmoji(btn.text) && (
+                                    <div className="text-warning-emphasis mt-1" style={{ fontSize: '0.7rem' }}>
+                                      <i className="bi bi-exclamation-triangle-fill me-1"></i>
+                                      Meta removes emojis from Template buttons (only works in 24h Interactive Buttons).
+                                    </div>
+                                  )}
                                 </div>
                                 <div className="col-7">
                                   {btn.type === 'URL' && (
