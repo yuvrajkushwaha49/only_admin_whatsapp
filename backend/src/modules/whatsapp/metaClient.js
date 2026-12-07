@@ -268,11 +268,12 @@ export class MetaCloudApiClient {
             }
 
             let phoneStatusInfo = '';
+            let healthBlockNote = '';
             try {
               const [phoneRes, wabaRes, wabaPhonesRes] = await Promise.all([
                 this.requestWithAuthRetry(
                   'get',
-                  `${META_BASE_URL}/${this.phoneNumberId}?fields=id,display_phone_number,status,code_verification_status,name_status,account_mode,platform_type`
+                  `${META_BASE_URL}/${this.phoneNumberId}?fields=id,display_phone_number,status,code_verification_status,name_status,account_mode,platform_type,health_status`
                 ).catch(() => null),
                 this.requestWithAuthRetry(
                   'get',
@@ -285,11 +286,23 @@ export class MetaCloudApiClient {
               ]);
               const wabaPhoneIds = (wabaPhonesRes?.data || []).map((p) => String(p.id));
               const phoneInWaba = wabaPhoneIds.includes(String(this.phoneNumberId));
-              phoneStatusInfo = ` Phone(${this.phoneNumberId}): status=${phoneRes?.status || 'unknown'}, name_status=${phoneRes?.name_status || 'unknown'}, verified=${phoneRes?.code_verification_status || 'unknown'}, mode=${phoneRes?.account_mode || 'unknown'}, platform=${phoneRes?.platform_type || 'unknown'}, in_waba=${phoneInWaba}, waba_review=${wabaRes?.account_review_status || 'unknown'}`;
+              const health = phoneRes?.health_status;
+              const blockedEntities = (health?.entities || [])
+                .filter((e) => String(e?.can_send_message || '').toUpperCase() === 'BLOCKED')
+                .map((e) => {
+                  const errMsg = (e.errors || [])
+                    .map((err) => `#${err.error_code}: ${err.error_description}${err.possible_solution ? ` (${err.possible_solution})` : ''}`)
+                    .join('; ');
+                  return `${e.entity_type}(${e.id})=${errMsg || 'BLOCKED'}`;
+                });
+              if (String(health?.can_send_message || '').toUpperCase() === 'BLOCKED' && blockedEntities.length > 0) {
+                healthBlockNote = ` | Meta Messaging BLOCKED: ${blockedEntities.join(' | ')}`;
+              }
+              phoneStatusInfo = ` Phone(${this.phoneNumberId}): status=${phoneRes?.status || 'unknown'}, name_status=${phoneRes?.name_status || 'unknown'}, verified=${phoneRes?.code_verification_status || 'unknown'}, mode=${phoneRes?.account_mode || 'unknown'}, platform=${phoneRes?.platform_type || 'unknown'}, in_waba=${phoneInWaba}, waba_review=${wabaRes?.account_review_status || 'unknown'}, can_send=${health?.can_send_message || 'unknown'}`;
             } catch (_) {}
 
             const summary = liveTemplates.map((t) => `${t.name}[lang=${t.language},status=${t.status}]`).join(', ') || 'none found on WABA';
-            const diagNote = `Meta WABA(${this.wabaId}) templates=[${summary}].${phoneStatusInfo}`;
+            const diagNote = `Meta WABA(${this.wabaId}) templates=[${summary}].${phoneStatusInfo}${healthBlockNote}`;
             logger.warn(`[MetaClient] Meta #132001 diagnostic: ${diagNote}`);
             if (metaErr?.message) {
               metaErr.message = `${metaErr.message} (${diagNote})`;
