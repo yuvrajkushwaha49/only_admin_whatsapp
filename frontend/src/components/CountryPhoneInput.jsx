@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 
 export const COUNTRY_CODES = [
   { code: '91', label: 'India (+91)', iso: 'IN' },
@@ -103,8 +103,19 @@ export default function CountryPhoneInput({
   const initial = parsePhoneWithCountry(value, effectiveDefaultCode);
   const [selectedCode, setSelectedCode] = useState(onlyIndia ? '91' : initial.countryCode);
   const [localNumber, setLocalNumber] = useState(initial.localNumber);
+  const lastEmittedValueRef = useRef(value);
+
+  const emitValue = (code, localDigits) => {
+    const formatted = formatCombined(code, localDigits, includePlus);
+    lastEmittedValueRef.current = formatted;
+    onChange?.(formatted);
+  };
 
   useEffect(() => {
+    if (value === lastEmittedValueRef.current && (!onlyIndia || selectedCode === '91')) {
+      return;
+    }
+    lastEmittedValueRef.current = value;
     if (!value) {
       setLocalNumber('');
       if (onlyIndia) setSelectedCode('91');
@@ -119,7 +130,7 @@ export default function CountryPhoneInput({
     const resolved = onlyIndia ? '91' : newCode;
     setSelectedCode(resolved);
     if (localNumber) {
-      onChange?.(formatCombined(resolved, localNumber, includePlus));
+      emitValue(resolved, localNumber);
     }
   };
 
@@ -132,7 +143,7 @@ export default function CountryPhoneInput({
       const code = onlyIndia ? '91' : parsed.countryCode;
       setSelectedCode(code);
       setLocalNumber(parsed.localNumber);
-      onChange?.(formatCombined(code, parsed.localNumber, includePlus));
+      emitValue(code, parsed.localNumber);
       return;
     }
 
@@ -150,7 +161,7 @@ export default function CountryPhoneInput({
     }
 
     setLocalNumber(digits);
-    onChange?.(formatCombined(activeCode, digits, includePlus));
+    emitValue(activeCode, digits);
   };
 
   return (
