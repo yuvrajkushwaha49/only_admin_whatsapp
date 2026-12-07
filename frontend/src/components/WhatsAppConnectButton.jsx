@@ -20,7 +20,7 @@ export default function WhatsAppConnectButton({
   const forceOAuthPopupRef = useRef(
     (() => {
       try {
-        return sessionStorage.getItem('wa_prefer_full_oauth_popup') === '1';
+        return localStorage.getItem('wa_prefer_full_oauth_popup') === '1';
       } catch (_) {
         return false;
       }
@@ -229,7 +229,7 @@ export default function WhatsAppConnectButton({
       if (res.data?.success) {
         forceOAuthPopupRef.current = false;
         try {
-          sessionStorage.removeItem('wa_prefer_full_oauth_popup');
+          localStorage.removeItem('wa_prefer_full_oauth_popup');
         } catch (_) {}
         if (onSuccess) onSuccess(res.data.data);
       }
@@ -239,7 +239,7 @@ export default function WhatsAppConnectButton({
       if (errCode === 'MISSING_WABA_ACCESS') {
         forceOAuthPopupRef.current = true;
         try {
-          sessionStorage.setItem('wa_prefer_full_oauth_popup', '1');
+          localStorage.setItem('wa_prefer_full_oauth_popup', '1');
         } catch (_) {}
       }
       const errMsg = err.response?.data?.error?.message || err.response?.data?.message || err.message || 'Failed to complete WhatsApp onboarding';
