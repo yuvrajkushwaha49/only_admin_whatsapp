@@ -336,8 +336,8 @@ export async function completeEmbeddedSignup(businessId, payload = {}) {
   // Reconnect recovery: probe existing workspace WABA rows against fresh OAuth token, stored encrypted token, or configured System User token
   if (!targetWabaId) {
     for (const acct of existingAccounts) {
-      const acctDec = acct.access_token_encrypted ? decryptToken(acct.access_token_encrypted) : null;
-      const candidateOrder = [accessToken, acctDec, envToken].filter((t, idx, arr) => isUsableMetaToken(t) && arr.indexOf(t) === idx);
+      const acctDec = acct.access_token_encrypted ? sanitizeMetaToken(decryptToken(acct.access_token_encrypted)) : null;
+      const candidateOrder = [sanitizeMetaToken(accessToken), envToken, acctDec].filter((t, idx, arr) => isUsableMetaToken(t) && arr.indexOf(t) === idx);
       for (const cand of candidateOrder) {
         if (await canTokenAccessWaba(cand, acct.waba_id)) {
           targetWabaId = String(acct.waba_id);
