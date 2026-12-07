@@ -128,15 +128,19 @@ export class MetaCloudApiClient {
       return res.data;
     } catch (firstErr) {
       if (this.isMetaAuthError(firstErr)) {
+        const primaryMetaErr = firstErr?.response?.data?.error;
+        logger.warn(`[MetaClient] Primary Meta token rejected (${primaryMetaErr?.code ?? firstErr?.response?.status ?? 'auth'}): ${primaryMetaErr?.message || firstErr.message}`);
         const candidates = this.getCandidateFallbackTokens();
         for (const candidate of candidates) {
           try {
-            logger.warn('[MetaClient] Primary Meta token rejected with auth error. Retrying automatically with fallback Meta token...');
+            logger.warn('[MetaClient] Retrying automatically with fallback Meta token...');
             const retryRes = await invokeWithToken(candidate);
             this.accessToken = candidate;
             logger.info('[MetaClient] Automatic retry with fallback Meta token succeeded!');
             return retryRes.data;
           } catch (retryErr) {
+            const retryMetaErr = retryErr?.response?.data?.error;
+            logger.warn(`[MetaClient] Fallback Meta token rejected (${retryMetaErr?.code ?? retryErr?.response?.status ?? 'auth'}): ${retryMetaErr?.message || retryErr.message}`);
             if (!this.isMetaAuthError(retryErr)) {
               throw retryErr;
             }
