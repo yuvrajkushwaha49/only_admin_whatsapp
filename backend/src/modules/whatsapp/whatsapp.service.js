@@ -2992,6 +2992,9 @@ export async function syncTemplates(businessId, accountId = null) {
               category, status, rejection_reason, quality_rating, components, last_synced_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
             ON DUPLICATE KEY UPDATE 
+              name = VALUES(name),
+              language = VALUES(language),
+              category = VALUES(category),
               status = VALUES(status), 
               rejection_reason = VALUES(rejection_reason),
               quality_rating = VALUES(quality_rating),
