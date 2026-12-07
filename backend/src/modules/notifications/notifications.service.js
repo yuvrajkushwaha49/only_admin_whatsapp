@@ -245,7 +245,9 @@ export async function createNotification({
     const isLeadOrInboxLink =
       typeof link === 'string' && (link.startsWith('/inbox') || link.startsWith('/leads'));
     if (sendPush || isLeadOrInboxLink) {
-      sendWebPushForNotification(created).catch(() => {});
+      sendWebPushForNotification(created).catch((err) => {
+        console.warn('[WebPush] Failed to dispatch notification push:', err?.message || err);
+      });
     }
   }
 

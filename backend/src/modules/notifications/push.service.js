@@ -17,6 +17,39 @@ export function setPushSenderForTest(customSender) {
 
 let cachedVapidConfig = null;
 let vapidInitPromise = null;
+let pushTablesEnsured = false;
+
+async function ensurePushTables() {
+  if (pushTablesEnsured || isUsingFallback()) return;
+  try {
+    await executeQuery(`CREATE TABLE IF NOT EXISTS push_vapid_keys (
+      id TINYINT UNSIGNED PRIMARY KEY,
+      public_key VARCHAR(255) NOT NULL,
+      private_key VARCHAR(255) NOT NULL,
+      subject VARCHAR(255) NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`);
+
+    await executeQuery(`CREATE TABLE IF NOT EXISTS push_subscriptions (
+      id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+      business_id BIGINT UNSIGNED NOT NULL,
+      user_id BIGINT UNSIGNED NOT NULL,
+      endpoint VARCHAR(700) NOT NULL,
+      endpoint_hash CHAR(64) NOT NULL,
+      p256dh VARCHAR(255) NOT NULL,
+      auth VARCHAR(255) NOT NULL,
+      user_agent VARCHAR(255) NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY uq_push_user_endpoint (user_id, endpoint_hash),
+      INDEX idx_push_business_user (business_id, user_id),
+      INDEX idx_push_endpoint_hash (endpoint_hash)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`);
+    pushTablesEnsured = true;
+  } catch (err) {
+    logger.warn(`[WebPush] Could not ensure push tables: ${err.message}`);
+  }
+}
 
 function hashEndpoint(endpoint) {
   return crypto.createHash('sha256').update(String(endpoint || '')).digest('hex');
@@ -49,6 +82,7 @@ export async function getVapidConfig() {
   if (vapidInitPromise) return vapidInitPromise;
 
   vapidInitPromise = (async () => {
+    await ensurePushTables();
     const envPublic = String(process.env.VAPID_PUBLIC_KEY || '').trim();
     const envPrivate = String(process.env.VAPID_PRIVATE_KEY || '').trim();
     const subject = normalizeSubject(process.env.VAPID_SUBJECT);
@@ -129,6 +163,7 @@ export async function getPublicVapidKey() {
 }
 
 export async function savePushSubscription({ businessId, userId, subscription, userAgent = '' }) {
+  await ensurePushTables();
   const bId = Number(businessId);
   const uId = Number(userId);
   if (!bId || !uId) {
@@ -225,6 +260,7 @@ export async function removePushSubscription({ userId, endpoint = '' }) {
 }
 
 export async function getPushStatus({ businessId, userId, endpoint = '' }) {
+  await ensurePushTables();
   const publicKey = await getPublicVapidKey();
   const uId = Number(userId);
   const bId = Number(businessId);
@@ -341,7 +377,7 @@ export async function sendWebPushForNotification(notification) {
   if (subs.length === 0) return { total: 0, sent: 0, removed: 0 };
 
   const targetUrl = notification.link || '/inbox';
-  return dispatchToSubscriptions(subs, {
+  const result = await dispatchToSubscriptions(subs, {
     title: notification.title,
     body: notification.message || '',
     icon: '/icon.png?v=drt1',
@@ -353,6 +389,10 @@ export async function sendWebPushForNotification(notification) {
       type: notification.type || 'info'
     }
   });
+  logger.info(
+    `[WebPush] "${notification.title}" (biz=${bId}, user=${uId || 'all'}): sent=${result.sent}/${result.total}, removed=${result.removed}`
+  );
+  return result;
 }
 
 export async function sendTestPushNotification({ businessId, userId }) {
