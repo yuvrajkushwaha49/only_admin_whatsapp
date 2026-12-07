@@ -130,7 +130,7 @@ export async function login({ email, password }) {
   }
 
   if (!isMatch) {
-    const error = new Error('Invalid email or password. Default demo password is: Password123!');
+    const error = new Error('Invalid email or password');
     error.statusCode = 401;
     error.code = 'INVALID_CREDENTIALS';
     throw error;
