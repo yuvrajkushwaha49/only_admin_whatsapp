@@ -13,7 +13,13 @@ export default function FallbackCallbackTab({ definition, onChange }) {
     messageAfterYes: 'Thank you! Our team will call you shortly.',
     messageAfterNo: 'No problem. Let us continue.',
     unexpectedReplyLimit: 2,
-    handoverMessage: 'Connecting you with our support team right now. Please wait a moment.',
+    handoverMessage: 'I am connecting you with one of our team members right now. Please wait a moment.',
+    afterHoursMessage: 'Thank you for reaching out! Our team is currently offline (outside working hours). We will connect with you during working hours.',
+    workingHoursEnabled: true,
+    workingHoursStart: '09:00',
+    workingHoursEnd: '19:00',
+    workingHoursTimezone: 'Asia/Kolkata',
+    handoverCooldownHours: 24,
     assignAgentId: null
   };
 
@@ -226,17 +232,114 @@ export default function FallbackCallbackTab({ definition, onChange }) {
                 </div>
               </div>
 
-              <div className="mb-0">
+              <div className="mb-3">
                 <label className="form-label small fw-semibold text-dark">
-                  Hand-over Message
+                  Hand-over Message (Working Hours Only)
                 </label>
                 <textarea
                   className="form-control form-control-sm"
                   rows="2"
                   value={fallback.handoverMessage || ''}
                   onChange={(e) => handleUpdate('handoverMessage', e.target.value)}
-                  placeholder="Connecting you with our support team right now. Please wait a moment."
+                  placeholder="I am connecting you with one of our team members right now. Please wait a moment."
                 ></textarea>
+              </div>
+
+              <div className="border rounded p-3 bg-light">
+                <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                  <div className="form-check form-switch mb-0">
+                    <input
+                      className="form-check-input"
+                      type="checkbox"
+                      id="workingHoursToggle"
+                      checked={fallback.workingHoursEnabled !== false}
+                      onChange={(e) => handleUpdate('workingHoursEnabled', e.target.checked)}
+                    />
+                    <label className="form-check-label fw-semibold text-dark small" htmlFor="workingHoursToggle">
+                      Restrict Hand-over Message to Working Hours Only
+                    </label>
+                  </div>
+                </div>
+
+                {fallback.workingHoursEnabled !== false && (
+                  <>
+                    <div className="row g-2 mb-3">
+                      <div className="col-md-4">
+                        <label className="form-label small fw-semibold text-dark">Start Time</label>
+                        <input
+                          type="time"
+                          className="form-control form-control-sm"
+                          value={fallback.workingHoursStart || '09:00'}
+                          onChange={(e) => handleUpdate('workingHoursStart', e.target.value)}
+                        />
+                      </div>
+                      <div className="col-md-4">
+                        <label className="form-label small fw-semibold text-dark">End Time</label>
+                        <input
+                          type="time"
+                          className="form-control form-control-sm"
+                          value={fallback.workingHoursEnd || '19:00'}
+                          onChange={(e) => handleUpdate('workingHoursEnd', e.target.value)}
+                        />
+                      </div>
+                      <div className="col-md-4">
+                        <label className="form-label small fw-semibold text-dark">Timezone</label>
+                        <select
+                          className="form-select form-select-sm"
+                          value={fallback.workingHoursTimezone || 'Asia/Kolkata'}
+                          onChange={(e) => handleUpdate('workingHoursTimezone', e.target.value)}
+                        >
+                          <option value="Asia/Kolkata">India (IST / Asia/Kolkata)</option>
+                          <option value="Asia/Dubai">UAE (Asia/Dubai)</option>
+                          <option value="Europe/London">UK (Europe/London)</option>
+                          <option value="America/New_York">US Eastern (America/New_York)</option>
+                          <option value="UTC">UTC</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="mb-3">
+                      <label className="form-label small fw-semibold text-dark">
+                        After-Hours / Night Message (Sent Outside Working Hours)
+                      </label>
+                      <textarea
+                        className="form-control form-control-sm"
+                        rows="2"
+                        value={
+                          fallback.afterHoursMessage ??
+                          'Thank you for reaching out! Our team is currently offline (outside working hours). We will connect with you during working hours.'
+                        }
+                        onChange={(e) => handleUpdate('afterHoursMessage', e.target.value)}
+                        placeholder="Thank you for reaching out! Our team is currently offline (outside working hours). We will connect with you during working hours."
+                      ></textarea>
+                    </div>
+                  </>
+                )}
+
+                <div className="row g-2 align-items-center">
+                  <div className="col-md-6">
+                    <label className="form-label small fw-semibold text-dark">
+                      Handover Repeat Cooldown (Hours)
+                    </label>
+                    <input
+                      type="number"
+                      className="form-control form-control-sm"
+                      min="1"
+                      max="168"
+                      value={
+                        fallback.handoverCooldownHours !== undefined
+                          ? fallback.handoverCooldownHours
+                          : 24
+                      }
+                      onChange={(e) =>
+                        handleUpdate('handoverCooldownHours', Math.max(1, parseInt(e.target.value, 10) || 24))
+                      }
+                    />
+                    <div className="form-text small">
+                      Only sends handover / after-hours reply once every {fallback.handoverCooldownHours ?? 24} hours per customer.
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>

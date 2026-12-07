@@ -4,6 +4,130 @@ import { decryptToken } from '../../utils/crypto.js';
 import { emitToTenant, emitToConversation } from '../../socket.js';
 import logger from '../../utils/logger.js';
 
+const DEFAULT_HANDOVER_MESSAGE =
+  'I am connecting you with one of our team members right now. Please wait a moment.';
+const DEFAULT_AFTER_HOURS_MESSAGE =
+  'Thank you for reaching out! Our team is currently offline (outside working hours). We will connect with you during working hours.';
+const DEFAULT_WORKING_START = '09:00';
+const DEFAULT_WORKING_END = '19:00';
+const DEFAULT_WORKING_TIMEZONE = 'Asia/Kolkata';
+const DEFAULT_HANDOVER_COOLDOWN_HOURS = 24;
+
+function parseTimeToMinutes(hhmm, fallbackMinutes) {
+  const match = String(hhmm || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return fallbackMinutes;
+  const h = Number(match[1]);
+  const m = Number(match[2]);
+  if (h < 0 || h > 23 || m < 0 || m > 59) return fallbackMinutes;
+  return h * 60 + m;
+}
+
+export function isWithinWorkingHours(fallbackConfig = {}, now = new Date()) {
+  if (fallbackConfig.workingHoursEnabled === false) {
+    return true;
+  }
+  const tz = fallbackConfig.workingHoursTimezone || DEFAULT_WORKING_TIMEZONE;
+  const startMinutes = parseTimeToMinutes(fallbackConfig.workingHoursStart || DEFAULT_WORKING_START, 9 * 60);
+  const endMinutes = parseTimeToMinutes(fallbackConfig.workingHoursEnd || DEFAULT_WORKING_END, 19 * 60);
+
+  let currentMinutes = null;
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: tz,
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false
+    }).formatToParts(now);
+    const hourPart = Number(parts.find((p) => p.type === 'hour')?.value ?? 0) % 24;
+    const minPart = Number(parts.find((p) => p.type === 'minute')?.value ?? 0);
+    currentMinutes = hourPart * 60 + minPart;
+  } catch (_) {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: DEFAULT_WORKING_TIMEZONE,
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false
+    }).formatToParts(now);
+    const hourPart = Number(parts.find((p) => p.type === 'hour')?.value ?? 0) % 24;
+    const minPart = Number(parts.find((p) => p.type === 'minute')?.value ?? 0);
+    currentMinutes = hourPart * 60 + minPart;
+  }
+
+  if (startMinutes <= endMinutes) {
+    return currentMinutes >= startMinutes && currentMinutes < endMinutes;
+  }
+  // Supports overnight ranges if configured
+  return currentMinutes >= startMinutes || currentMinutes < endMinutes;
+}
+
+async function hasRecentHandover({ businessId, customerPhone, cooldownHours = DEFAULT_HANDOVER_COOLDOWN_HOURS }) {
+  const hours = Number(cooldownHours);
+  if (!Number.isFinite(hours) || hours <= 0) return false;
+  const cutoffMs = Date.now() - hours * 3600 * 1000;
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    return (store.automation_sessions || []).some(
+      (s) =>
+        Number(s.business_id) === Number(businessId) &&
+        String(s.customer_phone || '') === String(customerPhone || '') &&
+        s.status === 'handed_over' &&
+        new Date(s.updated_at || s.created_at || 0).getTime() >= cutoffMs
+    );
+  }
+
+  const rows = await executeQuery(
+    `SELECT id FROM automation_sessions
+     WHERE business_id = ? AND customer_phone = ? AND status = 'handed_over'
+       AND updated_at >= DATE_SUB(NOW(), INTERVAL ? HOUR)
+     LIMIT 1`,
+    [businessId, customerPhone, Math.ceil(hours)]
+  );
+  return Array.isArray(rows) && rows.length > 0;
+}
+
+async function executeHandoverWithSchedule({
+  businessId,
+  accountId,
+  session,
+  contact,
+  conversation,
+  fallbackConfig = {},
+  actionLabel = 'human_handover'
+}) {
+  const cooldownHours =
+    fallbackConfig.handoverCooldownHours !== undefined
+      ? Number(fallbackConfig.handoverCooldownHours)
+      : DEFAULT_HANDOVER_COOLDOWN_HOURS;
+
+  const recentlyHandedOver = await hasRecentHandover({
+    businessId,
+    customerPhone: contact.phone,
+    cooldownHours
+  });
+
+  if (recentlyHandedOver) {
+    logger.info(
+      `⏳ [AutomationEngine] Skipping handover message for ${contact.phone} (${cooldownHours}h cooldown active)`
+    );
+    await completeSession(session.id, 'completed', fallbackConfig.assignAgentId);
+    return { handledByAutomation: true, action: actionLabel, suppressedByCooldown: true };
+  }
+
+  const inWorkingHours = isWithinWorkingHours(fallbackConfig);
+  const replyMsg = inWorkingHours
+    ? (fallbackConfig.handoverMessage || DEFAULT_HANDOVER_MESSAGE)
+    : (fallbackConfig.afterHoursMessage || DEFAULT_AFTER_HOURS_MESSAGE);
+
+  await sendBotTextReply(businessId, accountId, contact.phone, conversation.id, replyMsg);
+  await completeSession(session.id, 'handed_over', fallbackConfig.assignAgentId);
+  return {
+    handledByAutomation: true,
+    action: actionLabel,
+    afterHours: !inWorkingHours
+  };
+}
+
 /**
  * Replace dynamic placeholders in automation message text:
  * {{name}}, {{phone}}, {{email}}, {{city}}
@@ -473,10 +597,15 @@ async function processActiveSessionResponse({ businessId, accountId, session, co
     }
 
     if (action === 'human_handover') {
-      const handoverMsg = fallbackConfig.handoverMessage || 'Connecting you to a human agent now. Please wait a moment.';
-      await sendBotTextReply(businessId, accountId, contact.phone, conversation.id, handoverMsg);
-      await completeSession(session.id, 'handed_over', fallbackConfig.assignAgentId);
-      return { handledByAutomation: true, action: 'human_handover' };
+      return executeHandoverWithSchedule({
+        businessId,
+        accountId,
+        session,
+        contact,
+        conversation,
+        fallbackConfig,
+        actionLabel: 'human_handover'
+      });
     }
 
     if (action === 'end_conversation') {
@@ -516,11 +645,16 @@ async function processActiveSessionResponse({ businessId, accountId, session, co
   logger.warn(`⚠️ [AutomationEngine] Unexpected reply #${currentCount}/${limit} from ${contact.phone}`);
 
   if (currentCount >= limit) {
-    // Reached limit: transfer to human team and stop automated bot
-    const handoverMsg = fallbackConfig.handoverMessage || 'We have transferred your chat to our team. A representative will be with you shortly.';
-    await sendBotTextReply(businessId, accountId, contact.phone, conversation.id, handoverMsg);
-    await completeSession(session.id, 'handed_over', fallbackConfig.assignAgentId);
-    return { handledByAutomation: true, action: 'handover_limit_reached' };
+    // Reached limit: transfer to human team (respecting working hours & 24h cooldown)
+    return executeHandoverWithSchedule({
+      businessId,
+      accountId,
+      session,
+      contact,
+      conversation,
+      fallbackConfig,
+      actionLabel: 'handover_limit_reached'
+    });
   } else {
     // Increment unexpected reply count
     await incrementUnexpectedCounter(session.id);
