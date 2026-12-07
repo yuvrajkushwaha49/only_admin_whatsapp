@@ -141,3 +141,36 @@ export async function sendTestWebPush() {
   const res = await api.post('/notifications/push/test');
   return res.data;
 }
+
+export async function showBrowserNotificationFallback(notif) {
+  if (typeof window === 'undefined' || !('Notification' in window)) return;
+  if (Notification.permission !== 'granted') return;
+  const isBackground = document.visibilityState !== 'visible' || !document.hasFocus();
+  if (!isBackground) return;
+
+  const title = notif?.title || 'New Notification';
+  const targetUrl = notif?.link || '/inbox';
+  const tag = `cf-${targetUrl}-${notif?.id || Date.now()}`;
+  const options = {
+    body: notif?.message || '',
+    icon: '/icon.png?v=drt1',
+    badge: '/icon.png?v=drt1',
+    tag,
+    data: { url: targetUrl, notificationId: notif?.id || null, type: notif?.type || 'info' }
+  };
+
+  try {
+    if ('serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration('/sw.js');
+      if (reg?.showNotification) {
+        await reg.showNotification(title, options);
+        return;
+      }
+    }
+    const n = new Notification(title, options);
+    n.onclick = () => {
+      window.focus();
+      n.close();
+    };
+  } catch (_) {}
+}

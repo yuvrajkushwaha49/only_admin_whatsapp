@@ -7,7 +7,8 @@ import {
   getCurrentDevicePushState,
   syncBrowserPushSubscription,
   disableBrowserPush,
-  sendTestWebPush
+  sendTestWebPush,
+  showBrowserNotificationFallback
 } from '../services/pushNotifications';
 import iconImg from '../assets/icon.png';
 import '../styles/newNavbar.css';
@@ -162,32 +163,7 @@ export default function Navbar({ onToggleSidebar, sidebarOpen }) {
       setUnreadNotifs((c) => c + 1);
       setLiveToast(notif);
       playNotificationSound();
-
-      // Foreground/minimized fallback using matching tag so Chrome deduplicates with Web Push
-      if (
-        typeof window !== 'undefined' &&
-        'Notification' in window &&
-        Notification.permission === 'granted' &&
-        (document.hidden || !document.hasFocus())
-      ) {
-        try {
-          const notifTag = notif.id ? `cf-notif-${notif.id}` : `cf-live-${Date.now()}`;
-          const targetUrl = resolveAllowedLink(notif.link) || '/inbox';
-          if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.getRegistration('/sw.js').then((reg) => {
-              if (reg?.showNotification) {
-                reg.showNotification(notif.title || 'New Notification', {
-                  body: notif.message || '',
-                  icon: '/icon.png?v=drt1',
-                  badge: '/icon.png?v=drt1',
-                  tag: notifTag,
-                  data: { url: targetUrl }
-                });
-              }
-            }).catch(() => {});
-          }
-        } catch (_) {}
-      }
+      showBrowserNotificationFallback(notif);
 
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
       toastTimerRef.current = setTimeout(() => {
