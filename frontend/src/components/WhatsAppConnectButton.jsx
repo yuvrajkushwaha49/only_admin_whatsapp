@@ -188,11 +188,7 @@ export default function WhatsAppConnectButton({
       );
     } else {
       // 2. Direct Popup Window: Works everywhere including http://localhost and grants full WhatsApp scopes directly
-      const extrasPayload = {
-        sessionInfoVersion: '3',
-        ...(fbConfig?.businessId ? { setup: { business: { id: fbConfig.businessId } } } : {})
-      };
-      const fbDialogUrl = `https://www.facebook.com/v21.0/dialog/oauth?client_id=${appId}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=whatsapp_business_management,whatsapp_business_messaging&auth_type=rerequest&response_type=code&extras=${encodeURIComponent(JSON.stringify(extrasPayload))}`;
+      const fbDialogUrl = `https://www.facebook.com/v21.0/dialog/oauth?client_id=${appId}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=whatsapp_business_management,whatsapp_business_messaging&auth_type=rerequest&response_type=code`;
       
       const width = 640;
       const height = 750;

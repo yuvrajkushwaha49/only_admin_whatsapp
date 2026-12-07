@@ -117,7 +117,7 @@ export function isUsableMetaToken(token) {
   return true;
 }
 
-async function canTokenAccessWaba(candidateToken, candidateWabaId) {
+async function canTokenAccessWaba(candidateToken, candidateWabaId, { logFailure = false } = {}) {
   if (!candidateWabaId || !isUsableMetaToken(candidateToken)) return false;
   if (process.env.NODE_ENV === 'test' || String(candidateToken).startsWith('mock_')) {
     return true;
@@ -127,8 +127,15 @@ async function canTokenAccessWaba(candidateToken, candidateWabaId) {
       headers: { Authorization: `Bearer ${candidateToken}` }
     });
     const checkData = await checkRes.json();
-    return Boolean(checkRes.ok && checkData?.id);
-  } catch (_) {
+    if (checkRes.ok && checkData?.id) return true;
+    if (logFailure) {
+      logger.warn(`[EmbeddedSignup] WABA probe ${candidateWabaId} failed: ${checkData?.error?.message || checkRes.status}`);
+    }
+    return false;
+  } catch (err) {
+    if (logFailure) {
+      logger.warn(`[EmbeddedSignup] WABA probe ${candidateWabaId} error: ${err.message}`);
+    }
     return false;
   }
 }
@@ -357,7 +364,7 @@ export async function completeEmbeddedSignup(businessId, payload = {}) {
       )
     );
     for (const candidateWabaId of knownWabaCandidates) {
-      if (await canTokenAccessWaba(accessToken, candidateWabaId)) {
+      if (await canTokenAccessWaba(accessToken, candidateWabaId, { logFailure: true })) {
         targetWabaId = candidateWabaId;
         const matchedAcct = existingAccounts.find(a => String(a.waba_id) === candidateWabaId);
         if (!targetPhoneId && matchedAcct?.phone_number_id) {
@@ -419,7 +426,23 @@ export async function completeEmbeddedSignup(businessId, payload = {}) {
   }
 
   if (!targetWabaId) {
-    const err = new Error('WhatsApp Business Account (WABA) access was not granted by Meta OAuth. Please retry "Connect your WhatsApp API" to grant full WhatsApp permissions (whatsapp_business_management & whatsapp_business_messaging) so a new access token is saved.');
+    let fbActor = '';
+    if (isUsableMetaToken(accessToken) && !String(accessToken).startsWith('mock_')) {
+      try {
+        const meRes = await fetch('https://graph.facebook.com/v21.0/me?fields=id,name', {
+          headers: { Authorization: `Bearer ${accessToken}` }
+        });
+        const meJson = await meRes.json();
+        if (meJson?.name || meJson?.id) {
+          fbActor = ` for Facebook user "${meJson.name || meJson.id}"`;
+        }
+      } catch (_) {}
+    }
+    const err = new Error(
+      !isFbSdk
+        ? `Meta OAuth returned 0 WhatsApp Business Accounts${fbActor} (target WABAs = 0). In Facebook Settings -> Business Integrations, remove this app and reconnect selecting "Opt in to all WhatsApp accounts" using the Facebook account that manages your WABA, or paste a System User Token in Connected Numbers -> Update Meta Access Token.`
+        : `WhatsApp Business Account (WABA) access was not granted by Meta OAuth${fbActor}. Please click "Connect your WhatsApp API" again to grant full WhatsApp permissions.`
+    );
     err.statusCode = 400;
     err.code = 'MISSING_WABA_ACCESS';
     throw err;
