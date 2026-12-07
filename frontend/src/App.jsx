@@ -130,7 +130,7 @@ export default function App() {
         <Route
           path="/leads"
           element={
-            <ProtectedRoute allowedRoles={['owner', 'admin']}>
+            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer', 'agent']}>
               <LeadManager />
             </ProtectedRoute>
           }
@@ -138,7 +138,7 @@ export default function App() {
         <Route
           path="/leads/:id"
           element={
-            <ProtectedRoute allowedRoles={['owner', 'admin']}>
+            <ProtectedRoute allowedRoles={['owner', 'admin', 'marketer', 'agent']}>
               <LeadDetail />
             </ProtectedRoute>
           }

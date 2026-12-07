@@ -20,7 +20,9 @@ export default function LeadDetail() {
   const outletContext = useOutletContext();
   const onToggleSidebar = outletContext?.onToggleSidebar;
   const { user, isSuperAdmin } = useAuth();
-  const canDelete = Boolean((isSuperAdmin && isSuperAdmin()) || ['superadmin', 'owner', 'admin', 'marketer'].includes(user?.role));
+  const normalizedRole = String(user?.role || '').toLowerCase();
+  const isMemberOnly = normalizedRole === 'agent' || normalizedRole === 'marketer';
+  const canDelete = Boolean((isSuperAdmin && isSuperAdmin()) || ['superadmin', 'owner', 'admin', 'marketer'].includes(normalizedRole));
 
   const [lead, setLead] = useState(null);
   const [agents, setAgents] = useState([]);
@@ -369,7 +371,7 @@ export default function LeadDetail() {
                 <select
                   className="form-select"
                   value={lead.assigned_to ? String(lead.assigned_to) : ''}
-                  disabled={updatingStatus}
+                  disabled={updatingStatus || isMemberOnly}
                   onChange={(e) =>
                     handleStatusOrOwnerChange({
                       assigned_to: e.target.value ? Number(e.target.value) : null
@@ -381,6 +383,11 @@ export default function LeadDetail() {
                     <option key={ag.id} value={ag.id}>{ag.name || ag.email}</option>
                   ))}
                 </select>
+                {isMemberOnly && (
+                  <div className="form-text small text-muted mt-1">
+                    Only Workspace Owner or Team Lead can change assignment.
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -529,6 +536,7 @@ export default function LeadDetail() {
         mode="edit"
         initialLead={lead}
         agents={agents}
+        canAssign={!isMemberOnly}
         saving={savingEdit}
         error={editError}
         onClose={() => setShowEditModal(false)}

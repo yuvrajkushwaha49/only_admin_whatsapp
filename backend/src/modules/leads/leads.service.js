@@ -2,7 +2,55 @@ import { executeQuery, isUsingFallback, getMemoryStore, saveMemoryStore } from '
 import { encodeHashId, decodeHashId } from '../../utils/hashId.js';
 import { normalizePhone } from '../../utils/phone.js';
 import { emitToTenant } from '../../socket.js';
+import { notifyLeadOrInboxUsers } from '../notifications/notifications.service.js';
 import logger from '../../utils/logger.js';
+
+function isMemberOnlyRole(user) {
+  const role = String(user?.role || '').toLowerCase();
+  return role === 'agent' || role === 'marketer';
+}
+
+function assertMemberCanAccessLead(lead, user) {
+  if (!isMemberOnlyRole(user)) return;
+  if (!lead || Number(lead.assigned_to) !== Number(user?.id)) {
+    const err = new Error('Access denied. You can only view leads allotted to you.');
+    err.statusCode = 403;
+    throw err;
+  }
+}
+
+async function notifyLeadCreated(businessId, lead) {
+  if (!lead) return;
+  try {
+    await notifyLeadOrInboxUsers({
+      businessId,
+      assignedUserId: lead.assigned_to || null,
+      title: 'New Lead in Leads Manager',
+      message: `${lead.name} (${lead.phone}) • Source: ${lead.source || 'Manual'}`,
+      type: 'success',
+      link: `/leads/${lead.hash_id || lead.id}`
+    });
+  } catch (err) {
+    logger.warn(`[Leads] Failed to send lead created notification: ${err.message}`);
+  }
+}
+
+async function notifyLeadAssigned(businessId, lead) {
+  if (!lead?.assigned_to) return;
+  try {
+    await notifyLeadOrInboxUsers({
+      businessId,
+      assignedUserId: lead.assigned_to,
+      includeOwnersAndAdmins: false,
+      title: 'Lead Allotted to You',
+      message: `${lead.name} (${lead.phone}) has been allotted to you.`,
+      type: 'info',
+      link: `/leads/${lead.hash_id || lead.id}`
+    });
+  } catch (err) {
+    logger.warn(`[Leads] Failed to send lead assignment notification: ${err.message}`);
+  }
+}
 
 export const DEFAULT_CAPTURE_KEYWORDS = ['interested', 'price', 'rate', 'quotation', 'details'];
 
@@ -418,7 +466,7 @@ async function recordLeadActivity({ leadId, businessId, activityType, title, des
   return rows?.[0] || null;
 }
 
-function buildMySqlLeadsWhere(numBusinessId, filters = {}) {
+function buildMySqlLeadsWhere(numBusinessId, filters = {}, user = null) {
   const {
     search = '',
     status = 'all',
@@ -433,6 +481,11 @@ function buildMySqlLeadsWhere(numBusinessId, filters = {}) {
 
   const where = ['l.business_id = ?'];
   const params = [numBusinessId];
+
+  if (isMemberOnlyRole(user)) {
+    where.push('l.assigned_to = ?');
+    params.push(Number(user.id));
+  }
 
   if (search && search.trim()) {
     const q = `%${search.trim()}%`;
@@ -451,7 +504,7 @@ function buildMySqlLeadsWhere(numBusinessId, filters = {}) {
     where.push('l.campaign_name = ?');
     params.push(campaign);
   }
-  if (assignedTo && assignedTo !== 'all') {
+  if (!isMemberOnlyRole(user) && assignedTo && assignedTo !== 'all') {
     if (assignedTo === 'unassigned') {
       where.push('l.assigned_to IS NULL');
     } else {
@@ -479,10 +532,11 @@ function buildMySqlLeadsWhere(numBusinessId, filters = {}) {
   return { whereSql: where.join(' AND '), params };
 }
 
-export async function listLeads(businessId, filters = {}) {
+export async function listLeads(businessId, filters = {}, user = null) {
   const numBusinessId = Number(businessId);
   const limit = Math.min(100, Math.max(1, parseInt(filters.limit, 10) || 20));
   const requestedPage = Math.max(1, parseInt(filters.page, 10) || 1);
+  const memberOnly = isMemberOnlyRole(user);
 
   if (isUsingFallback()) {
     const store = getMemoryStore();
@@ -493,11 +547,16 @@ export async function listLeads(businessId, filters = {}) {
     });
 
     const allBusinessLeads = store.leads
-      .filter((l) => Number(l.business_id) === numBusinessId)
+      .filter((l) => {
+        if (Number(l.business_id) !== numBusinessId) return false;
+        if (memberOnly && Number(l.assigned_to) !== Number(user.id)) return false;
+        return true;
+      })
       .map((l) => formatLeadRecord(l, usersMap));
 
     const stats = computeLeadStats(allBusinessLeads);
-    const filtered = applyInMemoryFilters(allBusinessLeads, filters)
+    const effectiveFilters = memberOnly ? { ...filters, assignedTo: 'all' } : filters;
+    const filtered = applyInMemoryFilters(allBusinessLeads, effectiveFilters)
       .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 
     const total = filtered.length;
@@ -517,7 +576,7 @@ export async function listLeads(businessId, filters = {}) {
 
   await ensureLeadsTables();
 
-  const { whereSql, params } = buildMySqlLeadsWhere(numBusinessId, filters);
+  const { whereSql, params } = buildMySqlLeadsWhere(numBusinessId, filters, user);
 
   const countRows = await executeQuery(
     `SELECT COUNT(*) AS cnt FROM leads l WHERE ${whereSql}`,
@@ -538,19 +597,22 @@ export async function listLeads(businessId, filters = {}) {
     params
   );
 
+  const scopeSql = memberOnly ? 'business_id = ? AND assigned_to = ?' : 'business_id = ?';
+  const scopeParams = memberOnly ? [numBusinessId, Number(user.id)] : [numBusinessId];
+
   const statsRows = await executeQuery(
     `SELECT
        COUNT(*) AS total,
        SUM(CASE WHEN status IN ('new_lead', 'callback_requested', 'followup') THEN 1 ELSE 0 END) AS newOrCallback,
        SUM(CASE WHEN status IN ('qualified', 'converted') THEN 1 ELSE 0 END) AS qualifiedOrConverted,
        SUM(CASE WHEN assigned_to IS NOT NULL THEN 1 ELSE 0 END) AS assigned
-     FROM leads WHERE business_id = ?`,
-    [numBusinessId]
+     FROM leads WHERE ${scopeSql}`,
+    scopeParams
   );
 
   const metaRows = await executeQuery(
-    `SELECT DISTINCT source, campaign_name, state, district FROM leads WHERE business_id = ?`,
-    [numBusinessId]
+    `SELECT DISTINCT source, campaign_name, state, district FROM leads WHERE ${scopeSql}`,
+    scopeParams
   );
 
   const rawStats = statsRows?.[0] || {};
@@ -631,7 +693,7 @@ function extractFiltersMeta(rows) {
   };
 }
 
-export async function getLeadById(businessId, rawId) {
+export async function getLeadById(businessId, rawId, user = null) {
   const numBusinessId = Number(businessId);
   const leadId = resolveLeadId(rawId);
   if (!leadId) {
@@ -654,12 +716,14 @@ export async function getLeadById(businessId, rawId) {
       err.statusCode = 404;
       throw err;
     }
+    const formatted = formatLeadRecord(lead, usersMap);
+    assertMemberCanAccessLead(formatted, user);
     const activities = (store.lead_activities || [])
       .filter((a) => Number(a.lead_id) === leadId && Number(a.business_id) === numBusinessId)
       .sort((a, b) => new Date(b.created_at) - new Date(a.created_at) || b.id - a.id);
 
     return {
-      ...formatLeadRecord(lead, usersMap),
+      ...formatted,
       activities
     };
   }
@@ -680,18 +744,21 @@ export async function getLeadById(businessId, rawId) {
     throw err;
   }
 
+  const formatted = formatLeadRecord(rows[0]);
+  assertMemberCanAccessLead(formatted, user);
+
   const activities = await executeQuery(
     `SELECT * FROM lead_activities WHERE lead_id = ? AND business_id = ? ORDER BY created_at DESC, id DESC`,
     [leadId, numBusinessId]
   );
 
   return {
-    ...formatLeadRecord(rows[0]),
+    ...formatted,
     activities: activities || []
   };
 }
 
-export async function createLead(businessId, payload = {}, user = null) {
+export async function createLead(businessId, payload = {}, user = null, options = {}) {
   const numBusinessId = Number(businessId);
   const name = String(payload.name || '').trim();
   const rawPhone = String(payload.phone || '').trim();
@@ -717,7 +784,10 @@ export async function createLead(businessId, payload = {}, user = null) {
   const dlNumber = String(payload.dl_number || payload.dlNumber || '').trim() || null;
   const gstNumber = String(payload.gst_number || payload.gstNumber || '').trim().toUpperCase() || null;
   const campaignName = String(payload.campaign_name || payload.campaignName || '').trim() || null;
-  const assignedTo = payload.assigned_to || payload.assignedTo ? Number(payload.assigned_to || payload.assignedTo) : null;
+  let assignedTo = payload.assigned_to || payload.assignedTo ? Number(payload.assigned_to || payload.assignedTo) : null;
+  if (isMemberOnlyRole(user) && user?.id) {
+    assignedTo = Number(user.id);
+  }
   const addedBy = user?.name || user?.email || 'Team Member';
 
   await ensureLeadsTables();
@@ -772,7 +842,17 @@ export async function createLead(businessId, payload = {}, user = null) {
       await syncLeadAssignmentToInbox(numBusinessId, newLead, assignedTo, user);
     }
 
-    return getLeadById(numBusinessId, nextId);
+    const createdLead = await getLeadById(numBusinessId, nextId);
+    if (!options?.skipNotification) {
+      await notifyLeadCreated(numBusinessId, createdLead);
+    }
+    if (!options?.skipSocketEmit) {
+      try {
+        emitToTenant(numBusinessId, 'leads:updated', { lead: createdLead, action: 'created' });
+      } catch (_) {}
+    }
+
+    return createdLead;
   }
 
   const insertRes = await executeQuery(
@@ -815,12 +895,21 @@ export async function createLead(businessId, payload = {}, user = null) {
     await syncLeadAssignmentToInbox(numBusinessId, createdLead, assignedTo, user);
   }
 
+  if (!options?.skipNotification) {
+    await notifyLeadCreated(numBusinessId, createdLead);
+  }
+  if (!options?.skipSocketEmit) {
+    try {
+      emitToTenant(numBusinessId, 'leads:updated', { lead: createdLead, action: 'created' });
+    } catch (_) {}
+  }
+
   return createdLead;
 }
 
 export async function updateLead(businessId, rawId, payload = {}, user = null) {
   const numBusinessId = Number(businessId);
-  const existing = await getLeadById(numBusinessId, rawId);
+  const existing = await getLeadById(numBusinessId, rawId, user);
   const actorName = user?.name || user?.email || 'Team Member';
 
   const updates = {};
@@ -861,7 +950,13 @@ export async function updateLead(businessId, rawId, payload = {}, user = null) {
   }
   if (payload.assigned_to !== undefined || payload.assignedTo !== undefined) {
     const rawAssigned = payload.assigned_to !== undefined ? payload.assigned_to : payload.assignedTo;
-    updates.assigned_to = rawAssigned ? Number(rawAssigned) : null;
+    const requestedAssigned = rawAssigned ? Number(rawAssigned) : null;
+    if (isMemberOnlyRole(user) && Number(requestedAssigned || 0) !== Number(user?.id || 0)) {
+      const err = new Error('Only Workspace Owner or Team Lead can reassign leads.');
+      err.statusCode = 403;
+      throw err;
+    }
+    updates.assigned_to = requestedAssigned;
   }
   if (payload.next_follow_up_at !== undefined || payload.nextFollowUpAt !== undefined) {
     const rawNext = payload.next_follow_up_at !== undefined ? payload.next_follow_up_at : payload.nextFollowUpAt;
@@ -934,12 +1029,24 @@ export async function updateLead(businessId, rawId, payload = {}, user = null) {
     });
   }
 
-  return getLeadById(numBusinessId, existing.id);
+  const finalLead = await getLeadById(numBusinessId, existing.id);
+  if (
+    updates.assigned_to !== undefined &&
+    Number(updates.assigned_to || 0) !== Number(prevAssigned || 0) &&
+    finalLead?.assigned_to
+  ) {
+    await notifyLeadAssigned(numBusinessId, finalLead);
+  }
+  try {
+    emitToTenant(numBusinessId, 'leads:updated', { lead: finalLead, action: 'updated' });
+  } catch (_) {}
+
+  return finalLead;
 }
 
 export async function addLeadFollowUp(businessId, rawId, payload = {}, user = null) {
   const numBusinessId = Number(businessId);
-  const existing = await getLeadById(numBusinessId, rawId);
+  const existing = await getLeadById(numBusinessId, rawId, user);
   const actorName = user?.name || user?.email || 'Team Member';
   const note = String(payload.note || payload.description || '').trim();
   const nextFollowUpAt = payload.next_follow_up_at || payload.nextFollowUpAt || null;
@@ -1002,9 +1109,9 @@ export async function addLeadFollowUp(businessId, rawId, payload = {}, user = nu
   return getLeadById(numBusinessId, existing.id);
 }
 
-export async function deleteLead(businessId, rawId) {
+export async function deleteLead(businessId, rawId, user = null) {
   const numBusinessId = Number(businessId);
-  const existing = await getLeadById(numBusinessId, rawId);
+  const existing = await getLeadById(numBusinessId, rawId, user);
 
   if (isUsingFallback()) {
     const store = getMemoryStore();
@@ -1023,7 +1130,7 @@ export async function deleteLead(businessId, rawId) {
 /**
  * Find an existing lead for an Inbox conversation by contactId or normalized phone number.
  */
-export async function findLeadByContactOrPhone(businessId, { contactId = null, phone = null } = {}) {
+export async function findLeadByContactOrPhone(businessId, { contactId = null, phone = null } = {}, user = null) {
   const numBusinessId = Number(businessId);
   const numContactId = contactId ? Number(contactId) : null;
   const phoneResult = phone ? normalizePhone(phone, '91') : null;
@@ -1043,7 +1150,11 @@ export async function findLeadByContactOrPhone(businessId, { contactId = null, p
       if (normalizedPhone && (l.phone === normalizedPhone || l.phone === phone)) return true;
       return false;
     });
-    return found ? formatLeadRecord(found, usersMap) : null;
+    const formatted = found ? formatLeadRecord(found, usersMap) : null;
+    if (formatted && isMemberOnlyRole(user) && Number(formatted.assigned_to) !== Number(user?.id)) {
+      return null;
+    }
+    return formatted;
   }
 
   await ensureLeadsTables();
@@ -1073,7 +1184,11 @@ export async function findLeadByContactOrPhone(businessId, { contactId = null, p
     params
   );
 
-  return rows?.[0] ? formatLeadRecord(rows[0]) : null;
+  const formatted = rows?.[0] ? formatLeadRecord(rows[0]) : null;
+  if (formatted && isMemberOnlyRole(user) && Number(formatted.assigned_to) !== Number(user?.id)) {
+    return null;
+  }
+  return formatted;
 }
 
 /**
@@ -1685,7 +1800,8 @@ export async function captureLeadFromInboundWebhook(
             ? `Auto-Capture (Button: ${matchedKeyword})`
             : `Auto-Capture (Keyword: ${matchedKeyword})`
         },
-        { name: 'WhatsApp Auto-Capture' }
+        { name: 'WhatsApp Auto-Capture' },
+        { skipSocketEmit: true }
       );
 
       if (resultLead?.id) {
@@ -1753,6 +1869,7 @@ export async function importLeadsBulk(businessId, rows = [], user = null) {
   let imported = 0;
   let skipped = 0;
   const errors = [];
+  const assignedCounts = new Map();
 
   for (let i = 0; i < rows.length; i += 1) {
     const row = rows[i] || {};
@@ -1775,7 +1892,7 @@ export async function importLeadsBulk(businessId, rows = [], user = null) {
     }
 
     try {
-      await createLead(
+      const created = await createLead(
         numBusinessId,
         {
           name,
@@ -1791,13 +1908,41 @@ export async function importLeadsBulk(businessId, rows = [], user = null) {
           gst_number: row.gst_number || row.gstNumber,
           assigned_to: row.assigned_to || row.assignedTo
         },
-        user
+        user,
+        { skipNotification: true, skipSocketEmit: true }
       );
       existingPhones.add(phoneResult.phone);
       imported += 1;
+      if (created?.assigned_to) {
+        const uid = Number(created.assigned_to);
+        assignedCounts.set(uid, (assignedCounts.get(uid) || 0) + 1);
+      }
     } catch (err) {
       errors.push(`Row ${i + 1}: ${err.message}`);
     }
+  }
+
+  if (imported > 0) {
+    try {
+      await notifyLeadOrInboxUsers({
+        businessId: numBusinessId,
+        title: `Bulk Leads Uploaded (${imported})`,
+        message: `${imported} new lead(s) added to Leads Manager${skipped ? ` (${skipped} duplicates skipped)` : ''}.`,
+        type: 'success',
+        link: '/leads'
+      });
+      for (const [uid, cnt] of assignedCounts.entries()) {
+        await notifyLeadOrInboxUsers({
+          businessId: numBusinessId,
+          assignedUserId: uid,
+          includeOwnersAndAdmins: false,
+          title: `${cnt} Lead${cnt > 1 ? 's' : ''} Allotted to You`,
+          message: `${cnt} uploaded lead(s) were assigned to you in Leads Manager.`,
+          type: 'info',
+          link: '/leads'
+        });
+      }
+    } catch (_) {}
   }
 
   try {

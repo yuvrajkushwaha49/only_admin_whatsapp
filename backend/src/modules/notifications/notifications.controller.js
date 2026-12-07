@@ -51,8 +51,9 @@ export async function deleteNotification(req, res, next) {
   try {
     const { id } = req.params;
     const businessId = req.user?.business_id || req.headers['x-tenant-id'] || 1;
+    const userId = req.user?.id || null;
 
-    await notificationsService.deleteNotification({ id, businessId });
+    await notificationsService.deleteNotification({ id, businessId, userId });
     res.json({
       success: true,
       message: 'Notification removed'
@@ -65,8 +66,9 @@ export async function deleteNotification(req, res, next) {
 export async function clearAll(req, res, next) {
   try {
     const businessId = req.user?.business_id || req.headers['x-tenant-id'] || 1;
+    const userId = req.user?.id || null;
 
-    await notificationsService.clearAllNotifications({ businessId });
+    await notificationsService.clearAllNotifications({ businessId, userId });
     res.json({
       success: true,
       message: 'All notifications cleared'

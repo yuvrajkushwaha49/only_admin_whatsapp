@@ -97,7 +97,7 @@ export default function Sidebar({ isOpen, onClose, onToggle }) {
           to: '/leads',
           label: 'Lead Manager',
           icon: 'bi-person-vcard',
-          roles: ['owner', 'admin']
+          roles: ['owner', 'admin', 'marketer', 'agent']
         }
       ]
     },

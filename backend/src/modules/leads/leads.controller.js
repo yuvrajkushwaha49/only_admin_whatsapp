@@ -2,7 +2,7 @@ import * as leadsService from './leads.service.js';
 
 export async function list(req, res, next) {
   try {
-    const result = await leadsService.listLeads(req.businessId, req.query);
+    const result = await leadsService.listLeads(req.businessId, req.query, req.user);
     res.json({ success: true, data: result });
   } catch (error) {
     next(error);
@@ -37,7 +37,7 @@ export async function exportCsv(req, res, next) {
 
 export async function details(req, res, next) {
   try {
-    const lead = await leadsService.getLeadById(req.businessId, req.params.id);
+    const lead = await leadsService.getLeadById(req.businessId, req.params.id, req.user);
     res.json({ success: true, data: lead });
   } catch (error) {
     next(error);
@@ -73,7 +73,7 @@ export async function addFollowUp(req, res, next) {
 
 export async function remove(req, res, next) {
   try {
-    const result = await leadsService.deleteLead(req.businessId, req.params.id);
+    const result = await leadsService.deleteLead(req.businessId, req.params.id, req.user);
     res.json({ success: true, data: result });
   } catch (error) {
     next(error);
@@ -82,10 +82,14 @@ export async function remove(req, res, next) {
 
 export async function lookup(req, res, next) {
   try {
-    const lead = await leadsService.findLeadByContactOrPhone(req.businessId, {
-      contactId: req.query.contactId,
-      phone: req.query.phone
-    });
+    const lead = await leadsService.findLeadByContactOrPhone(
+      req.businessId,
+      {
+        contactId: req.query.contactId,
+        phone: req.query.phone
+      },
+      req.user
+    );
     res.json({ success: true, data: lead });
   } catch (error) {
     next(error);

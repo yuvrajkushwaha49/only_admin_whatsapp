@@ -15,9 +15,43 @@ export default function Navbar({ onToggleSidebar, sidebarOpen }) {
   const [loadingNotifs, setLoadingNotifs] = useState(false);
   const [showNotifMenu, setShowNotifMenu] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
+  const [liveToast, setLiveToast] = useState(null);
 
   const notifRef = useRef(null);
   const profileRef = useRef(null);
+  const userRef = useRef(user);
+  const toastTimerRef = useRef(null);
+
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
+
+  const playNotificationSound = useCallback(() => {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      const playTone = (freq, startOffset, duration) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + startOffset);
+        gain.gain.setValueAtTime(0.0001, now + startOffset);
+        gain.gain.exponentialRampToValueAtTime(0.08, now + startOffset + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + startOffset);
+        osc.stop(now + startOffset + duration + 0.02);
+      };
+      playTone(880, 0, 0.14);
+      playTone(1174.66, 0.12, 0.18);
+      setTimeout(() => {
+        if (ctx.state !== 'closed') ctx.close().catch(() => {});
+      }, 600);
+    } catch (_) {}
+  }, []);
 
   const fetchNotifications = useCallback(async (silent = true) => {
     try {
@@ -45,21 +79,47 @@ export default function Navbar({ onToggleSidebar, sidebarOpen }) {
 
     const socket = initSocket();
     const handleRefresh = () => fetchNotifications(true);
+    const handleIncomingNotification = (notif) => {
+      if (!notif) {
+        fetchNotifications(true);
+        return;
+      }
+      const currentUserId = userRef.current?.id;
+      if (notif.user_id && currentUserId && Number(notif.user_id) !== Number(currentUserId)) {
+        return;
+      }
+
+      setNotifications((prev) => {
+        const exists = prev.some((item) => Number(item.id) === Number(notif.id));
+        if (exists) return prev;
+        return [notif, ...prev].slice(0, 50);
+      });
+      setUnreadNotifs((c) => c + 1);
+      setLiveToast(notif);
+      playNotificationSound();
+
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = setTimeout(() => {
+        setLiveToast(null);
+      }, 6000);
+    };
+
     if (socket) {
-      socket.on('notification', handleRefresh);
+      socket.on('notification', handleIncomingNotification);
       socket.on('campaign:status_update', handleRefresh);
       socket.on('leads:updated', handleRefresh);
     }
 
     return () => {
       clearInterval(interval);
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
       if (socket) {
-        socket.off('notification', handleRefresh);
+        socket.off('notification', handleIncomingNotification);
         socket.off('campaign:status_update', handleRefresh);
         socket.off('leads:updated', handleRefresh);
       }
     };
-  }, [fetchNotifications]);
+  }, [fetchNotifications, playNotificationSound]);
 
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -95,7 +155,12 @@ export default function Navbar({ onToggleSidebar, sidebarOpen }) {
     }
     if (notif.link) {
       setShowNotifMenu(false);
-      navigate(isInboxOnlyMember ? '/inbox' : notif.link);
+      if (isInboxOnlyMember) {
+        const memberAllowedLink = notif.link.startsWith('/inbox') || notif.link.startsWith('/leads');
+        navigate(memberAllowedLink ? notif.link : '/inbox');
+      } else {
+        navigate(notif.link);
+      }
     }
   };
 
@@ -165,6 +230,7 @@ export default function Navbar({ onToggleSidebar, sidebarOpen }) {
   );
 
   return (
+    <>
     <header className="aiveexa-top-navbar">
       {/* Left side: Logo & Hamburger */}
       <div className="aiveexa-top-left">
@@ -379,5 +445,41 @@ export default function Navbar({ onToggleSidebar, sidebarOpen }) {
         </div>
       </div>
     </header>
+
+    {liveToast && (
+      <div
+        className="aiveexa-live-notif-toast shadow-lg"
+        role="status"
+        onClick={() => {
+          const target = liveToast;
+          setLiveToast(null);
+          handleMarkAsRead(target);
+        }}
+      >
+        <div className="aiveexa-live-notif-icon">
+          <i className={`bi ${getNotifIcon(liveToast.type)}`}></i>
+        </div>
+        <div className="flex-grow-1 min-w-0">
+          <div className="fw-bold text-dark text-truncate" style={{ fontSize: '0.84rem' }}>
+            {liveToast.title || 'New Notification'}
+          </div>
+          {liveToast.message && (
+            <div className="text-muted text-truncate mt-1" style={{ fontSize: '0.76rem' }}>
+              {liveToast.message}
+            </div>
+          )}
+        </div>
+        <button
+          type="button"
+          className="btn-close btn-close-sm flex-shrink-0"
+          aria-label="Close notification"
+          onClick={(e) => {
+            e.stopPropagation();
+            setLiveToast(null);
+          }}
+        />
+      </div>
+    )}
+    </>
   );
 }

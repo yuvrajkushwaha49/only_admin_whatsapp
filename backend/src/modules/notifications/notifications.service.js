@@ -1,4 +1,11 @@
 import { executeQuery, isUsingFallback, getMemoryStore } from '../../database/db.js';
+import { emitToTenant } from '../../socket.js';
+
+function isGlobalOrUserNotif(n, bId, uId) {
+  const matchBusiness = !bId || Number(n.business_id) === Number(bId) || n.business_id === null;
+  const matchUser = !uId || !n.user_id || Number(n.user_id) === Number(uId);
+  return matchBusiness && matchUser;
+}
 
 /**
  * Get all notifications for a business / user
@@ -58,7 +65,9 @@ export async function markNotificationAsRead({ id, businessId, userId }) {
   if (isUsingFallback()) {
     const store = getMemoryStore();
     if (!store.notifications) store.notifications = [];
-    const notif = store.notifications.find((n) => n.id === notifId);
+    const notif = store.notifications.find(
+      (n) => n.id === notifId && isGlobalOrUserNotif(n, businessId, userId)
+    );
     if (notif) {
       notif.is_read = true;
     }
@@ -66,10 +75,13 @@ export async function markNotificationAsRead({ id, businessId, userId }) {
   }
 
   try {
-    await executeQuery(
-      `UPDATE notifications SET is_read = TRUE WHERE id = ? AND (business_id = ? OR business_id IS NULL)`,
-      [notifId, businessId]
-    );
+    let sql = `UPDATE notifications SET is_read = TRUE WHERE id = ? AND (business_id = ? OR business_id IS NULL)`;
+    const params = [notifId, businessId];
+    if (userId) {
+      sql += ` AND (user_id = ? OR user_id IS NULL)`;
+      params.push(userId);
+    }
+    await executeQuery(sql, params);
     return { id: notifId, is_read: true };
   } catch (err) {
     console.error('Error marking notification as read in MySQL:', err.message);
@@ -86,7 +98,7 @@ export async function markAllNotificationsAsRead({ businessId, userId }) {
     if (!store.notifications) store.notifications = [];
     const bId = Number(businessId);
     store.notifications.forEach((n) => {
-      if (n.business_id === bId || n.business_id === null) {
+      if (isGlobalOrUserNotif(n, bId, userId)) {
         n.is_read = true;
       }
     });
@@ -94,10 +106,13 @@ export async function markAllNotificationsAsRead({ businessId, userId }) {
   }
 
   try {
-    await executeQuery(
-      `UPDATE notifications SET is_read = TRUE WHERE business_id = ? OR business_id IS NULL`,
-      [businessId]
-    );
+    let sql = `UPDATE notifications SET is_read = TRUE WHERE (business_id = ? OR business_id IS NULL)`;
+    const params = [businessId];
+    if (userId) {
+      sql += ` AND (user_id = ? OR user_id IS NULL)`;
+      params.push(userId);
+    }
+    await executeQuery(sql, params);
     return { success: true };
   } catch (err) {
     console.error('Error marking all notifications as read in MySQL:', err.message);
@@ -108,22 +123,27 @@ export async function markAllNotificationsAsRead({ businessId, userId }) {
 /**
  * Delete a single notification
  */
-export async function deleteNotification({ id, businessId }) {
+export async function deleteNotification({ id, businessId, userId = null }) {
   const notifId = Number(id);
 
   if (isUsingFallback()) {
     const store = getMemoryStore();
     if (store.notifications) {
-      store.notifications = store.notifications.filter((n) => n.id !== notifId);
+      store.notifications = store.notifications.filter(
+        (n) => !(n.id === notifId && isGlobalOrUserNotif(n, businessId, userId))
+      );
     }
     return { success: true };
   }
 
   try {
-    await executeQuery(
-      `DELETE FROM notifications WHERE id = ? AND (business_id = ? OR business_id IS NULL)`,
-      [notifId, businessId]
-    );
+    let sql = `DELETE FROM notifications WHERE id = ? AND (business_id = ? OR business_id IS NULL)`;
+    const params = [notifId, businessId];
+    if (userId) {
+      sql += ` AND (user_id = ? OR user_id IS NULL)`;
+      params.push(userId);
+    }
+    await executeQuery(sql, params);
     return { success: true };
   } catch (err) {
     console.error('Error deleting notification from MySQL:', err.message);
@@ -132,20 +152,28 @@ export async function deleteNotification({ id, businessId }) {
 }
 
 /**
- * Clear all notifications for business
+ * Clear all notifications for current business/user
  */
-export async function clearAllNotifications({ businessId }) {
+export async function clearAllNotifications({ businessId, userId = null }) {
   if (isUsingFallback()) {
     const store = getMemoryStore();
     if (store.notifications) {
       const bId = Number(businessId);
-      store.notifications = store.notifications.filter((n) => n.business_id !== bId);
+      store.notifications = store.notifications.filter(
+        (n) => !isGlobalOrUserNotif(n, bId, userId)
+      );
     }
     return { success: true };
   }
 
   try {
-    await executeQuery(`DELETE FROM notifications WHERE business_id = ?`, [businessId]);
+    let sql = `DELETE FROM notifications WHERE business_id = ?`;
+    const params = [businessId];
+    if (userId) {
+      sql += ` AND (user_id = ? OR user_id IS NULL)`;
+      params.push(userId);
+    }
+    await executeQuery(sql, params);
     return { success: true };
   } catch (err) {
     console.error('Error clearing notifications in MySQL:', err.message);
@@ -165,12 +193,13 @@ export async function createNotification({
   link = null
 }) {
   const now = new Date();
+  let created = null;
 
   if (isUsingFallback()) {
     const store = getMemoryStore();
     if (!store.notifications) store.notifications = [];
     const newId = (store.notifications.length > 0 ? Math.max(...store.notifications.map((n) => n.id || 0)) : 0) + 1;
-    const newNotif = {
+    created = {
       id: newId,
       business_id: businessId ? Number(businessId) : null,
       user_id: userId ? Number(userId) : null,
@@ -181,31 +210,103 @@ export async function createNotification({
       link,
       created_at: now.toISOString()
     };
-    store.notifications.unshift(newNotif);
-    return newNotif;
+    store.notifications.unshift(created);
+  } else {
+    try {
+      const result = await executeQuery(
+        `INSERT INTO notifications (business_id, user_id, title, message, type, is_read, link, created_at)
+         VALUES (?, ?, ?, ?, ?, FALSE, ?, UTC_TIMESTAMP())`,
+        [businessId, userId, title, message, type, link]
+      );
+      created = {
+        id: result.insertId,
+        business_id: businessId ? Number(businessId) : null,
+        user_id: userId ? Number(userId) : null,
+        title,
+        message,
+        type,
+        is_read: false,
+        link,
+        created_at: now.toISOString()
+      };
+    } catch (err) {
+      console.error('Error creating notification in MySQL:', err.message);
+      return null;
+    }
   }
 
-  try {
-    const result = await executeQuery(
-      `INSERT INTO notifications (business_id, user_id, title, message, type, is_read, link, created_at)
-       VALUES (?, ?, ?, ?, ?, FALSE, ?, UTC_TIMESTAMP())`,
-      [businessId, userId, title, message, type, link]
-    );
-    return {
-      id: result.insertId,
-      business_id: businessId,
-      user_id: userId,
+  if (created && businessId) {
+    try {
+      emitToTenant(Number(businessId), 'notification', created);
+    } catch (_) {}
+  }
+
+  return created;
+}
+
+/**
+ * Notify workspace owners/admins and (optionally) a specific assigned user.
+ * Keeps Lead / Inbox alerts scoped so unrelated members do not see unallotted leads.
+ */
+export async function notifyLeadOrInboxUsers({
+  businessId,
+  assignedUserId = null,
+  includeOwnersAndAdmins = true,
+  title,
+  message,
+  type = 'info',
+  link = null
+}) {
+  const numBusinessId = Number(businessId);
+  if (!numBusinessId || !title) return [];
+
+  const targetIds = new Set();
+  if (assignedUserId) {
+    targetIds.add(Number(assignedUserId));
+  }
+
+  if (includeOwnersAndAdmins) {
+    try {
+      if (isUsingFallback()) {
+        const store = getMemoryStore();
+        (store.users || []).forEach((u) => {
+          const role = String(u.role || '').toLowerCase();
+          const status = String(u.status || 'active').toLowerCase();
+          if (
+            Number(u.business_id) === numBusinessId &&
+            (role === 'owner' || role === 'admin') &&
+            status !== 'suspended'
+          ) {
+            targetIds.add(Number(u.id));
+          }
+        });
+      } else {
+        const rows = await executeQuery(
+          `SELECT id FROM users WHERE business_id = ? AND role IN ('owner', 'admin') AND (status IS NULL OR status != 'suspended')`,
+          [numBusinessId]
+        );
+        (rows || []).forEach((r) => {
+          if (r.id) targetIds.add(Number(r.id));
+        });
+      }
+    } catch (_) {}
+  }
+
+  if (targetIds.size === 0) return [];
+
+  const results = [];
+  for (const uid of targetIds) {
+    const item = await createNotification({
+      businessId: numBusinessId,
+      userId: uid,
       title,
       message,
       type,
-      is_read: false,
-      link,
-      created_at: now.toISOString()
-    };
-  } catch (err) {
-    console.error('Error creating notification in MySQL:', err.message);
-    return null;
+      link
+    });
+    if (item) results.push(item);
   }
+  return results;
 }
 
 export default {
@@ -214,5 +315,6 @@ export default {
   markAllNotificationsAsRead,
   deleteNotification,
   clearAllNotifications,
-  createNotification
+  createNotification,
+  notifyLeadOrInboxUsers
 };

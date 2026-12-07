@@ -5,6 +5,7 @@ import { resolveSendMediaObject, getDefaultFallbackMediaUrl } from '../whatsapp/
 import { normalizePhone } from '../../utils/phone.js';
 import logger from '../../utils/logger.js';
 import { emitToTenant, emitToConversation } from '../../socket.js';
+import { notifyLeadOrInboxUsers } from '../notifications/notifications.service.js';
 
 function isAssignedOnlyRole(user) {
   const role = String(user?.role || '').toLowerCase();
@@ -1137,6 +1138,21 @@ export async function assignConversation(businessId, user, conversationId, targe
 
     saveMemoryStore();
     emitToTenant(numBusinessId, 'inbox:conversation_updated', { conversation: conv });
+    if (targetId && Number(prevAssigned || 0) !== Number(targetId)) {
+      const contact = (store.contacts || []).find((c) => Number(c.id) === Number(conv.contact_id));
+      const contactLabel = contact
+        ? `${contact.first_name || ''} ${contact.last_name || ''}`.trim() || conv.customer_phone
+        : conv.customer_phone;
+      await notifyLeadOrInboxUsers({
+        businessId: numBusinessId,
+        assignedUserId: targetId,
+        includeOwnersAndAdmins: false,
+        title: 'Inbox Chat Allotted to You',
+        message: `${contactLabel || 'Customer'} (${conv.customer_phone || ''}) has been assigned to you.`,
+        type: 'info',
+        link: `/inbox?phone=${encodeURIComponent(conv.customer_phone || '')}`
+      });
+    }
     return conv;
   }
 
@@ -1167,6 +1183,20 @@ export async function assignConversation(businessId, user, conversationId, targe
     } catch (_) {}
   }
   emitToTenant(numBusinessId, 'inbox:conversation_updated', { conversation: updated });
+  if (targetId && updated) {
+    const contactLabel = updated.contact
+      ? `${updated.contact.first_name || ''} ${updated.contact.last_name || ''}`.trim() || updated.customer_phone
+      : updated.customer_phone;
+    await notifyLeadOrInboxUsers({
+      businessId: numBusinessId,
+      assignedUserId: targetId,
+      includeOwnersAndAdmins: false,
+      title: 'Inbox Chat Allotted to You',
+      message: `${contactLabel || 'Customer'} (${updated.customer_phone || ''}) has been assigned to you.`,
+      type: 'info',
+      link: `/inbox?phone=${encodeURIComponent(updated.customer_phone || '')}`
+    });
+  }
   return updated;
 }
 
@@ -1215,6 +1245,21 @@ export async function updateStatus(businessId, user, conversationId, status) {
 
     saveMemoryStore();
     emitToTenant(numBusinessId, 'inbox:conversation_updated', { conversation: conv });
+    if (targetId && Number(prevAssigned || 0) !== Number(targetId)) {
+      const contact = (store.contacts || []).find((c) => Number(c.id) === Number(conv.contact_id));
+      const contactLabel = contact
+        ? `${contact.first_name || ''} ${contact.last_name || ''}`.trim() || conv.customer_phone
+        : conv.customer_phone;
+      await notifyLeadOrInboxUsers({
+        businessId: numBusinessId,
+        assignedUserId: targetId,
+        includeOwnersAndAdmins: false,
+        title: 'Inbox Chat Allotted to You',
+        message: `${contactLabel || 'Customer'} (${conv.customer_phone || ''}) has been assigned to you.`,
+        type: 'info',
+        link: `/inbox?phone=${encodeURIComponent(conv.customer_phone || '')}`
+      });
+    }
     return conv;
   }
 
@@ -1245,6 +1290,20 @@ export async function updateStatus(businessId, user, conversationId, status) {
     } catch (_) {}
   }
   emitToTenant(numBusinessId, 'inbox:conversation_updated', { conversation: updated });
+  if (targetId && updated) {
+    const contactLabel = updated.contact
+      ? `${updated.contact.first_name || ''} ${updated.contact.last_name || ''}`.trim() || updated.customer_phone
+      : updated.customer_phone;
+    await notifyLeadOrInboxUsers({
+      businessId: numBusinessId,
+      assignedUserId: targetId,
+      includeOwnersAndAdmins: false,
+      title: 'Inbox Chat Allotted to You',
+      message: `${contactLabel || 'Customer'} (${updated.customer_phone || ''}) has been assigned to you.`,
+      type: 'info',
+      link: `/inbox?phone=${encodeURIComponent(updated.customer_phone || '')}`
+    });
+  }
   return updated;
 }
 

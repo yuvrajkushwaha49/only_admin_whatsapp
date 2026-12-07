@@ -29,8 +29,12 @@ export default function LeadManager() {
   const outletContext = useOutletContext();
   const onToggleSidebar = outletContext?.onToggleSidebar;
   const { user, isSuperAdmin } = useAuth();
-  const canDelete = Boolean((isSuperAdmin && isSuperAdmin()) || ['superadmin', 'owner', 'admin', 'marketer'].includes(user?.role));
-  const canExport = Boolean((isSuperAdmin && isSuperAdmin()) || ['superadmin', 'owner'].includes(String(user?.role || '').toLowerCase()));
+  const normalizedRole = String(user?.role || '').toLowerCase();
+  const isSuper = Boolean(isSuperAdmin && isSuperAdmin());
+  const isMemberOnly = normalizedRole === 'agent' || normalizedRole === 'marketer';
+  const canManageLeadsSettings = Boolean(isSuper || ['superadmin', 'owner', 'admin'].includes(normalizedRole));
+  const canDelete = Boolean(isSuper || ['superadmin', 'owner', 'admin', 'marketer'].includes(normalizedRole));
+  const canExport = Boolean(isSuper || ['superadmin', 'owner'].includes(normalizedRole));
 
   const [activeView, setActiveView] = useState(
     searchParams.get('tab') === 'keywords' || searchParams.get('tab') === 'settings' ? 'settings' : 'leads'
@@ -75,6 +79,10 @@ export default function LeadManager() {
   const [uploadingLeads, setUploadingLeads] = useState(false);
   const [exportingLeads, setExportingLeads] = useState(false);
   const uploadInputRef = useRef(null);
+  const userRef = useRef(user);
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
 
   const loadMetadata = async () => {
     const [teamList, campRes, metaRes] = await Promise.all([
@@ -142,6 +150,12 @@ export default function LeadManager() {
     const handleLeadAutoCapture = (payload) => {
       loadLeads(1);
       if (payload?.matchedKeyword && payload?.lead?.name) {
+        const currentUser = userRef.current;
+        const currentRole = String(currentUser?.role || '').toLowerCase();
+        const restrictedMember = currentRole === 'agent' || currentRole === 'marketer';
+        if (restrictedMember && Number(payload.lead.assigned_to) !== Number(currentUser?.id)) {
+          return;
+        }
         setFeedback({
           type: 'success',
           text: `New reply captured (${payload.trigger === 'button' ? 'button' : 'keyword'} "${payload.matchedKeyword}"): ${payload.lead.name} added to Customer Leads.`
@@ -424,41 +438,45 @@ export default function LeadManager() {
             </div>
           </div>
           <div className="d-flex align-items-center gap-2 flex-wrap">
-            <button
-              type="button"
-              onClick={() => switchView('settings')}
-              className="btn btn-light d-inline-flex align-items-center gap-2 fw-semibold"
-              style={{
-                borderRadius: '10px',
-                border: '1px solid rgba(255,255,255,0.45)',
-                padding: '0.58rem 1rem',
-                fontSize: '0.88rem',
-                color: '#065f46'
-              }}
-            >
-              <i className="bi bi-key"></i>
-              <span>Capture Keywords</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setUploadError('');
-                setUploadFileName('');
-                setUploadRows([]);
-                setShowUploadModal(true);
-              }}
-              className="btn btn-light d-inline-flex align-items-center gap-2 fw-semibold"
-              style={{
-                borderRadius: '10px',
-                border: '1px solid rgba(255,255,255,0.45)',
-                padding: '0.58rem 1rem',
-                fontSize: '0.88rem',
-                color: '#065f46'
-              }}
-            >
-              <i className="bi bi-upload"></i>
-              <span>Upload Leads</span>
-            </button>
+            {canManageLeadsSettings && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => switchView('settings')}
+                  className="btn btn-light d-inline-flex align-items-center gap-2 fw-semibold"
+                  style={{
+                    borderRadius: '10px',
+                    border: '1px solid rgba(255,255,255,0.45)',
+                    padding: '0.58rem 1rem',
+                    fontSize: '0.88rem',
+                    color: '#065f46'
+                  }}
+                >
+                  <i className="bi bi-key"></i>
+                  <span>Capture Keywords</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUploadError('');
+                    setUploadFileName('');
+                    setUploadRows([]);
+                    setShowUploadModal(true);
+                  }}
+                  className="btn btn-light d-inline-flex align-items-center gap-2 fw-semibold"
+                  style={{
+                    borderRadius: '10px',
+                    border: '1px solid rgba(255,255,255,0.45)',
+                    padding: '0.58rem 1rem',
+                    fontSize: '0.88rem',
+                    color: '#065f46'
+                  }}
+                >
+                  <i className="bi bi-upload"></i>
+                  <span>Upload Leads</span>
+                </button>
+              </>
+            )}
             {canExport && (
               <button
                 type="button"
@@ -609,20 +627,22 @@ export default function LeadManager() {
               </select>
             </div>
 
-            <div className="col-6 col-md-3 col-lg">
-              <select
-                className="form-select form-select-sm"
-                style={{ borderRadius: '10px', borderColor: '#E5EAF2', padding: '0.5rem 0.75rem' }}
-                value={assignedFilter}
-                onChange={(e) => setAssignedFilter(e.target.value)}
-              >
-                <option value="all">All agents</option>
-                <option value="unassigned">Unassigned</option>
-                {agents.map((ag) => (
-                  <option key={ag.id} value={ag.id}>{ag.name || ag.email}</option>
-                ))}
-              </select>
-            </div>
+            {!isMemberOnly && (
+              <div className="col-6 col-md-3 col-lg">
+                <select
+                  className="form-select form-select-sm"
+                  style={{ borderRadius: '10px', borderColor: '#E5EAF2', padding: '0.5rem 0.75rem' }}
+                  value={assignedFilter}
+                  onChange={(e) => setAssignedFilter(e.target.value)}
+                >
+                  <option value="all">All agents</option>
+                  <option value="unassigned">Unassigned</option>
+                  {agents.map((ag) => (
+                    <option key={ag.id} value={ag.id}>{ag.name || ag.email}</option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             <div className="col-6 col-md-3 col-lg">
               <select
@@ -717,8 +737,12 @@ export default function LeadManager() {
                   <tr>
                     <td colSpan="10" className="text-center py-5 text-muted">
                       <i className="bi bi-person-vcard fs-1 text-secondary d-block mb-2"></i>
-                      <h5>No Leads Found</h5>
-                      <p className="small mb-3">Add customer leads and open WhatsApp conversations straight from here.</p>
+                      <h5>{isMemberOnly ? 'No Allotted Leads Found' : 'No Leads Found'}</h5>
+                      <p className="small mb-3">
+                        {isMemberOnly
+                          ? 'Leads allotted to you will appear here. You can also add your own lead below.'
+                          : 'Add customer leads and open WhatsApp conversations straight from here.'}
+                      </p>
                       <button
                         type="button"
                         onClick={() => {
@@ -906,6 +930,7 @@ export default function LeadManager() {
         isOpen={showAddModal}
         mode="create"
         agents={agents}
+        canAssign={!isMemberOnly}
         saving={savingLead}
         error={modalError}
         onClose={() => setShowAddModal(false)}

@@ -1,6 +1,45 @@
 import { executeQuery, isUsingFallback, getMemoryStore, saveMemoryStore } from '../../database/db.js';
 import logger from '../../utils/logger.js';
 import { emitToTenant, emitToConversation } from '../../socket.js';
+import { notifyLeadOrInboxUsers } from '../notifications/notifications.service.js';
+
+async function notifyInboundInboxLead({
+  businessId,
+  conversation,
+  contact,
+  phone,
+  contactName,
+  messageBody,
+  isNewConversation
+}) {
+  try {
+    const displayName = String(contactName || phone || 'Customer').trim();
+    const rawBody = String(messageBody || '').trim();
+    const preview = rawBody.length > 90 ? `${rawBody.slice(0, 90)}...` : rawBody;
+    const title = isNewConversation
+      ? `New Lead in Inbox: ${displayName}`
+      : `New Inbox Message: ${displayName}`;
+    const message = preview
+      ? `${preview} (${phone})`
+      : `Incoming WhatsApp message from ${phone}`;
+
+    const linkParams = new URLSearchParams();
+    if (contact?.id) linkParams.set('contactId', String(contact.id));
+    if (phone) linkParams.set('phone', String(phone));
+    if (displayName) linkParams.set('name', displayName);
+
+    await notifyLeadOrInboxUsers({
+      businessId,
+      assignedUserId: conversation?.assigned_user_id || contact?.assigned_user_id || null,
+      title,
+      message,
+      type: isNewConversation ? 'success' : 'info',
+      link: `/inbox?${linkParams.toString()}`
+    });
+  } catch (err) {
+    logger.warn(`[Webhook] Failed to emit inbox notification: ${err.message}`);
+  }
+}
 
 export function verifyChallenge(mode, token, challenge) {
   const verifyToken = process.env.META_WEBHOOK_VERIFY_TOKEN || 'campaignflow_secure_webhook_token_2026';
@@ -604,7 +643,7 @@ export async function processWebhookPayload(payload) {
                 whatsapp_account_id: matchedAccountId,
                 contact_id: contact.id,
                 customer_phone: from,
-                assigned_user_id: null,
+                assigned_user_id: contact?.assigned_user_id || null,
                 status: 'open',
                 unread_count: 1,
                 last_message_id: null,
@@ -681,6 +720,16 @@ export async function processWebhookPayload(payload) {
               emitToTenant(matchedBusinessId, 'inbox:new_message', payloadData);
               emitToTenant(matchedBusinessId, 'inbox:conversation_updated', { conversation: payloadData.conversation });
 
+              await notifyInboundInboxLead({
+                businessId: matchedBusinessId,
+                conversation,
+                contact,
+                phone: from,
+                contactName: payloadData.conversation.contact.name,
+                messageBody: textBody,
+                isNewConversation
+              });
+
               // Trigger Conversational Automation Engine & Auto Lead Capture if not opted-out
               if (!isOptOut) {
                 try {
@@ -718,7 +767,7 @@ export async function processWebhookPayload(payload) {
             try {
               // 1. Find or create contact
               let contactRows = await executeQuery(
-                'SELECT id, first_name, last_name, phone, tags FROM contacts WHERE business_id = ? AND phone = ? LIMIT 1',
+                'SELECT id, first_name, last_name, phone, tags, assigned_user_id FROM contacts WHERE business_id = ? AND phone = ? LIMIT 1',
                 [matchedBusinessId, from]
               );
 
@@ -770,14 +819,16 @@ export async function processWebhookPayload(payload) {
 
               let conversationId = null;
               let conversation = null;
+              const isNewConversation = !convRows || convRows.length === 0;
 
-              if (!convRows || convRows.length === 0) {
+              if (isNewConversation) {
+                const initialAssignedId = contactObj?.assigned_user_id || null;
                 const insertConv = await executeQuery(
                   `INSERT INTO whatsapp_conversations 
-                   (business_id, whatsapp_account_id, contact_id, customer_phone, status, unread_count, 
+                   (business_id, whatsapp_account_id, contact_id, customer_phone, assigned_user_id, status, unread_count, 
                     last_message_text, last_message_at, last_incoming_message_at, service_window_expires_at, created_at, updated_at)
-                   VALUES (?, ?, ?, ?, 'open', 1, ?, NOW(), NOW(), ?, NOW(), NOW())`,
-                  [matchedBusinessId, matchedAccountId, contactId, from, textBody, windowExpiresAt]
+                   VALUES (?, ?, ?, ?, ?, 'open', 1, ?, NOW(), NOW(), ?, NOW(), NOW())`,
+                  [matchedBusinessId, matchedAccountId, contactId, from, initialAssignedId, textBody, windowExpiresAt]
                 );
                 conversationId = insertConv.insertId;
               } else {
@@ -849,6 +900,16 @@ export async function processWebhookPayload(payload) {
 
                 emitToTenant(matchedBusinessId, 'inbox:new_message', socketPayload);
                 emitToTenant(matchedBusinessId, 'inbox:conversation_updated', { conversation: socketPayload.conversation });
+
+                await notifyInboundInboxLead({
+                  businessId: matchedBusinessId,
+                  conversation,
+                  contact: contactObj,
+                  phone: from,
+                  contactName: socketPayload.conversation.contact.name,
+                  messageBody: textBody,
+                  isNewConversation
+                });
 
                 // Trigger Conversational Automation Engine & Auto Lead Capture if not opted-out
                 if (!isOptOut) {

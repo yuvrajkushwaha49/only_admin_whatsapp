@@ -15,6 +15,7 @@ export default function LeadFormModal({
   mode = 'create',
   initialLead = null,
   agents = [],
+  canAssign = true,
   saving = false,
   error = '',
   onClose,
@@ -240,23 +241,25 @@ export default function LeadFormModal({
                 </select>
               </div>
 
-              <div className="col-12 col-sm-6">
-                <label className="form-label small fw-bold text-dark mb-1">
-                  Assign To
-                </label>
-                <select
-                  className="form-select"
-                  value={assignedTo}
-                  onChange={(e) => setAssignedTo(e.target.value)}
-                >
-                  <option value="">Unassigned</option>
-                  {agents.map((ag) => (
-                    <option key={ag.id} value={ag.id}>
-                      {ag.name || ag.email}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {canAssign && (
+                <div className="col-12 col-sm-6">
+                  <label className="form-label small fw-bold text-dark mb-1">
+                    Assign To
+                  </label>
+                  <select
+                    className="form-select"
+                    value={assignedTo}
+                    onChange={(e) => setAssignedTo(e.target.value)}
+                  >
+                    <option value="">Unassigned</option>
+                    {agents.map((ag) => (
+                      <option key={ag.id} value={ag.id}>
+                        {ag.name || ag.email}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div className="col-12 mt-3 pt-2 border-top">
                 <div className="resend-section-title mb-2">Business Details (optional)</div>
