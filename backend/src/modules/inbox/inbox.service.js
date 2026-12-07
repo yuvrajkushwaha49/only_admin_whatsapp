@@ -1,5 +1,5 @@
 import { executeQuery, isUsingFallback, getMemoryStore, saveMemoryStore } from '../../database/db.js';
-import { MetaCloudApiClient } from '../whatsapp/metaClient.js';
+import { MetaCloudApiClient, normalizeMetaToken } from '../whatsapp/metaClient.js';
 import { getAccountWithCredentials } from '../whatsapp/whatsapp.service.js';
 import { resolveSendMediaObject, getDefaultFallbackMediaUrl } from '../whatsapp/templateMediaHelper.js';
 import { normalizePhone } from '../../utils/phone.js';
@@ -35,14 +35,9 @@ async function getClientForBusiness(businessId, accountId = null) {
     } catch (_) {}
   }
 
-  const normalizeEnvToken = (raw) => {
-    const s = String(raw || '').trim();
-    return s && !s.includes(':') && !s.startsWith('placeholder') && !s.includes('mock_') && !s.includes('your_') ? s : null;
-  };
-
   let tokenToUse = authAccount?.decryptedToken;
   if (!tokenToUse || tokenToUse.includes('mock_') || tokenToUse === 'null') {
-    tokenToUse = normalizeEnvToken(
+    tokenToUse = normalizeMetaToken(
       process.env.META_ACCESS_TOKEN || process.env.WHATSAPP_TOKEN || process.env.SYSTEM_USER_ACCESS_TOKEN
     );
   }

@@ -84,8 +84,19 @@ export function isNumberAllocatedToTenant(candidateId, candidatePhone, allowedLi
   });
 }
 
+export function sanitizeMetaToken(token) {
+  let clean = String(token || '').trim();
+  if (!clean) return '';
+  if ((clean.startsWith('"') && clean.endsWith('"')) || (clean.startsWith("'") && clean.endsWith("'"))) {
+    clean = clean.slice(1, -1).trim();
+  }
+  clean = clean.replace(/^(?:META_ACCESS_TOKEN|WHATSAPP_TOKEN|SYSTEM_USER_ACCESS_TOKEN)\s*=\s*/i, '').trim();
+  clean = clean.replace(/^Bearer\s+/i, '').trim();
+  return clean;
+}
+
 export function isUsableMetaToken(token) {
-  const clean = String(token || '').trim();
+  const clean = sanitizeMetaToken(token);
   if (
     !clean ||
     clean === 'null' ||
@@ -1600,7 +1611,7 @@ export async function getAccountWithCredentials(businessId, accountId = null) {
 
   // Include configured .env System User Token(s) in clean fallback pool
   for (const rawEnv of [process.env.META_ACCESS_TOKEN, process.env.WHATSAPP_TOKEN, process.env.SYSTEM_USER_ACCESS_TOKEN]) {
-    const envToken = String(rawEnv || '').trim();
+    const envToken = sanitizeMetaToken(rawEnv);
     if (isUsableMetaToken(envToken) && !candidatePool.includes(envToken)) {
       candidatePool.push(envToken);
     }

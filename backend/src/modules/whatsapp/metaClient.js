@@ -32,37 +32,45 @@ export function verifyMetaSignature(rawBody, signatureHeader, appSecret) {
   return crypto.timingSafeEqual(Buffer.from(signature, 'hex'), Buffer.from(digest, 'hex'));
 }
 
+export function normalizeMetaToken(raw) {
+  let s = String(raw || '').trim();
+  if (!s) return null;
+  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+    s = s.slice(1, -1).trim();
+  }
+  s = s.replace(/^(?:META_ACCESS_TOKEN|WHATSAPP_TOKEN|SYSTEM_USER_ACCESS_TOKEN)\s*=\s*/i, '').trim();
+  s = s.replace(/^Bearer\s+/i, '').trim();
+  if (!s || s === 'null' || s === 'undefined' || /\s/.test(s) || s.includes(':') || s.startsWith('placeholder') || s.includes('mock_') || s.includes('your_')) {
+    return null;
+  }
+  return s;
+}
+
 /**
  * Meta Cloud API Client with resilient Fallback Mock Mode
  */
 export class MetaCloudApiClient {
   constructor(accessToken, phoneNumberId, wabaId, fallbackTokens = []) {
-    this.accessToken = accessToken;
+    const cleanPrimary = normalizeMetaToken(accessToken) || accessToken;
+    this.accessToken = cleanPrimary;
     this.phoneNumberId = phoneNumberId;
     this.wabaId = wabaId;
-    this.fallbackTokens = Array.isArray(fallbackTokens) ? fallbackTokens.filter(Boolean) : [];
-    this.isMock = !accessToken ||
-      accessToken.startsWith('placeholder') ||
-      accessToken.startsWith('mock_') ||
-      accessToken.startsWith('EAAMockToken_') ||
+    this.fallbackTokens = Array.isArray(fallbackTokens) ? fallbackTokens.map(normalizeMetaToken).filter(Boolean) : [];
+    this.isMock = !cleanPrimary ||
+      String(cleanPrimary).startsWith('placeholder') ||
+      String(cleanPrimary).startsWith('mock_') ||
+      String(cleanPrimary).startsWith('EAAMockToken_') ||
       process.env.NODE_ENV === 'test';
   }
 
   getCandidateFallbackTokens() {
-    const normalize = (t) => {
-      const s = String(t || '').trim();
-      if (!s || s === 'null' || s === 'undefined' || s.includes(':') || s.startsWith('placeholder') || s.includes('mock_') || s.includes('your_')) {
-        return null;
-      }
-      return s;
-    };
     const pool = [
       ...this.fallbackTokens,
       process.env.META_ACCESS_TOKEN,
       process.env.WHATSAPP_TOKEN,
       process.env.SYSTEM_USER_ACCESS_TOKEN
     ]
-      .map(normalize)
+      .map(normalizeMetaToken)
       .filter((t) => t && t !== this.accessToken);
     return Array.from(new Set(pool));
   }
@@ -72,12 +80,13 @@ export class MetaCloudApiClient {
     const errResp = error?.response?.data?.error;
     const msg = String(errResp?.message || error?.message || '');
     const errCode = Number(errResp?.code);
-    const isExplicitTokenAuthMsg = /access token|session has expired|oauth access token|cannot parse access token|validating application/i.test(msg);
+    const isExplicitTokenAuthMsg = /access token|session has expired|oauth access token|cannot parse access token|validating application|paid message account|viewer cannot access/i.test(msg);
     return (
       status === 401 ||
       status === 403 ||
       errCode === 190 ||
       errCode === 102 ||
+      errCode === 10 ||
       errCode === 0 ||
       (errResp?.type === 'OAuthException' && isExplicitTokenAuthMsg) ||
       isExplicitTokenAuthMsg
@@ -87,7 +96,11 @@ export class MetaCloudApiClient {
   formatMetaError(error) {
     const errData = error?.response?.data;
     const metaErr = errData?.error;
+    const errCode = Number(metaErr?.code);
     const rawMsg = metaErr?.error_user_msg || metaErr?.message || error?.message || 'Meta API error';
+    if (errCode === 10 || /paid message account/i.test(rawMsg)) {
+      return `[Meta Code 10] ${rawMsg} — Assign your System User with Full Control to this Messaging / Paid Message Account in Meta Business Settings, regenerate the System User Token, and update META_ACCESS_TOKEN or reconnect on /connect.`;
+    }
     if (this.isMetaAuthError(error)) {
       const codeStr = metaErr?.code !== undefined ? `Meta Code ${metaErr.code}` : `HTTP ${error?.response?.status || 401}`;
       return `[${codeStr}] ${rawMsg} — Access token expired or lacks WhatsApp messaging permission. Update META_ACCESS_TOKEN in backend/.env or reconnect WhatsApp on /connect.`;
