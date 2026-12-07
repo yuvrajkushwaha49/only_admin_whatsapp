@@ -17,7 +17,15 @@ export default function WhatsAppConnectButton({
   const [fbSdkReady, setFbSdkReady] = useState(false);
   const sessionDataRef = useRef({});
   const sessionWaiterRef = useRef(null);
-  const forceOAuthPopupRef = useRef(false);
+  const forceOAuthPopupRef = useRef(
+    (() => {
+      try {
+        return sessionStorage.getItem('wa_prefer_full_oauth_popup') === '1';
+      } catch (_) {
+        return false;
+      }
+    })()
+  );
 
   // 1. Fetch Meta App ID & Embedded Signup Config ID from backend
   useEffect(() => {
@@ -179,12 +187,12 @@ export default function WhatsAppConnectButton({
         }
       );
     } else {
-      // 2. Direct Popup Window: Works everywhere including http://localhost without SDK HTTP blocks
+      // 2. Direct Popup Window: Works everywhere including http://localhost and grants full WhatsApp scopes directly
       const extrasPayload = {
         sessionInfoVersion: '3',
         ...(fbConfig?.businessId ? { setup: { business: { id: fbConfig.businessId } } } : {})
       };
-      const fbDialogUrl = `https://www.facebook.com/v21.0/dialog/oauth?client_id=${appId}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=whatsapp_business_management,whatsapp_business_messaging&response_type=code&extras=${encodeURIComponent(JSON.stringify(extrasPayload))}`;
+      const fbDialogUrl = `https://www.facebook.com/v21.0/dialog/oauth?client_id=${appId}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=whatsapp_business_management,whatsapp_business_messaging&auth_type=rerequest&response_type=code&extras=${encodeURIComponent(JSON.stringify(extrasPayload))}`;
       
       const width = 640;
       const height = 750;
@@ -220,6 +228,9 @@ export default function WhatsAppConnectButton({
       const res = await api.post('/whatsapp/accounts/connect/complete', payload);
       if (res.data?.success) {
         forceOAuthPopupRef.current = false;
+        try {
+          sessionStorage.removeItem('wa_prefer_full_oauth_popup');
+        } catch (_) {}
         if (onSuccess) onSuccess(res.data.data);
       }
     } catch (err) {
@@ -227,6 +238,9 @@ export default function WhatsAppConnectButton({
       const errCode = err.response?.data?.error?.code;
       if (errCode === 'MISSING_WABA_ACCESS') {
         forceOAuthPopupRef.current = true;
+        try {
+          sessionStorage.setItem('wa_prefer_full_oauth_popup', '1');
+        } catch (_) {}
       }
       const errMsg = err.response?.data?.error?.message || err.response?.data?.message || err.message || 'Failed to complete WhatsApp onboarding';
       if (onError) onError(errMsg);

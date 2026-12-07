@@ -229,10 +229,11 @@ export async function completeEmbeddedSignup(businessId, payload = {}) {
   }
 
   // 1. Resolve Meta Access Token (from OAuth code or direct token)
-  let accessToken = rawToken;
+  const isOAuthCodeConnect = Boolean(code);
+  let accessToken = sanitizeMetaToken(rawToken);
   if (!accessToken) {
     const tokenData = await MetaCloudApiClient.exchangeCodeForToken(code, effectiveRedirectUri);
-    accessToken = tokenData.access_token;
+    accessToken = sanitizeMetaToken(tokenData.access_token);
   }
   let effectiveAccessToken = accessToken;
 
@@ -306,38 +307,48 @@ export async function completeEmbeddedSignup(businessId, payload = {}) {
     } catch (_) {}
   }
 
-  // Gather verified workspace / System User tokens for reconnect & Tech Provider asset-sharing recovery
-  // (e.g. when Embedded Signup config_id only returns whatsapp_business_manage_events on the short-lived user token)
+  // Gather verified workspace / System User tokens ONLY for Tech Provider asset-sharing recovery
+  // (never overwrite a fresh OAuth connect with an old stale DB token!)
   const envToken = sanitizeMetaToken(process.env.META_ACCESS_TOKEN || process.env.WHATSAPP_TOKEN || process.env.SYSTEM_USER_ACCESS_TOKEN || '');
   const recoveryTokens = [];
   if (isUsableMetaToken(envToken)) {
     recoveryTokens.push(envToken);
   }
-  for (const acct of existingAccounts) {
-    if (acct.access_token_encrypted) {
-      const dec = sanitizeMetaToken(decryptToken(acct.access_token_encrypted));
-      if (isUsableMetaToken(dec) && !recoveryTokens.includes(dec)) {
-        recoveryTokens.push(dec);
+  if (!isOAuthCodeConnect) {
+    for (const acct of existingAccounts) {
+      if (acct.access_token_encrypted) {
+        const dec = sanitizeMetaToken(decryptToken(acct.access_token_encrypted));
+        if (isUsableMetaToken(dec) && !recoveryTokens.includes(dec)) {
+          recoveryTokens.push(dec);
+        }
       }
     }
   }
 
   // If frontend sent targetWabaId (Tech Provider asset sharing) but user token lacks WABA read scope, switch to verified recovery token
   if (targetWabaId && !(await canTokenAccessWaba(effectiveAccessToken, targetWabaId))) {
+    let recovered = false;
     for (const cand of recoveryTokens) {
       if (await canTokenAccessWaba(cand, targetWabaId)) {
         effectiveAccessToken = cand;
+        recovered = true;
         logger.info(`[EmbeddedSignup] Verified WABA ID ${targetWabaId} via workspace/system token after OAuth authorization`);
         break;
       }
     }
+    if (!recovered && isOAuthCodeConnect && isFbSdk) {
+      const err = new Error('WhatsApp Business Account permissions were not granted by Meta Embedded Signup config. Please click "Connect your WhatsApp API" again to grant full WhatsApp permissions and save the new access token.');
+      err.statusCode = 400;
+      err.code = 'MISSING_WABA_ACCESS';
+      throw err;
+    }
   }
 
-  // Reconnect recovery: probe existing workspace WABA rows against fresh OAuth token, stored encrypted token, or configured System User token
-  if (!targetWabaId) {
+  // Reconnect recovery: ONLY when not replacing via fresh OAuth code (or let fresh OAuth fail with MISSING_WABA_ACCESS so full-scope popup runs)
+  if (!targetWabaId && !isOAuthCodeConnect) {
     for (const acct of existingAccounts) {
       const acctDec = acct.access_token_encrypted ? sanitizeMetaToken(decryptToken(acct.access_token_encrypted)) : null;
-      const candidateOrder = [sanitizeMetaToken(accessToken), envToken, acctDec].filter((t, idx, arr) => isUsableMetaToken(t) && arr.indexOf(t) === idx);
+      const candidateOrder = [accessToken, envToken, acctDec].filter((t, idx, arr) => isUsableMetaToken(t) && arr.indexOf(t) === idx);
       for (const cand of candidateOrder) {
         if (await canTokenAccessWaba(cand, acct.waba_id)) {
           targetWabaId = String(acct.waba_id);
@@ -353,8 +364,8 @@ export async function completeEmbeddedSignup(businessId, payload = {}) {
     }
   }
 
-  // Platform System User Token recovery: if tenant had no previous row (or its WABA moved), discover WABAs using envToken and match strictly
-  if (!targetWabaId && isUsableMetaToken(envToken)) {
+  // Platform System User Token recovery ONLY for non-OAuth direct connect
+  if (!targetWabaId && !isOAuthCodeConnect && isUsableMetaToken(envToken)) {
     try {
       const sysDiscovery = await MetaCloudApiClient.discoverAllWabasAndNumbers(envToken);
       const allowUnfilteredFirst = Boolean(SINGLE_COMPANY_MODE && !hasAllocatedNumbers);
@@ -382,10 +393,14 @@ export async function completeEmbeddedSignup(businessId, payload = {}) {
   }
 
   if (!targetWabaId) {
-    const err = new Error('WhatsApp Business Account (WABA) access was not granted by Meta OAuth. Please ensure WhatsApp permissions (whatsapp_business_management) are enabled in your Meta App Login Configuration or retry using full WhatsApp authorization.');
+    const err = new Error('WhatsApp Business Account (WABA) access was not granted by Meta OAuth. Please retry "Connect your WhatsApp API" to grant full WhatsApp permissions (whatsapp_business_management & whatsapp_business_messaging) so a new access token is saved.');
     err.statusCode = 400;
     err.code = 'MISSING_WABA_ACCESS';
     throw err;
+  }
+
+  if (effectiveAccessToken === accessToken) {
+    logger.info(`🔑 [EmbeddedSignup] Saving fresh Meta OAuth access token to database for Business #${numBusinessId}`);
   }
 
   const encryptedToken = encryptToken(effectiveAccessToken);
