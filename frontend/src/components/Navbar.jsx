@@ -41,16 +41,64 @@ export default function Navbar({ onToggleSidebar, sidebarOpen }) {
   const profileRef = useRef(null);
   const userRef = useRef(user);
   const toastTimerRef = useRef(null);
+  const audioCtxRef = useRef(null);
+  const audioUnlockedRef = useRef(false);
 
   useEffect(() => {
     userRef.current = user;
   }, [user]);
 
-  const playNotificationSound = useCallback(() => {
+  useEffect(() => {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return undefined;
+
+    const unlockAudio = () => {
+      audioUnlockedRef.current = true;
+      try {
+        if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
+          audioCtxRef.current = new AudioCtx();
+        }
+        if (audioCtxRef.current.state === 'suspended') {
+          audioCtxRef.current.resume().catch(() => {});
+        }
+      } catch (_) {}
+      window.removeEventListener('pointerdown', unlockAudio, true);
+      window.removeEventListener('keydown', unlockAudio, true);
+      window.removeEventListener('touchstart', unlockAudio, true);
+    };
+
+    window.addEventListener('pointerdown', unlockAudio, { capture: true, passive: true });
+    window.addEventListener('keydown', unlockAudio, { capture: true, passive: true });
+    window.addEventListener('touchstart', unlockAudio, { capture: true, passive: true });
+
+    return () => {
+      window.removeEventListener('pointerdown', unlockAudio, true);
+      window.removeEventListener('keydown', unlockAudio, true);
+      window.removeEventListener('touchstart', unlockAudio, true);
+      if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
+        audioCtxRef.current.close().catch(() => {});
+        audioCtxRef.current = null;
+      }
+    };
+  }, []);
+
+  const playNotificationSound = useCallback(async () => {
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
-      const ctx = new AudioCtx();
+
+      const hasGesture = audioUnlockedRef.current || Boolean(navigator.userActivation?.hasBeenActive);
+      if (!hasGesture) return;
+
+      if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
+        audioCtxRef.current = new AudioCtx();
+      }
+      const ctx = audioCtxRef.current;
+      if (ctx.state === 'suspended') {
+        await ctx.resume();
+      }
+      if (ctx.state !== 'running') return;
+
       const now = ctx.currentTime;
       const playTone = (freq, startOffset, duration) => {
         const osc = ctx.createOscillator();
@@ -67,9 +115,6 @@ export default function Navbar({ onToggleSidebar, sidebarOpen }) {
       };
       playTone(880, 0, 0.14);
       playTone(1174.66, 0.12, 0.18);
-      setTimeout(() => {
-        if (ctx.state !== 'closed') ctx.close().catch(() => {});
-      }, 600);
     } catch (_) {}
   }, []);
 
