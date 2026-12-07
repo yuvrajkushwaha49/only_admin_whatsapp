@@ -269,11 +269,23 @@ export class MetaCloudApiClient {
 
             let phoneStatusInfo = '';
             try {
-              const phoneRes = await this.requestWithAuthRetry(
-                'get',
-                `${META_BASE_URL}/${this.phoneNumberId}?fields=id,display_phone_number,status,code_verification_status,name_status`
-              );
-              phoneStatusInfo = ` Phone(${this.phoneNumberId}): status=${phoneRes?.status || 'unknown'}, name_status=${phoneRes?.name_status || 'unknown'}, verified=${phoneRes?.code_verification_status || 'unknown'}`;
+              const [phoneRes, wabaRes, wabaPhonesRes] = await Promise.all([
+                this.requestWithAuthRetry(
+                  'get',
+                  `${META_BASE_URL}/${this.phoneNumberId}?fields=id,display_phone_number,status,code_verification_status,name_status,account_mode,platform_type`
+                ).catch(() => null),
+                this.requestWithAuthRetry(
+                  'get',
+                  `${META_BASE_URL}/${this.wabaId}?fields=id,name,account_review_status,message_template_namespace`
+                ).catch(() => null),
+                this.requestWithAuthRetry(
+                  'get',
+                  `${META_BASE_URL}/${this.wabaId}/phone_numbers?fields=id,display_phone_number`
+                ).catch(() => null)
+              ]);
+              const wabaPhoneIds = (wabaPhonesRes?.data || []).map((p) => String(p.id));
+              const phoneInWaba = wabaPhoneIds.includes(String(this.phoneNumberId));
+              phoneStatusInfo = ` Phone(${this.phoneNumberId}): status=${phoneRes?.status || 'unknown'}, name_status=${phoneRes?.name_status || 'unknown'}, verified=${phoneRes?.code_verification_status || 'unknown'}, mode=${phoneRes?.account_mode || 'unknown'}, platform=${phoneRes?.platform_type || 'unknown'}, in_waba=${phoneInWaba}, waba_review=${wabaRes?.account_review_status || 'unknown'}`;
             } catch (_) {}
 
             const summary = liveTemplates.map((t) => `${t.name}[lang=${t.language},status=${t.status}]`).join(', ') || 'none found on WABA';
