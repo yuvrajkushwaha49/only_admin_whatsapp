@@ -840,12 +840,14 @@ export default function Templates() {
         if (hMediaUrl && typeof hMediaUrl === 'string') {
           if (hMediaUrl.startsWith('/uploads/')) {
             hMediaUrl = '/api' + hMediaUrl;
+          } else if (hMediaUrl.includes('whatsappdrt.cloud/uploads/templates/')) {
+            hMediaUrl = hMediaUrl.replace('whatsappdrt.cloud/uploads/templates/', 'whatsappdrt.cloud/api/uploads/templates/');
           } else if (hMediaUrl.includes('aiveexa.com/uploads/templates/')) {
-            hMediaUrl = hMediaUrl.replace('aiveexa.com/uploads/templates/', 'aiveexa.com/api/uploads/templates/');
+            hMediaUrl = hMediaUrl.replace('aiveexa.com/uploads/templates/', 'whatsappdrt.cloud/api/uploads/templates/');
           }
         }
         if (hType === 'VIDEO' && (!hMediaUrl || hMediaUrl.includes('10000000_1429385345595388') || hMediaUrl.includes('ForBiggerBlazes') || hMediaUrl.startsWith('4::') || (!hMediaUrl.startsWith('http') && !hMediaUrl.startsWith('/')) || tpl?.name === '4_yuvi_vid_test')) {
-          hMediaUrl = 'https://aiveexa.com/api/uploads/templates/arlak_pharma_15mb.mp4';
+          hMediaUrl = 'https://whatsappdrt.cloud/api/uploads/templates/arlak_pharma_15mb.mp4';
         }
       }
       const bComp = comps.find(c => c.type === 'BODY' || c.type === 'body');
@@ -909,7 +911,7 @@ export default function Templates() {
                           controls={false}
                           onError={(e) => {
                             if (!e.currentTarget.src.includes('arlak_pharma_15mb')) {
-                              e.currentTarget.src = 'https://aiveexa.com/api/uploads/templates/arlak_pharma_15mb.mp4';
+                              e.currentTarget.src = 'https://whatsappdrt.cloud/api/uploads/templates/arlak_pharma_15mb.mp4';
                             }
                           }}
                         />
@@ -1988,8 +1990,10 @@ export default function Templates() {
           let hMediaUrl = hComp?.example?.header_handle?.[0] || hComp?.example_url || hComp?.url || '';
           if (hMediaUrl && typeof hMediaUrl === 'string') {
             if (hMediaUrl.startsWith('/uploads/')) hMediaUrl = '/api' + hMediaUrl;
-            else if (hMediaUrl.includes('aiveexa.com/uploads/templates/')) {
-              hMediaUrl = hMediaUrl.replace('aiveexa.com/uploads/templates/', 'aiveexa.com/api/uploads/templates/');
+            else if (hMediaUrl.includes('whatsappdrt.cloud/uploads/templates/')) {
+              hMediaUrl = hMediaUrl.replace('whatsappdrt.cloud/uploads/templates/', 'whatsappdrt.cloud/api/uploads/templates/');
+            } else if (hMediaUrl.includes('aiveexa.com/uploads/templates/')) {
+              hMediaUrl = hMediaUrl.replace('aiveexa.com/uploads/templates/', 'whatsappdrt.cloud/api/uploads/templates/');
             }
           }
 

@@ -8,7 +8,7 @@ export default function TermsOfService() {
 
   useEffect(() => {
     window.scrollTo(0, 0);
-    document.title = 'Terms of Service — Aiveexa';
+    document.title = 'Terms of Service — DRT Life Sciences';
 
     const handleScroll = () => {
       const sections = document.querySelectorAll('.legal-section');
@@ -108,7 +108,7 @@ export default function TermsOfService() {
 
           <h1 className="legal-hero-title mb-3">Terms of Service</h1>
           <p className="legal-hero-subtitle mb-3">
-            These Terms of Service govern your access to and use of <strong>Aiveexa</strong>, including our web applications, WhatsApp automation tools, APIs, and customer engagement services.
+            These Terms of Service govern your access to and use of <strong>DRT Life Sciences</strong>, including our web applications, WhatsApp automation tools, APIs, and customer engagement services.
           </p>
 
           <div className="d-flex align-items-center gap-3 text-muted small">
@@ -149,8 +149,8 @@ export default function TermsOfService() {
                 </div>
                 <div className="text-muted small">
                   Contact our Legal Department at{' '}
-                  <a href="mailto:support@aiveexa.com" className="text-primary fw-medium text-decoration-none">
-                    support@aiveexa.com
+                  <a href="mailto:support@whatsappdrt.cloud" className="text-primary fw-medium text-decoration-none">
+                    support@whatsappdrt.cloud
                   </a>
                 </div>
               </div>
@@ -168,10 +168,10 @@ export default function TermsOfService() {
                   Introduction
                 </div>
                 <p className="legal-text">
-                  Welcome to <strong>Aiveexa</strong> ("Aiveexa", "we", "us", or "our"). These Terms of Service ("Terms") constitute a legally binding agreement between you (whether individually or as an authorized representative of a business entity) and Aiveexa, concerning your access to and use of <code>https://aiveexa.com</code>, our software platform, APIs, sub-domains, and associated services (collectively, the "Services").
+                  Welcome to <strong>DRT Life Sciences</strong> ("DRT Life Sciences", "we", "us", or "our"). These Terms of Service ("Terms") constitute a legally binding agreement between you (whether individually or as an authorized representative of a business entity) and DRT Life Sciences, concerning your access to and use of <code>https://whatsappdrt.cloud</code>, our software platform, APIs, sub-domains, and associated services (collectively, the "Services").
                 </p>
                 <p className="legal-text">
-                  Aiveexa provides a cloud-based multi-tenant customer communication and marketing automation platform built upon the official <strong>Meta WhatsApp Business Cloud API</strong>.
+                  DRT Life Sciences provides a cloud-based multi-tenant customer communication and marketing automation platform built upon the official <strong>Meta WhatsApp Business Cloud API</strong>.
                 </p>
               </section>
 
@@ -207,7 +207,7 @@ export default function TermsOfService() {
                   Eligibility & Authority
                 </div>
                 <p className="legal-text">
-                  The Services are intended solely for businesses, commercial enterprises, and persons who are at least <strong>18 years of age</strong>. By using Aiveexa, you represent and warrant that:
+                  The Services are intended solely for businesses, commercial enterprises, and persons who are at least <strong>18 years of age</strong>. By using DRT Life Sciences, you represent and warrant that:
                 </p>
                 <ul className="legal-list">
                   <li>You possess the legal capacity to enter into binding agreements.</li>
@@ -228,7 +228,7 @@ export default function TermsOfService() {
                 <ul className="legal-list">
                   <li>Provide accurate, current, and complete registration details and business contact information.</li>
                   <li>Maintain the security and confidentiality of your login passwords and API credentials.</li>
-                  <li>Notify us immediately at <code>support@aiveexa.com</code> if you suspect any unauthorized access or breach of your account.</li>
+                  <li>Notify us immediately at <code>support@whatsappdrt.cloud</code> if you suspect any unauthorized access or breach of your account.</li>
                   <li>Assume full legal responsibility for all broadcasts, messages, and actions dispatched from your workspace or through connected WhatsApp numbers.</li>
                 </ul>
               </section>
@@ -240,7 +240,7 @@ export default function TermsOfService() {
                   Description of SaaS Services
                 </div>
                 <p className="legal-text">
-                  Aiveexa provides a suite of WhatsApp automation features, including:
+                  DRT Life Sciences provides a suite of WhatsApp automation features, including:
                 </p>
                 <ul className="legal-list">
                   <li><strong>WhatsApp Campaign Manager:</strong> Automated bulk broadcasting, scheduled campaigns, and delivery tracking.</li>
@@ -258,10 +258,10 @@ export default function TermsOfService() {
                   Meta Platforms & WhatsApp Business Policy Compliance
                 </div>
                 <div className="legal-callout-warning">
-                  <strong>Zero-Tolerance Spam Policy:</strong> Because Aiveexa operates directly on the official Meta WhatsApp Business Cloud API, all users must strictly comply with Meta’s <a href="https://www.whatsapp.com/legal/business-messaging-policy/" target="_blank" rel="noopener noreferrer" className="fw-bold text-dark">WhatsApp Business Messaging Policy</a> and <a href="https://www.whatsapp.com/legal/commerce-policy/" target="_blank" rel="noopener noreferrer" className="fw-bold text-dark">Commerce Policy</a>.
+                  <strong>Zero-Tolerance Spam Policy:</strong> Because DRT Life Sciences operates directly on the official Meta WhatsApp Business Cloud API, all users must strictly comply with Meta’s <a href="https://www.whatsapp.com/legal/business-messaging-policy/" target="_blank" rel="noopener noreferrer" className="fw-bold text-dark">WhatsApp Business Messaging Policy</a> and <a href="https://www.whatsapp.com/legal/commerce-policy/" target="_blank" rel="noopener noreferrer" className="fw-bold text-dark">Commerce Policy</a>.
                 </div>
                 <p className="legal-text">
-                  By using Aiveexa, you explicitly agree that:
+                  By using DRT Life Sciences, you explicitly agree that:
                 </p>
                 <ul className="legal-list">
                   <li>
@@ -289,7 +289,7 @@ export default function TermsOfService() {
                   Subscription Plans, Free Trial & Billing Terms
                 </div>
                 <p className="legal-text">
-                  Access to Aiveexa is billed on a subscription basis (monthly or annual billing cycles):
+                  Access to DRT Life Sciences is billed on a subscription basis (monthly or annual billing cycles):
                 </p>
                 <ul className="legal-list">
                   <li><strong>Free Trial:</strong> If offered, trial accounts provide limited features and message allowances for evaluation. After the trial period expires, continued access requires upgrading to a paid plan.</li>
@@ -310,7 +310,7 @@ export default function TermsOfService() {
                 <ul className="legal-list">
                   <li>Meta conversation costs are established and updated independently by Meta Platforms, Inc.</li>
                   <li>Depending on your account setup, Meta conversation fees are billed directly to your payment card linked within Meta Business Manager, or managed via platform wallet credits.</li>
-                  <li>Aiveexa is not liable for Meta price fluctuations, country-specific conversation tariffs, or exchange rate variations.</li>
+                  <li>DRT Life Sciences is not liable for Meta price fluctuations, country-specific conversation tariffs, or exchange rate variations.</li>
                 </ul>
               </section>
 
@@ -340,7 +340,7 @@ export default function TermsOfService() {
                   <strong>Your Data:</strong> You retain 100% full ownership, title, and copyright in and to all contact records, uploaded files, message text, media assets, and customer communications stored in your workspace.
                 </p>
                 <p className="legal-text">
-                  <strong>Aiveexa IP:</strong> Aiveexa and its licensors retain exclusive ownership of the platform software, source code, visual design, user interfaces, branding, logos, documentation, and all related intellectual property rights. You are granted a non-exclusive, non-transferable, revocable license to access the SaaS during your paid subscription.
+                  <strong>DRT Life Sciences IP:</strong> DRT Life Sciences and its licensors retain exclusive ownership of the platform software, source code, visual design, user interfaces, branding, logos, documentation, and all related intellectual property rights. You are granted a non-exclusive, non-transferable, revocable license to access the SaaS during your paid subscription.
                 </p>
               </section>
 
@@ -369,7 +369,7 @@ export default function TermsOfService() {
                   Third-Party Integrations & External Webhooks
                 </div>
                 <p className="legal-text">
-                  The Services interface with third-party software including Meta Platforms, CRM providers, and external webhooks. Aiveexa is not responsible for the availability, uptime, policy enforcement, or data practices of third-party platforms.
+                  The Services interface with third-party software including Meta Platforms, CRM providers, and external webhooks. DRT Life Sciences is not responsible for the availability, uptime, policy enforcement, or data practices of third-party platforms.
                 </p>
               </section>
 
@@ -394,7 +394,7 @@ export default function TermsOfService() {
                   THE SERVICES ARE PROVIDED ON AN <strong>"AS IS"</strong> AND <strong>"AS AVAILABLE"</strong> BASIS WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, OR NON-INFRINGEMENT.
                 </p>
                 <p className="legal-text">
-                  AIVEEXA DOES NOT GUARANTEE THAT META WILL APPROVE ANY SPECIFIC MESSAGE TEMPLATES, MAINTAIN ANY SPECIFIC WHATSAPP QUALITY RATING, OR REFRAIN FROM ENFORCING ACCOUNT RESTRICTIONS CAUSED BY CUSTOMER POLICY INFRACTIONS.
+                  DRT Life Sciences DOES NOT GUARANTEE THAT META WILL APPROVE ANY SPECIFIC MESSAGE TEMPLATES, MAINTAIN ANY SPECIFIC WHATSAPP QUALITY RATING, OR REFRAIN FROM ENFORCING ACCOUNT RESTRICTIONS CAUSED BY CUSTOMER POLICY INFRACTIONS.
                 </p>
               </section>
 
@@ -405,10 +405,10 @@ export default function TermsOfService() {
                   Limitation of Liability
                 </div>
                 <p className="legal-text">
-                  TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, IN NO EVENT SHALL AIVEEXA, ITS OFFICERS, DIRECTORS, EMPLOYEES, OR AGENTS BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES (INCLUDING LOSS OF PROFITS, REVENUE, DATA, OR BUSINESS OPPORTUNITY).
+                  TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, IN NO EVENT SHALL DRT Life Sciences, ITS OFFICERS, DIRECTORS, EMPLOYEES, OR AGENTS BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES (INCLUDING LOSS OF PROFITS, REVENUE, DATA, OR BUSINESS OPPORTUNITY).
                 </p>
                 <p className="legal-text">
-                  OUR TOTAL AGGREGATE LIABILITY ARISING OUT OF OR RELATING TO THESE TERMS SHALL NOT EXCEED THE TOTAL AMOUNT ACTUALLY PAID BY YOU TO AIVEEXA IN THE TWELVE (12) MONTHS PRECEDING THE CLAIM.
+                  OUR TOTAL AGGREGATE LIABILITY ARISING OUT OF OR RELATING TO THESE TERMS SHALL NOT EXCEED THE TOTAL AMOUNT ACTUALLY PAID BY YOU TO DRT Life Sciences IN THE TWELVE (12) MONTHS PRECEDING THE CLAIM.
                 </p>
               </section>
 
@@ -419,7 +419,7 @@ export default function TermsOfService() {
                   Indemnification
                 </div>
                 <p className="legal-text">
-                  You agree to defend, indemnify, and hold harmless Aiveexa, its subsidiaries, affiliates, officers, and employees from and against any claims, liabilities, damages, losses, or legal expenses arising out of:
+                  You agree to defend, indemnify, and hold harmless DRT Life Sciences, its subsidiaries, affiliates, officers, and employees from and against any claims, liabilities, damages, losses, or legal expenses arising out of:
                 </p>
                 <ul className="legal-list">
                   <li>Your violation of these Terms or Meta’s WhatsApp Business Policies.</li>
@@ -468,17 +468,17 @@ export default function TermsOfService() {
                   If you have any questions or require clarification regarding these Terms of Service, please reach out to our legal and customer operations team:
                 </p>
                 <div className="p-4 bg-light rounded-3 border">
-                  <div className="fw-bold text-dark fs-6 mb-2">Aiveexa Legal Department</div>
+                  <div className="fw-bold text-dark fs-6 mb-2">DRT Life Sciences Legal Department</div>
                   <div className="text-secondary small mb-1">
                     <strong>Official Platform Domain:</strong>{' '}
-                    <a href="https://aiveexa.com" target="_blank" rel="noopener noreferrer" className="text-primary text-decoration-none">
-                      https://aiveexa.com
+                    <a href="https://whatsappdrt.cloud" target="_blank" rel="noopener noreferrer" className="text-primary text-decoration-none">
+                      https://whatsappdrt.cloud
                     </a>
                   </div>
                   <div className="text-secondary small mb-1">
                     <strong>Legal & Support Email:</strong>{' '}
-                    <a href="mailto:support@aiveexa.com" className="text-primary text-decoration-none fw-medium">
-                      support@aiveexa.com
+                    <a href="mailto:support@whatsappdrt.cloud" className="text-primary text-decoration-none fw-medium">
+                      support@whatsappdrt.cloud
                     </a>
                   </div>
                   <div className="text-secondary small mb-0">
@@ -525,8 +525,8 @@ export default function TermsOfService() {
               WhatsApp Legal <i className="bi bi-box-arrow-up-right" style={{ fontSize: '0.7rem' }}></i>
             </a>
             <span>•</span>
-            <a href="mailto:support@aiveexa.com" className="text-decoration-none text-muted">
-              support@aiveexa.com
+            <a href="mailto:support@whatsappdrt.cloud" className="text-decoration-none text-muted">
+              support@whatsappdrt.cloud
             </a>
           </div>
         </div>

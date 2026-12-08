@@ -339,7 +339,7 @@ export const PREDEFINED_TEMPLATES = {
           name: 'Location & Contact',
           messageType: 'text',
           isFirst: false,
-          content: '📍 *Office Headquarters:*\nDrt Lifesciences & Technology Park\nSupport Email: support@aiveexa.com\nEmergency Helpline: +1 555-783-6922',
+          content: '📍 *Office Headquarters:*\nDrt Lifesciences & Technology Park\nSupport Email: info@drtlifesciences.com\nEmergency Helpline: +1 555-783-6922',
           buttons: [
             { id: 'btn_back_menu_2', text: 'Back to Menu', action: 'go_to_step', targetStepId: 'step_1' },
             { id: 'btn_chat_human_2', text: 'Talk to Agent', action: 'human_handover', targetStepId: null }

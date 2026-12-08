@@ -670,7 +670,7 @@ export async function verifyAccount(businessId, accountId) {
   if (!token || (typeof token === 'string' && token.includes(':'))) {
     const remoteToken = await getRemoteAuthToken();
     if (remoteToken) {
-      const remoteUrl = process.env.PRODUCTION_API_FALLBACK_URL || 'https://aiveexa.com';
+      const remoteUrl = process.env.PRODUCTION_API_FALLBACK_URL || 'https://whatsappdrt.cloud';
       try {
         const remoteRes = await fetch(`${remoteUrl}/api/whatsapp/accounts/${account.id}/verify`, {
           method: 'POST',
@@ -1540,7 +1540,7 @@ export async function getRemoteAuthToken() {
   if (remoteAuthTokenCache.token && Date.now() < remoteAuthTokenCache.expiresAt) {
     return remoteAuthTokenCache.token;
   }
-  const remoteUrl = process.env.PRODUCTION_API_FALLBACK_URL || 'https://aiveexa.com';
+  const remoteUrl = process.env.PRODUCTION_API_FALLBACK_URL || 'https://whatsappdrt.cloud';
   try {
     const res = await fetch(`${remoteUrl}/api/auth/login`, {
       method: 'POST',
@@ -2504,7 +2504,7 @@ async function submitTemplateComponentsToMeta(businessId, userId, authAccount, b
   if (authAccount.cannotDecryptLocally || !authAccount.decryptedToken) {
     const remoteToken = await getRemoteAuthToken();
     if (remoteToken) {
-      const remoteUrl = process.env.PRODUCTION_API_FALLBACK_URL || 'https://aiveexa.com';
+      const remoteUrl = process.env.PRODUCTION_API_FALLBACK_URL || 'https://whatsappdrt.cloud';
       logger.info(`[WhatsApp] Delegating template submission for Account #${authAccount.id} to production instance (${remoteUrl})`);
       const remoteRes = await fetch(`${remoteUrl}/api/whatsapp/templates`, {
         method: 'POST',
@@ -2926,7 +2926,7 @@ export async function syncTemplates(businessId, accountId = null) {
     if (!token || (typeof token === 'string' && token.includes(':'))) {
       const remoteToken = await getRemoteAuthToken();
       if (remoteToken) {
-        const remoteUrl = process.env.PRODUCTION_API_FALLBACK_URL || 'https://aiveexa.com';
+        const remoteUrl = process.env.PRODUCTION_API_FALLBACK_URL || 'https://whatsappdrt.cloud';
         try {
           const remoteRes = await fetch(`${remoteUrl}/api/whatsapp/accounts/${account.id}/sync-templates`, {
             method: 'POST',

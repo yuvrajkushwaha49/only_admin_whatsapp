@@ -923,7 +923,7 @@ export async function exportContacts(businessId, { format = 'csv', groupId, tagI
   }
 
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = 'Aiveexa WhatsApp Platform';
+  workbook.creator = 'DRT Life Sciences WhatsApp Platform';
   workbook.created = new Date();
 
   const worksheet = workbook.addWorksheet('Contacts');

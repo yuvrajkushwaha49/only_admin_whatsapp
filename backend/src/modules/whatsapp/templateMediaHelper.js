@@ -286,8 +286,10 @@ export async function resolveSendMediaObject({
   }
 
   let linkUrl = cleanRef;
-  if (linkUrl && linkUrl.includes('aiveexa.com/uploads/')) {
-    linkUrl = linkUrl.replace('aiveexa.com/uploads/', 'aiveexa.com/api/uploads/');
+  if (linkUrl && linkUrl.includes('whatsappdrt.cloud/uploads/')) {
+    linkUrl = linkUrl.replace('whatsappdrt.cloud/uploads/', 'whatsappdrt.cloud/api/uploads/');
+  } else if (linkUrl && linkUrl.includes('aiveexa.com/uploads/')) {
+    linkUrl = linkUrl.replace('aiveexa.com/uploads/', 'whatsappdrt.cloud/api/uploads/');
   }
 
   if (/^https?:\/\//i.test(linkUrl) && !linkUrl.includes('ForBiggerBlazes')) {
@@ -307,7 +309,7 @@ export async function resolveSendMediaObject({
 
 export function getDefaultFallbackMediaUrl(format) {
   const f = String(format || '').toLowerCase();
-  if (f === 'video') return 'https://aiveexa.com/api/uploads/templates/arlak_pharma_15mb.mp4';
+  if (f === 'video') return 'https://whatsappdrt.cloud/api/uploads/templates/arlak_pharma_15mb.mp4';
   if (f === 'image') return 'https://images.unsplash.com/photo-1579208575657-c595a05383b7?w=800';
   if (f === 'document') return 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf';
   return null;

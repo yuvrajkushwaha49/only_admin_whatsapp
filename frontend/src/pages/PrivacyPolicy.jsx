@@ -8,7 +8,7 @@ export default function PrivacyPolicy() {
 
   useEffect(() => {
     window.scrollTo(0, 0);
-    document.title = 'Privacy Policy — Aiveexa';
+    document.title = 'Privacy Policy — DRT Life Sciences';
 
     const handleScroll = () => {
       const sections = document.querySelectorAll('.legal-section');
@@ -104,7 +104,7 @@ export default function PrivacyPolicy() {
 
           <h1 className="legal-hero-title mb-3">Privacy Policy</h1>
           <p className="legal-hero-subtitle mb-3">
-            This Privacy Policy explains how <strong>Aiveexa</strong> ("we", "us", or "our") collects, protects, processes, and respects personal data when you use our WhatsApp marketing and customer engagement SaaS platform.
+            This Privacy Policy explains how <strong>DRT Life Sciences</strong> ("we", "us", or "our") collects, protects, processes, and respects personal data when you use our WhatsApp marketing and customer engagement SaaS platform.
           </p>
 
           <div className="d-flex align-items-center gap-3 text-muted small">
@@ -145,8 +145,8 @@ export default function PrivacyPolicy() {
                 </div>
                 <div className="text-muted small">
                   Email our Data Protection Officer at{' '}
-                  <a href="mailto:support@aiveexa.com" className="text-primary fw-medium text-decoration-none">
-                    support@aiveexa.com
+                  <a href="mailto:support@whatsappdrt.cloud" className="text-primary fw-medium text-decoration-none">
+                    support@whatsappdrt.cloud
                   </a>
                 </div>
               </div>
@@ -164,13 +164,13 @@ export default function PrivacyPolicy() {
                   Introduction & Overview
                 </div>
                 <p className="legal-text">
-                  Welcome to <strong>Aiveexa</strong> (accessible via <code>https://aiveexa.com</code> and related domains). Aiveexa operates an enterprise-grade multi-tenant Software-as-a-Service (SaaS) platform that empowers businesses, e-commerce stores, and organizations to automate customer messaging, run broadcast campaigns, manage customer inquiries via a team inbox, and deploy automated conversational workflows using the official <strong>Meta WhatsApp Business Cloud API</strong>.
+                  Welcome to <strong>DRT Life Sciences</strong> (accessible via <code>https://whatsappdrt.cloud</code> and related domains). DRT Life Sciences operates an enterprise-grade multi-tenant Software-as-a-Service (SaaS) platform that empowers businesses, e-commerce stores, and organizations to automate customer messaging, run broadcast campaigns, manage customer inquiries via a team inbox, and deploy automated conversational workflows using the official <strong>Meta WhatsApp Business Cloud API</strong>.
                 </p>
                 <p className="legal-text">
                   We respect the privacy of our platform customers (business owners, workspace admins, and team agents) and their end-user recipients (consumers and contacts who receive WhatsApp messages from our customers). This policy governs how we collect, store, handle, and protect that data in compliance with international data privacy laws including the General Data Protection Regulation (GDPR), California Consumer Privacy Act (CCPA/CPRA), and the Digital Personal Data Protection Act (DPDP).
                 </p>
                 <div className="legal-callout-info">
-                  <strong>Important Notice:</strong> By creating an account, connecting your Meta WhatsApp Business Account (WABA), or accessing the Aiveexa platform, you acknowledge that you have read and agreed to the practices outlined in this Privacy Policy and our <Link to="/terms" className="text-primary fw-bold text-decoration-none">Terms of Service</Link>.
+                  <strong>Important Notice:</strong> By creating an account, connecting your Meta WhatsApp Business Account (WABA), or accessing the DRT Life Sciences platform, you acknowledge that you have read and agreed to the practices outlined in this Privacy Policy and our <Link to="/terms" className="text-primary fw-bold text-decoration-none">Terms of Service</Link>.
                 </div>
               </section>
 
@@ -215,7 +215,7 @@ export default function PrivacyPolicy() {
                   We process personal and business data strictly to fulfill our contractual commitments and operate our SaaS platform, including:
                 </p>
                 <ul className="legal-list">
-                  <li>Providing, operating, and improving the Aiveexa WhatsApp automation and CRM platform.</li>
+                  <li>Providing, operating, and improving the DRT Life Sciences WhatsApp automation and CRM platform.</li>
                   <li>Transmitting outbound template and conversational messages via the official Meta WhatsApp Business Cloud API.</li>
                   <li>Managing WhatsApp message template submissions, syncs, and status approvals.</li>
                   <li>Ingesting incoming WhatsApp messages and delivering them to your unified Team Inbox in real time.</li>
@@ -257,7 +257,7 @@ export default function PrivacyPolicy() {
                   Sharing & Third-Party Processors
                 </div>
                 <div className="legal-callout-success">
-                  <strong>Strict Anti-Monetization Commitment:</strong> Aiveexa does <u>not</u> sell, rent, monetize, or trade your personal data or your uploaded customer contact lists to any third party, broker, or advertising network under any circumstances.
+                  <strong>Strict Anti-Monetization Commitment:</strong> DRT Life Sciences does <u>not</u> sell, rent, monetize, or trade your personal data or your uploaded customer contact lists to any third party, broker, or advertising network under any circumstances.
                 </div>
                 <p className="legal-text">
                   Data is only shared with trusted sub-processors strictly necessary to deliver the service:
@@ -285,7 +285,7 @@ export default function PrivacyPolicy() {
                   Multi-Tenant Architecture & Enterprise Data Security
                 </div>
                 <p className="legal-text">
-                  Aiveexa incorporates defense-in-depth security principles engineered to protect your data:
+                  DRT Life Sciences incorporates defense-in-depth security principles engineered to protect your data:
                 </p>
                 <ul className="legal-list">
                   <li>
@@ -315,7 +315,7 @@ export default function PrivacyPolicy() {
                 <ul className="legal-list">
                   <li>We only request permissions strictly necessary for WhatsApp Business messaging (<code>whatsapp_business_management</code> and <code>whatsapp_business_messaging</code>).</li>
                   <li>We never request or access your private personal Facebook profile posts, friend lists, or non-business media.</li>
-                  <li>You can revoke Aiveexa’s authorized access at any time through your Meta Business Manager (<code>business.facebook.com</code>) under Integrations → Connected Apps.</li>
+                  <li>You can revoke DRT Life Sciences’s authorized access at any time through your Meta Business Manager (<code>business.facebook.com</code>) under Integrations → Connected Apps.</li>
                 </ul>
               </section>
 
@@ -326,10 +326,10 @@ export default function PrivacyPolicy() {
                   WhatsApp Recipient Opt-In & Anti-Spam Compliance
                 </div>
                 <div className="legal-callout-warning">
-                  <strong>Compliance Mandate:</strong> Aiveexa strictly enforces Meta’s WhatsApp Business Messaging Policy. You are legally required to obtain verifiable opt-in consent before messaging end-users.
+                  <strong>Compliance Mandate:</strong> DRT Life Sciences strictly enforces Meta’s WhatsApp Business Messaging Policy. You are legally required to obtain verifiable opt-in consent before messaging end-users.
                 </div>
                 <p className="legal-text">
-                  Every business using Aiveexa must:
+                  Every business using DRT Life Sciences must:
                 </p>
                 <ul className="legal-list">
                   <li>Clearly inform end-users that they will receive WhatsApp communications from your brand.</li>
@@ -370,7 +370,7 @@ export default function PrivacyPolicy() {
                   Cookies & Tracking Technologies
                 </div>
                 <p className="legal-text">
-                  Aiveexa uses essential session tokens and cookies solely to keep you logged in securely and preserve your preferences (such as selected language, theme, and active workspace). We do <strong>not</strong> employ third-party tracking pixels or behavioral cross-site advertising cookies. You can manage cookie permissions in your browser settings.
+                  DRT Life Sciences uses essential session tokens and cookies solely to keep you logged in securely and preserve your preferences (such as selected language, theme, and active workspace). We do <strong>not</strong> employ third-party tracking pixels or behavioral cross-site advertising cookies. You can manage cookie permissions in your browser settings.
                 </p>
               </section>
 
@@ -381,7 +381,7 @@ export default function PrivacyPolicy() {
                   Your Global Privacy Rights (GDPR, CCPA & DPDP)
                 </div>
                 <p className="legal-text">
-                  Regardless of your location, Aiveexa honors the following privacy rights for all users:
+                  Regardless of your location, DRT Life Sciences honors the following privacy rights for all users:
                 </p>
                 <ul className="legal-list">
                   <li><strong>Right to Access:</strong> Request a copy of the personal information we hold about you.</li>
@@ -399,7 +399,7 @@ export default function PrivacyPolicy() {
                   User Data Deletion Instructions (Meta App Review Compliance)
                 </div>
                 <div className="legal-callout-info">
-                  <strong>Meta Platform Compliance:</strong> In accordance with Meta Platform Terms and international data protection laws, Aiveexa provides straightforward mechanisms to delete your personal data and WhatsApp Business account mappings.
+                  <strong>Meta Platform Compliance:</strong> In accordance with Meta Platform Terms and international data protection laws, DRT Life Sciences provides straightforward mechanisms to delete your personal data and WhatsApp Business account mappings.
                 </div>
                 <p className="legal-text">
                   Follow any of the methods below to initiate data deletion:
@@ -410,7 +410,7 @@ export default function PrivacyPolicy() {
                     <i className="bi bi-gear-wide-connected text-primary me-2"></i> Method A: Self-Service Disconnection (Immediate)
                   </h6>
                   <p className="text-secondary small mb-2">
-                    Navigate to your Aiveexa dashboard: <code>Settings → WhatsApp Accounts → Disconnect Account</code>.
+                    Navigate to your DRT Life Sciences dashboard: <code>Settings → WhatsApp Accounts → Disconnect Account</code>.
                   </p>
                   <p className="text-secondary small mb-0">
                     This immediately revokes our access to your Meta System User token, invalidates webhook subscriptions, and terminates live synchronization.
@@ -434,10 +434,10 @@ export default function PrivacyPolicy() {
                     Send an email from your registered account address to:
                   </p>
                   <div className="p-2 bg-white rounded border font-monospace text-primary fw-bold small mb-2">
-                    support@aiveexa.com
+                    support@whatsappdrt.cloud
                   </div>
                   <p className="text-secondary small mb-0">
-                    Subject Line: <code>User Data Deletion Request - Aiveexa</code>.<br />
+                    Subject Line: <code>User Data Deletion Request - DRT Life Sciences</code>.<br />
                     Please specify your Organization Name and registered WhatsApp Phone Number. Our compliance team will process the purge within <strong>30 days</strong> and return a confirmation code.
                   </p>
                 </div>
@@ -450,7 +450,7 @@ export default function PrivacyPolicy() {
                   Do-Not-Track (DNT) Controls
                 </div>
                 <p className="legal-text">
-                  Most modern web browsers incorporate Do-Not-Track (DNT) signaling. Because no uniform technological standard has been adopted across the industry, Aiveexa does not alter its operational logging in response to generic DNT signals. However, we do not track your activity across third-party websites.
+                  Most modern web browsers incorporate Do-Not-Track (DNT) signaling. Because no uniform technological standard has been adopted across the industry, DRT Life Sciences does not alter its operational logging in response to generic DNT signals. However, we do not track your activity across third-party websites.
                 </p>
               </section>
 
@@ -461,7 +461,7 @@ export default function PrivacyPolicy() {
                   Policy on Minors
                 </div>
                 <p className="legal-text">
-                  Aiveexa is an enterprise B2B SaaS platform designed exclusively for businesses and individuals aged <strong>18 years or older</strong>. We do not intentionally solicit or collect personal data from minors under the age of 18. If we discover that an account has been created by a minor, we will promptly terminate the account and purge associated data.
+                  DRT Life Sciences is an enterprise B2B SaaS platform designed exclusively for businesses and individuals aged <strong>18 years or older</strong>. We do not intentionally solicit or collect personal data from minors under the age of 18. If we discover that an account has been created by a minor, we will promptly terminate the account and purge associated data.
                 </p>
               </section>
 
@@ -486,17 +486,17 @@ export default function PrivacyPolicy() {
                   If you have questions, inquiries, or complaints concerning this Privacy Policy or our data handling practices, please contact our dedicated Data Protection & Compliance Office:
                 </p>
                 <div className="p-4 bg-light rounded-3 border">
-                  <div className="fw-bold text-dark fs-6 mb-2">Aiveexa Legal & Compliance Team</div>
+                  <div className="fw-bold text-dark fs-6 mb-2">DRT Life Sciences Legal & Compliance Team</div>
                   <div className="text-secondary small mb-1">
                     <strong>Platform URL:</strong>{' '}
-                    <a href="https://aiveexa.com" target="_blank" rel="noopener noreferrer" className="text-primary text-decoration-none">
-                      https://aiveexa.com
+                    <a href="https://whatsappdrt.cloud" target="_blank" rel="noopener noreferrer" className="text-primary text-decoration-none">
+                      https://whatsappdrt.cloud
                     </a>
                   </div>
                   <div className="text-secondary small mb-1">
                     <strong>Data Protection Officer Email:</strong>{' '}
-                    <a href="mailto:support@aiveexa.com" className="text-primary text-decoration-none fw-medium">
-                      support@aiveexa.com
+                    <a href="mailto:support@whatsappdrt.cloud" className="text-primary text-decoration-none fw-medium">
+                      support@whatsappdrt.cloud
                     </a>
                   </div>
                   <div className="text-secondary small mb-0">
@@ -543,8 +543,8 @@ export default function PrivacyPolicy() {
               WhatsApp Legal <i className="bi bi-box-arrow-up-right" style={{ fontSize: '0.7rem' }}></i>
             </a>
             <span>•</span>
-            <a href="mailto:support@aiveexa.com" className="text-decoration-none text-muted">
-              support@aiveexa.com
+            <a href="mailto:support@whatsappdrt.cloud" className="text-decoration-none text-muted">
+              support@whatsappdrt.cloud
             </a>
           </div>
         </div>

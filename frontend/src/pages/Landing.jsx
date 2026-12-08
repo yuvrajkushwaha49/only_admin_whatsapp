@@ -17,8 +17,8 @@ export default function Landing() {
 
   const faqs = [
     {
-      q: 'Does Aiveexa use the Official Meta WhatsApp Business Cloud API?',
-      a: 'Yes, 100%. Aiveexa is built directly on Meta’s official WhatsApp Cloud API infrastructure. All messages are dispatched directly through Meta servers with zero ban risk, end-to-end encryption, and verified green tick compatibility.'
+      q: 'Does DRT Life Sciences use the Official Meta WhatsApp Business Cloud API?',
+      a: 'Yes, 100%. DRT Life Sciences is built directly on Meta’s official WhatsApp Cloud API infrastructure. All messages are dispatched directly through Meta servers with zero ban risk, end-to-end encryption, and verified green tick compatibility.'
     },
     {
       q: 'Can I use my existing WhatsApp phone number?',
@@ -26,11 +26,11 @@ export default function Landing() {
     },
     {
       q: 'How does WhatsApp conversation billing work?',
-      a: 'Meta charges based on 24-hour conversation windows categorized as Marketing, Utility, Authentication, or Service. The first 1,000 Service conversations each month are 100% FREE from Meta. Aiveexa provides transparent real-time cost tracking right inside your dashboard.'
+      a: 'Meta charges based on 24-hour conversation windows categorized as Marketing, Utility, Authentication, or Service. The first 1,000 Service conversations each month are 100% FREE from Meta. DRT Life Sciences provides transparent real-time cost tracking right inside your dashboard.'
     },
     {
       q: 'Can multiple agents manage the same WhatsApp number simultaneously?',
-      a: 'Absolutely. Aiveexa includes a Shared Team Inbox where unlimited team members can respond to incoming chats, assign conversations, add private internal notes, apply customer tags, and track response SLAs.'
+      a: 'Absolutely. DRT Life Sciences includes a Shared Team Inbox where unlimited team members can respond to incoming chats, assign conversations, add private internal notes, apply customer tags, and track response SLAs.'
     },
     {
       q: 'Can I import my existing customer contacts from Excel or CSV?',
@@ -78,15 +78,15 @@ export default function Landing() {
           {/* Right Action Buttons */}
           <div className="d-flex align-items-center gap-2">
             {user ? (
-              <Link to="/dashboard" className="btn btn-aiveexa-primary btn-sm px-3">
+              <Link to="/dashboard" className="btn btn-DRT Life Sciences-primary btn-sm px-3">
                 <i className="bi bi-speedometer2"></i> Open Dashboard
               </Link>
             ) : (
               <>
-                <Link to="/login" className="btn btn-aiveexa-outline btn-sm px-3 d-none d-sm-inline-flex">
+                <Link to="/login" className="btn btn-DRT Life Sciences-outline btn-sm px-3 d-none d-sm-inline-flex">
                   Log In
                 </Link>
-                <Link to="/register" className="btn btn-aiveexa-primary btn-sm px-3">
+                <Link to="/register" className="btn btn-DRT Life Sciences-primary btn-sm px-3">
                   Start Free Trial <i className="bi bi-arrow-right"></i>
                 </Link>
               </>
@@ -155,10 +155,10 @@ export default function Landing() {
 
           {/* CTA Buttons */}
           <div className="d-flex flex-wrap justify-content-center align-items-center gap-3 mb-3">
-            <Link to="/register" className="btn btn-aiveexa-primary btn-lg px-4">
+            <Link to="/register" className="btn btn-DRT Life Sciences-primary btn-lg px-4">
               <i className="bi bi-rocket-takeoff"></i> Start 14-Day Free Trial
             </Link>
-            <Link to="/login" className="btn btn-aiveexa-outline btn-lg px-4">
+            <Link to="/login" className="btn btn-DRT Life Sciences-outline btn-lg px-4">
               <i className="bi bi-play-circle text-primary"></i> Explore Live Demo
             </Link>
           </div>
@@ -177,7 +177,7 @@ export default function Landing() {
                 <span className="mockup-dot bg-danger"></span>
                 <span className="mockup-dot bg-warning"></span>
                 <span className="mockup-dot bg-success"></span>
-                <span className="text-muted small ms-2 d-none d-sm-inline">aiveexa.com/dashboard/campaigns</span>
+                <span className="text-muted small ms-2 d-none d-sm-inline">whatsappdrt.cloud/dashboard/campaigns</span>
               </div>
               <div className="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-1 rounded-pill small">
                 <i className="bi bi-lightning-charge-fill me-1"></i> Live Campaign Monitor
@@ -439,7 +439,7 @@ export default function Landing() {
             </span>
             <h2 className="display-6 fw-bold text-dark">Engineered for Every High-Growth Industry</h2>
             <p className="text-muted lead mx-auto" style={{ maxWidth: '650px' }}>
-              Whether you are an e-commerce brand, real estate agency, or healthcare provider, Aiveexa drives 5X higher conversions.
+              Whether you are an e-commerce brand, real estate agency, or healthcare provider, DRT Life Sciences drives 5X higher conversions.
             </p>
           </div>
 
@@ -571,7 +571,7 @@ export default function Landing() {
                     <li><i className="bi bi-check-circle-fill text-primary me-2"></i> Priority WhatsApp Support</li>
                   </ul>
                 </div>
-                <Link to="/register" className="btn btn-aiveexa-primary w-100 py-2 justify-content-center">
+                <Link to="/register" className="btn btn-DRT Life Sciences-primary w-100 py-2 justify-content-center">
                   Start 14-Day Free Trial
                 </Link>
               </div>
@@ -597,7 +597,7 @@ export default function Landing() {
                     <li><i className="bi bi-check-circle-fill text-success me-2"></i> Dedicated Account Manager & SLA</li>
                   </ul>
                 </div>
-                <a href="mailto:support@aiveexa.com?subject=Enterprise%20Inquiry" className="btn btn-outline-secondary w-100 py-2">
+                <a href="mailto:support@whatsappdrt.cloud?subject=Enterprise%20Inquiry" className="btn btn-outline-secondary w-100 py-2">
                   Contact Enterprise Sales
                 </a>
               </div>
@@ -616,7 +616,7 @@ export default function Landing() {
               GOT QUESTIONS?
             </span>
             <h2 className="display-6 fw-bold text-dark">Frequently Asked Questions</h2>
-            <p className="text-muted lead">Everything you need to know about Aiveexa and Meta Cloud API.</p>
+            <p className="text-muted lead">Everything you need to know about DRT Life Sciences and Meta Cloud API.</p>
           </div>
 
           <div className="landing-faqs">
@@ -649,7 +649,7 @@ export default function Landing() {
           <div className="landing-cta-banner">
             <h2 className="display-6 fw-bold mb-3">Ready to 5X Your WhatsApp Sales & Engagement?</h2>
             <p className="lead mb-4 mx-auto" style={{ maxWidth: '620px', opacity: 0.9 }}>
-              Join thousands of fast-growing businesses broadcasting higher-ROI campaigns with Aiveexa today.
+              Join thousands of fast-growing businesses broadcasting higher-ROI campaigns with DRT Life Sciences today.
             </p>
             <div className="d-flex flex-wrap justify-content-center gap-3">
               <Link to="/register" className="btn btn-light text-primary btn-lg px-4 fw-bold shadow">
@@ -721,8 +721,8 @@ export default function Landing() {
               <ul className="list-unstyled d-flex flex-column gap-2 small">
                 <li><a href="#pricing">Pricing Plans</a></li>
                 <li><a href="#faqs">Knowledge Base</a></li>
-                <li><a href="mailto:support@aiveexa.com">Technical Support</a></li>
-                <li><a href="mailto:partner@aiveexa.com">Become a Partner</a></li>
+                <li><a href="mailto:support@whatsappdrt.cloud">Technical Support</a></li>
+                <li><a href="mailto:partner@whatsappdrt.cloud">Become a Partner</a></li>
               </ul>
             </div>
 

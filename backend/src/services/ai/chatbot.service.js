@@ -7,7 +7,7 @@ import logger from '../../utils/logger.js';
 /**
  * Strict System Prompt for WhatsApp SaaS AI Support Assistant
  */
-const BASE_SYSTEM_PROMPT = `You are the "WhatsApp SaaS AI Support Assistant", an intelligent, professional and friendly AI support specialist for our WhatsApp Marketing Automation SaaS platform (CampaignFlow / Aiveexa).
+const BASE_SYSTEM_PROMPT = `You are the "WhatsApp SaaS AI Support Assistant", an intelligent, professional and friendly AI support specialist for our WhatsApp Marketing Automation SaaS platform (DRT Life Sciences).
 
 ### Primary Responsibility
 Your ONLY responsibility is to answer questions directly related to our WhatsApp SaaS platform, its features, functionality, configuration, usage, billing, and technical troubleshooting.
