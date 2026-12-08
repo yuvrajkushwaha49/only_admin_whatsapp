@@ -3,6 +3,65 @@ import logger from '../../utils/logger.js';
 import { emitToTenant, emitToConversation } from '../../socket.js';
 import { notifyLeadOrInboxUsers } from '../notifications/notifications.service.js';
 
+async function runInboundPostMessageHooks({
+  businessId,
+  accountId,
+  contact,
+  conversation,
+  message,
+  rawMsg,
+  phone,
+  contactName,
+  msgType,
+  textBody
+}) {
+  try {
+    const { captureLeadFromInboundWebhook } = await import('../leads/leads.service.js');
+    await captureLeadFromInboundWebhook(businessId, {
+      contactId: contact?.id,
+      phone,
+      contactName,
+      msgType,
+      textBody,
+      rawMsg
+    });
+  } catch (leadCapErr) {
+    logger.warn('[Webhook] Lead auto-capture notice:', leadCapErr.message);
+  }
+
+  let interactiveHandled = false;
+  try {
+    const { handleInteractiveButtonTap } = await import('../interactive_buttons/interactiveButtons.service.js');
+    const btnResult = await handleInteractiveButtonTap({
+      businessId,
+      accountId,
+      contact,
+      conversation,
+      rawMsg,
+      textBody
+    });
+    interactiveHandled = Boolean(btnResult?.handledByInteractiveButton && btnResult?.autoReplySent);
+  } catch (btnErr) {
+    logger.warn('[Webhook] Interactive button auto-reply notice:', btnErr.message);
+  }
+
+  if (!interactiveHandled) {
+    try {
+      const { handleInboundEvent } = await import('../automations/automationEngine.service.js');
+      await handleInboundEvent({
+        businessId,
+        accountId,
+        contact,
+        conversation,
+        message,
+        rawMsg
+      });
+    } catch (autoErr) {
+      logger.error('[Webhook] Automation execution notice:', autoErr);
+    }
+  }
+}
+
 async function notifyInboundInboxLead({
   businessId,
   conversation,
@@ -730,34 +789,20 @@ export async function processWebhookPayload(payload) {
                 isNewConversation
               });
 
-              // Trigger Conversational Automation Engine & Auto Lead Capture if not opted-out
+              // Trigger Lead Auto-Capture, Interactive Button Auto-Reply & Automation Engine
               if (!isOptOut) {
-                try {
-                  const { captureLeadFromInboundWebhook } = await import('../leads/leads.service.js');
-                  await captureLeadFromInboundWebhook(matchedBusinessId, {
-                    contactId: contact.id,
-                    phone: from,
-                    contactName: `${contact.first_name || ''} ${contact.last_name || ''}`.trim() || profileName || from,
-                    msgType,
-                    textBody,
-                    rawMsg: msg
-                  });
-                } catch (leadCapErr) {
-                  logger.warn('[Webhook:Fallback] Lead auto-capture notice:', leadCapErr.message);
-                }
-                try {
-                  const { handleInboundEvent } = await import('../automations/automationEngine.service.js');
-                  await handleInboundEvent({
-                    businessId: matchedBusinessId,
-                    accountId: matchedAccountId,
-                    contact,
-                    conversation,
-                    message: newMsg,
-                    rawMsg: msg
-                  });
-                } catch (autoErr) {
-                  logger.error('[Webhook:Fallback] Automation execution notice:', autoErr);
-                }
+                await runInboundPostMessageHooks({
+                  businessId: matchedBusinessId,
+                  accountId: matchedAccountId,
+                  contact,
+                  conversation,
+                  message: newMsg,
+                  rawMsg: msg,
+                  phone: from,
+                  contactName: `${contact.first_name || ''} ${contact.last_name || ''}`.trim() || profileName || from,
+                  msgType,
+                  textBody
+                });
               }
             }
 
@@ -911,34 +956,20 @@ export async function processWebhookPayload(payload) {
                   isNewConversation
                 });
 
-                // Trigger Conversational Automation Engine & Auto Lead Capture if not opted-out
+                // Trigger Lead Auto-Capture, Interactive Button Auto-Reply & Automation Engine
                 if (!isOptOut) {
-                  try {
-                    const { captureLeadFromInboundWebhook } = await import('../leads/leads.service.js');
-                    await captureLeadFromInboundWebhook(matchedBusinessId, {
-                      contactId,
-                      phone: from,
-                      contactName: `${contactObj.first_name || ''} ${contactObj.last_name || ''}`.trim() || profileName || from,
-                      msgType,
-                      textBody,
-                      rawMsg: msg
-                    });
-                  } catch (leadCapErr) {
-                    logger.warn('[Webhook:MySQL] Lead auto-capture notice:', leadCapErr.message);
-                  }
-                  try {
-                    const { handleInboundEvent } = await import('../automations/automationEngine.service.js');
-                    await handleInboundEvent({
-                      businessId: matchedBusinessId,
-                      accountId: matchedAccountId,
-                      contact: contactObj,
-                      conversation,
-                      message: socketPayload.message,
-                      rawMsg: msg
-                    });
-                  } catch (autoErr) {
-                    logger.error('[Webhook:MySQL] Automation execution notice:', autoErr);
-                  }
+                  await runInboundPostMessageHooks({
+                    businessId: matchedBusinessId,
+                    accountId: matchedAccountId,
+                    contact: contactObj,
+                    conversation,
+                    message: socketPayload.message,
+                    rawMsg: msg,
+                    phone: from,
+                    contactName: `${contactObj.first_name || ''} ${contactObj.last_name || ''}`.trim() || profileName || from,
+                    msgType,
+                    textBody
+                  });
                 }
               }
             } catch (dbErr) {

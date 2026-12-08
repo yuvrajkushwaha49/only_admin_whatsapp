@@ -1,5 +1,247 @@
 import { executeQuery, isUsingFallback, getMemoryStore, saveMemoryStore } from '../../database/db.js';
+import { MetaCloudApiClient } from '../whatsapp/metaClient.js';
+import { decryptToken } from '../../utils/crypto.js';
+import { emitToTenant } from '../../socket.js';
+import { interpolateVariables } from '../automations/automationEngine.service.js';
 import logger from '../../utils/logger.js';
+
+function normalizeButtonMatchText(val) {
+  return String(val || '')
+    .replace(/\p{Extended_Pictographic}|\uFE0F|\u200D|[\u2600-\u27BF]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+function parseButtonsDataList(row) {
+  let raw = row?.buttons_data;
+  if (typeof raw === 'string') {
+    try {
+      raw = JSON.parse(raw);
+    } catch (_) {
+      raw = [];
+    }
+  }
+  if (Array.isArray(raw) && raw.length > 0) return raw;
+  if (row?.button_text) {
+    return [{ id: row.value || 'btn_1', label: row.button_text, when_chosen: 'Record feedback', auto_reply: '' }];
+  }
+  return [];
+}
+
+async function sendInteractiveAutoReplyText({ businessId, accountId, contact, conversation, textBody }) {
+  let account = null;
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    account = (store.whatsapp_accounts || []).find(
+      (a) => Number(a.business_id) === Number(businessId) && (!accountId || Number(a.id) === Number(accountId))
+    );
+  } else {
+    const sql = accountId
+      ? 'SELECT id, phone_number_id, waba_id, access_token_encrypted FROM whatsapp_accounts WHERE id = ? AND business_id = ? LIMIT 1'
+      : 'SELECT id, phone_number_id, waba_id, access_token_encrypted FROM whatsapp_accounts WHERE business_id = ? ORDER BY is_primary DESC, id ASC LIMIT 1';
+    const rows = await executeQuery(sql, accountId ? [accountId, businessId] : [businessId]);
+    account = rows?.[0] || null;
+  }
+
+  if (!account) {
+    logger.warn(`[InteractiveButtons] No WhatsApp account found to send auto-reply for biz #${businessId}`);
+    return null;
+  }
+
+  let token = decryptToken(account.access_token_encrypted);
+  if (!token || typeof token !== 'string') {
+    token = process.env.META_ACCESS_TOKEN || process.env.WHATSAPP_TOKEN;
+  }
+
+  const client = new MetaCloudApiClient(token, account.phone_number_id, account.waba_id);
+  const res = await client.sendTextMessage({
+    recipientPhone: contact.phone,
+    textBody
+  });
+  const providerMsgId = res?.messages?.[0]?.id || `wamid.ib_${Date.now()}`;
+
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    if (!store.whatsapp_messages) store.whatsapp_messages = [];
+    const newMsg = {
+      id: Date.now(),
+      business_id: businessId,
+      conversation_id: conversation?.id,
+      contact_id: contact?.id,
+      whatsapp_account_id: account.id,
+      meta_message_id: providerMsgId,
+      direction: 'OUTBOUND',
+      message_type: 'text',
+      message_body: textBody,
+      message_status: 'sent',
+      sent_at: new Date(),
+      created_at: new Date()
+    };
+    store.whatsapp_messages.push(newMsg);
+    saveMemoryStore();
+    emitToTenant(businessId, 'inbox:new_message', { conversationId: conversation?.id, message: newMsg });
+    return providerMsgId;
+  }
+
+  await executeQuery(
+    `INSERT INTO whatsapp_messages
+      (business_id, conversation_id, contact_id, whatsapp_account_id, meta_message_id, direction, message_type, message_body, message_status, sent_at, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, 'OUTBOUND', 'text', ?, 'sent', NOW(), NOW(), NOW())`,
+    [businessId, conversation?.id, contact?.id, account.id, providerMsgId, textBody]
+  );
+
+  if (conversation?.id) {
+    await executeQuery(
+      'UPDATE whatsapp_conversations SET last_message_text = ?, last_message_at = NOW(), updated_at = NOW() WHERE id = ?',
+      [textBody, conversation.id]
+    );
+  }
+
+  emitToTenant(businessId, 'inbox:new_message', {
+    conversationId: conversation?.id,
+    message: {
+      business_id: businessId,
+      conversation_id: conversation?.id,
+      direction: 'OUTBOUND',
+      message_body: textBody,
+      created_at: new Date()
+    }
+  });
+
+  return providerMsgId;
+}
+
+/**
+ * Handle inbound button tap (Template Quick Reply or Interactive Reply Button)
+ * against saved Interactive Buttons Library presets and dispatch configured auto_reply.
+ */
+export async function handleInteractiveButtonTap({
+  businessId,
+  accountId,
+  contact,
+  conversation,
+  rawMsg = {},
+  textBody = ''
+}) {
+  const msgType = String(rawMsg?.type || '').toLowerCase();
+  if (msgType !== 'button' && msgType !== 'interactive') {
+    return { handledByInteractiveButton: false, autoReplySent: false };
+  }
+
+  const buttonId = String(rawMsg?.interactive?.button_reply?.id || rawMsg?.button?.payload || '').trim();
+  const buttonTitle = String(rawMsg?.interactive?.button_reply?.title || rawMsg?.button?.text || textBody || '').trim();
+  const normId = normalizeButtonMatchText(buttonId);
+  const normTitle = normalizeButtonMatchText(buttonTitle);
+
+  if (!normId && !normTitle) {
+    return { handledByInteractiveButton: false, autoReplySent: false };
+  }
+
+  const numBusinessId = Number(businessId);
+  let sets = [];
+  if (isUsingFallback()) {
+    const store = getMemoryStore();
+    sets = (store.interactive_buttons || [])
+      .filter((b) => Number(b.business_id) === numBusinessId && Number(b.is_active ?? 1) === 1)
+      .sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
+  } else {
+    sets =
+      (await executeQuery(
+        'SELECT * FROM interactive_buttons WHERE business_id = ? AND is_active = 1 ORDER BY updated_at DESC, id DESC',
+        [numBusinessId]
+      )) || [];
+  }
+
+  let matchedSet = null;
+  let matchedBtn = null;
+
+  for (const row of sets) {
+    const btns = parseButtonsDataList(row);
+    for (const btn of btns) {
+      const bIdNorm = normalizeButtonMatchText(btn.id);
+      const bLabelNorm = normalizeButtonMatchText(btn.label || btn.text);
+      const isMatch =
+        (normId && bIdNorm && normId === bIdNorm) ||
+        (normTitle && bLabelNorm && normTitle === bLabelNorm) ||
+        (normId && bLabelNorm && normId === bLabelNorm);
+
+      if (isMatch) {
+        if (!matchedSet) {
+          matchedSet = row;
+          matchedBtn = btn;
+        }
+        // Prefer a match that actually has an auto_reply configured
+        if (String(btn.auto_reply || '').trim()) {
+          matchedSet = row;
+          matchedBtn = btn;
+          break;
+        }
+      }
+    }
+    if (matchedBtn && String(matchedBtn.auto_reply || '').trim()) {
+      break;
+    }
+  }
+
+  if (!matchedSet || !matchedBtn) {
+    return { handledByInteractiveButton: false, autoReplySent: false };
+  }
+
+  // Increment click count safely
+  try {
+    if (isUsingFallback()) {
+      matchedSet.click_count = Number(matchedSet.click_count || 0) + 1;
+      saveMemoryStore();
+    } else {
+      await executeQuery(
+        'UPDATE interactive_buttons SET click_count = COALESCE(click_count, 0) + 1 WHERE id = ? AND business_id = ?',
+        [matchedSet.id, numBusinessId]
+      );
+    }
+  } catch (_) {}
+
+  const rawAutoReply = String(matchedBtn.auto_reply || '').trim();
+  if (!rawAutoReply) {
+    return {
+      handledByInteractiveButton: true,
+      autoReplySent: false,
+      buttonSetId: matchedSet.id,
+      buttonId: matchedBtn.id
+    };
+  }
+
+  const finalReply = interpolateVariables(rawAutoReply, contact || {});
+  await sendInteractiveAutoReplyText({
+    businessId: numBusinessId,
+    accountId,
+    contact,
+    conversation,
+    textBody: finalReply
+  });
+
+  if (Number(matchedSet.follow_up_enabled) === 1 && String(matchedSet.follow_up_text || '').trim()) {
+    const followUp = interpolateVariables(String(matchedSet.follow_up_text).trim(), contact || {});
+    await sendInteractiveAutoReplyText({
+      businessId: numBusinessId,
+      accountId,
+      contact,
+      conversation,
+      textBody: followUp
+    });
+  }
+
+  logger.info(
+    `💬 [InteractiveButtons] Sent auto-reply for "${buttonTitle || buttonId}" (set #${matchedSet.id}) to ${contact?.phone}`
+  );
+
+  return {
+    handledByInteractiveButton: true,
+    autoReplySent: true,
+    buttonSetId: matchedSet.id,
+    buttonId: matchedBtn.id
+  };
+}
 
 export async function getButtons(businessId, filters = {}) {
   const { search = '', type = 'ALL', category = 'ALL', status = 'ALL' } = filters;
