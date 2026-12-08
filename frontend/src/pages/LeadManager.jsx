@@ -583,131 +583,150 @@ export default function LeadManager() {
             </div>
           </div>
 
-          {/* Filter Selects Bar */}
-          <div className="row g-2 mb-4">
-            <div className="col-6 col-md-3 col-lg">
-              <select
-                className="form-select form-select-sm"
-                style={{ borderRadius: '10px', borderColor: '#E5EAF2', padding: '0.5rem 0.75rem' }}
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
+          {/* Filter Selects Bar (Horizontal Scrollable) */}
+          {(() => {
+            const filterSelectStyle = {
+              borderRadius: '10px',
+              borderColor: '#E5EAF2',
+              padding: '0.5rem 2.25rem 0.5rem 0.75rem',
+              width: 'auto',
+              minWidth: '155px'
+            };
+            const dateInputStyle = {
+              borderRadius: '10px 0 0 10px',
+              borderColor: '#E5EAF2',
+              padding: '0.5rem 0.65rem'
+            };
+            return (
+              <div
+                className="d-flex flex-nowrap align-items-center gap-2 mb-4 pb-2"
+                style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}
               >
-                <option value="all">All statuses</option>
-                {allStatusOptions.map((st) => (
-                  <option key={st.value} value={st.value}>{st.label}</option>
-                ))}
-              </select>
-            </div>
+                <div className="flex-shrink-0">
+                  <select
+                    className="form-select form-select-sm"
+                    style={filterSelectStyle}
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                  >
+                    <option value="all">All statuses</option>
+                    {allStatusOptions.map((st) => (
+                      <option key={st.value} value={st.value}>{st.label}</option>
+                    ))}
+                  </select>
+                </div>
 
-            <div className="col-6 col-md-3 col-lg">
-              <select
-                className="form-select form-select-sm"
-                style={{ borderRadius: '10px', borderColor: '#E5EAF2', padding: '0.5rem 0.75rem' }}
-                value={sourceFilter}
-                onChange={(e) => setSourceFilter(e.target.value)}
-              >
-                <option value="all">All sources</option>
-                {allSourceOptions.map((src) => (
-                  <option key={src} value={src}>{src}</option>
-                ))}
-              </select>
-            </div>
+                <div className="flex-shrink-0">
+                  <select
+                    className="form-select form-select-sm"
+                    style={filterSelectStyle}
+                    value={sourceFilter}
+                    onChange={(e) => setSourceFilter(e.target.value)}
+                  >
+                    <option value="all">All sources</option>
+                    {allSourceOptions.map((src) => (
+                      <option key={src} value={src}>{src}</option>
+                    ))}
+                  </select>
+                </div>
 
-            <div className="col-6 col-md-3 col-lg">
-              <select
-                className="form-select form-select-sm"
-                style={{ borderRadius: '10px', borderColor: '#E5EAF2', padding: '0.5rem 0.75rem' }}
-                value={campaignFilter}
-                onChange={(e) => setCampaignFilter(e.target.value)}
-              >
-                <option value="all">All campaigns</option>
-                {allCampaignOptions.map((c) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
-            </div>
+                <div className="flex-shrink-0">
+                  <select
+                    className="form-select form-select-sm"
+                    style={filterSelectStyle}
+                    value={campaignFilter}
+                    onChange={(e) => setCampaignFilter(e.target.value)}
+                  >
+                    <option value="all">All campaigns</option>
+                    {allCampaignOptions.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                </div>
 
-            {!isMemberOnly && (
-              <div className="col-6 col-md-3 col-lg">
-                <select
-                  className="form-select form-select-sm"
-                  style={{ borderRadius: '10px', borderColor: '#E5EAF2', padding: '0.5rem 0.75rem' }}
-                  value={assignedFilter}
-                  onChange={(e) => setAssignedFilter(e.target.value)}
-                >
-                  <option value="all">All agents</option>
-                  <option value="unassigned">Unassigned</option>
-                  {agents.map((ag) => (
-                    <option key={ag.id} value={ag.id}>{ag.name || ag.email}</option>
-                  ))}
-                </select>
+                {!isMemberOnly && (
+                  <div className="flex-shrink-0">
+                    <select
+                      className="form-select form-select-sm"
+                      style={filterSelectStyle}
+                      value={assignedFilter}
+                      onChange={(e) => setAssignedFilter(e.target.value)}
+                    >
+                      <option value="all">All agents</option>
+                      <option value="unassigned">Unassigned</option>
+                      {agents.map((ag) => (
+                        <option key={ag.id} value={ag.id}>{ag.name || ag.email}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div className="flex-shrink-0">
+                  <select
+                    className="form-select form-select-sm"
+                    style={filterSelectStyle}
+                    value={stateFilter}
+                    onChange={(e) => {
+                      setStateFilter(e.target.value);
+                      setDistrictFilter('all');
+                    }}
+                  >
+                    <option value="all">All states</option>
+                    {INDIA_STATE_NAMES.map((st) => (
+                      <option key={st} value={st}>{st}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex-shrink-0">
+                  <select
+                    className="form-select form-select-sm"
+                    style={filterSelectStyle}
+                    value={districtFilter}
+                    onChange={(e) => setDistrictFilter(e.target.value)}
+                    disabled={stateFilter === 'all'}
+                  >
+                    <option value="all">All districts</option>
+                    {districtOptions.map((d) => (
+                      <option key={d} value={d}>{d}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex-shrink-0" style={{ minWidth: '175px' }}>
+                  <div className="input-group input-group-sm">
+                    <input
+                      type="date"
+                      className="form-control"
+                      style={dateInputStyle}
+                      title="Created from"
+                      value={dateFrom}
+                      onChange={(e) => setDateFrom(e.target.value)}
+                    />
+                    <span className="input-group-text text-white border-0" style={{ backgroundColor: '#059669', borderRadius: '0 10px 10px 0' }}>
+                      <i className="bi bi-calendar3"></i>
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex-shrink-0" style={{ minWidth: '175px' }}>
+                  <div className="input-group input-group-sm">
+                    <input
+                      type="date"
+                      className="form-control"
+                      style={dateInputStyle}
+                      title="Created to"
+                      value={dateTo}
+                      onChange={(e) => setDateTo(e.target.value)}
+                    />
+                    <span className="input-group-text text-white border-0" style={{ backgroundColor: '#059669', borderRadius: '0 10px 10px 0' }}>
+                      <i className="bi bi-calendar3"></i>
+                    </span>
+                  </div>
+                </div>
               </div>
-            )}
-
-            <div className="col-6 col-md-3 col-lg">
-              <select
-                className="form-select form-select-sm"
-                style={{ borderRadius: '10px', borderColor: '#E5EAF2', padding: '0.5rem 0.75rem' }}
-                value={stateFilter}
-                onChange={(e) => {
-                  setStateFilter(e.target.value);
-                  setDistrictFilter('all');
-                }}
-              >
-                <option value="all">All states</option>
-                {INDIA_STATE_NAMES.map((st) => (
-                  <option key={st} value={st}>{st}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="col-6 col-md-3 col-lg">
-              <select
-                className="form-select form-select-sm"
-                style={{ borderRadius: '10px', borderColor: '#E5EAF2', padding: '0.5rem 0.75rem' }}
-                value={districtFilter}
-                onChange={(e) => setDistrictFilter(e.target.value)}
-                disabled={stateFilter === 'all'}
-              >
-                <option value="all">All districts</option>
-                {districtOptions.map((d) => (
-                  <option key={d} value={d}>{d}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="col-6 col-md-3 col-lg">
-              <div className="input-group input-group-sm">
-                <input
-                  type="date"
-                  className="form-control"
-                  style={{ borderRadius: '10px 0 0 10px', borderColor: '#E5EAF2', padding: '0.5rem 0.65rem' }}
-                  title="Created from"
-                  value={dateFrom}
-                  onChange={(e) => setDateFrom(e.target.value)}
-                />
-                <span className="input-group-text text-white border-0" style={{ backgroundColor: '#059669', borderRadius: '0 10px 10px 0' }}>
-                  <i className="bi bi-calendar3"></i>
-                </span>
-              </div>
-            </div>
-
-            <div className="col-6 col-md-3 col-lg">
-              <div className="input-group input-group-sm">
-                <input
-                  type="date"
-                  className="form-control"
-                  style={{ borderRadius: '10px 0 0 10px', borderColor: '#E5EAF2', padding: '0.5rem 0.65rem' }}
-                  title="Created to"
-                  value={dateTo}
-                  onChange={(e) => setDateTo(e.target.value)}
-                />
-                <span className="input-group-text text-white border-0" style={{ backgroundColor: '#059669', borderRadius: '0 10px 10px 0' }}>
-                  <i className="bi bi-calendar3"></i>
-                </span>
-              </div>
-            </div>
-          </div>
+            );
+          })()}
 
           <div className="table-responsive">
             <table className="mc-table">
