@@ -486,6 +486,7 @@ export default function WhatsAppAccounts() {
                       </div>
                     </div>
 
+                    {/* Deregister section commented out
                     <div className="wa-cn-divider"></div>
 
                     <div>
@@ -503,6 +504,7 @@ export default function WhatsAppAccounts() {
                         </button>
                       )}
                     </div>
+                    */}
                   </div>
                 );
               })}
