@@ -505,7 +505,7 @@ async function commitBatchResults(campaignId, businessId, batchUpdates, outbound
   for (const u of batchUpdates) {
     if (u.status === 'sent') {
       await executeQuery(
-        'UPDATE campaign_recipients SET status = "sent", sent_at = NOW(), provider_message_id = ? WHERE id = ?',
+        'UPDATE campaign_recipients SET status = "sent", sent_at = NOW(), provider_message_id = ?, error_message = NULL WHERE id = ?',
         [u.providerMessageId, u.id]
       );
     } else if (u.status === 'skipped') {
