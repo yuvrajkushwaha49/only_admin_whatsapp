@@ -6,6 +6,7 @@ import { normalizePhone } from '../../utils/phone.js';
 import logger from '../../utils/logger.js';
 import { emitToTenant, emitToConversation } from '../../socket.js';
 import { notifyLeadOrInboxUsers } from '../notifications/notifications.service.js';
+import { resolveAndCacheInboundMediaUrl } from './inboundMediaHelper.js';
 
 function isAssignedOnlyRole(user) {
   const role = String(user?.role || '').toLowerCase();
@@ -460,6 +461,27 @@ export async function getMessages(businessId, conversationId, options = {}, user
   params.push(limit);
 
   const messages = await executeQuery(query, params);
+
+  // Lazy-resolve any inbound Meta media messages that have media_id without media_url
+  const missingMedia = (messages || []).filter((m) => m.media_id && !m.media_url);
+  if (missingMedia.length > 0) {
+    await Promise.allSettled(
+      missingMedia.map(async (m) => {
+        const resolvedUrl = await resolveAndCacheInboundMediaUrl({
+          businessId: numBusinessId,
+          accountId: m.whatsapp_account_id,
+          mediaId: m.media_id
+        }).catch(() => null);
+        if (resolvedUrl) {
+          m.media_url = resolvedUrl;
+          await executeQuery(
+            'UPDATE whatsapp_messages SET media_url = ?, updated_at = NOW() WHERE id = ? AND business_id = ?',
+            [resolvedUrl, m.id, numBusinessId]
+          ).catch(() => {});
+        }
+      })
+    );
+  }
 
   // Mark conversation read
   await executeQuery(

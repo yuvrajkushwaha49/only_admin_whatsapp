@@ -510,12 +510,43 @@ export class MetaCloudApiClient {
     }
 
     try {
-      const response = await axios.get(`${META_BASE_URL}/${mediaId}`, {
-        headers: { Authorization: `Bearer ${this.accessToken}` }
-      });
-      return response.data?.url || null;
+      const data = await this.requestWithAuthRetry('get', `${META_BASE_URL}/${mediaId}`);
+      return data?.url || null;
     } catch (error) {
       logger.error(`[MetaClient] Failed to retrieve media URL for ${mediaId}`, error);
+      return null;
+    }
+  }
+
+  /**
+   * Download incoming Meta media binary using active access token
+   */
+  async downloadMediaToBuffer(mediaId) {
+    if (this.isMock) {
+      return {
+        mockUrl: `https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=600&q=80`,
+        buffer: null,
+        mimeType: 'image/jpeg'
+      };
+    }
+
+    try {
+      const metaInfo = await this.requestWithAuthRetry('get', `${META_BASE_URL}/${mediaId}`);
+      const mediaUrl = metaInfo?.url;
+      if (!mediaUrl) return null;
+
+      const binRes = await axios.get(mediaUrl, {
+        headers: { Authorization: `Bearer ${this.accessToken}` },
+        responseType: 'arraybuffer',
+        timeout: 20000
+      });
+
+      return {
+        buffer: Buffer.from(binRes.data),
+        mimeType: binRes.headers?.['content-type'] || metaInfo?.mime_type || 'application/octet-stream'
+      };
+    } catch (error) {
+      logger.error(`[MetaClient] Failed to download media binary for ${mediaId}`, error);
       return null;
     }
   }

@@ -1528,13 +1528,25 @@ export default function Inbox() {
                             {/* Media Preview if attached */}
                             {m.media_url && (
                               <div className="bubble-media-wrapper">
-                                {m.message_type === 'image' ? (
+                                {m.message_type === 'image' || m.message_type === 'sticker' ? (
                                   <img
                                     src={m.media_url}
                                     alt="media"
                                     className="bubble-image-preview"
                                     onClick={() => window.open(m.media_url, '_blank')}
                                     title="Click to view full image"
+                                  />
+                                ) : m.message_type === 'video' ? (
+                                  <video
+                                    controls
+                                    src={m.media_url}
+                                    style={{ maxWidth: '260px', borderRadius: '8px', display: 'block' }}
+                                  />
+                                ) : m.message_type === 'audio' ? (
+                                  <audio
+                                    controls
+                                    src={m.media_url}
+                                    style={{ maxWidth: '260px', display: 'block' }}
                                   />
                                 ) : (
                                   <div className="bubble-doc-card">

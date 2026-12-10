@@ -2,6 +2,7 @@ import { executeQuery, isUsingFallback, getMemoryStore, saveMemoryStore } from '
 import logger from '../../utils/logger.js';
 import { emitToTenant, emitToConversation } from '../../socket.js';
 import { notifyLeadOrInboxUsers } from '../notifications/notifications.service.js';
+import { resolveAndCacheInboundMediaUrl } from '../inbox/inboundMediaHelper.js';
 
 async function runInboundPostMessageHooks({
   businessId,
@@ -642,6 +643,15 @@ export async function processWebhookPayload(payload) {
 
           const upperText = textBody.toUpperCase();
           const isOptOut = ['STOP', 'UNSUBSCRIBE', 'STOPALL', 'CANCEL', 'OPT OUT', 'OPTOUT'].includes(upperText);
+          const inboundMediaUrl = mediaId
+            ? await resolveAndCacheInboundMediaUrl({
+                businessId: matchedBusinessId,
+                accountId: matchedAccountId,
+                mediaId,
+                mimeType: mediaMime,
+                filename: mediaFilename
+              }).catch(() => null)
+            : null;
 
           // 24-hour service window expiry = message arrival + 24 hours
           const windowExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
@@ -741,7 +751,7 @@ export async function processWebhookPayload(payload) {
                 message_type: msgType,
                 message_body: textBody,
                 media_id: mediaId,
-                media_url: null,
+                media_url: inboundMediaUrl,
                 message_status: 'delivered',
                 delivered_at: msgTimestamp,
                 created_at: msgTimestamp,
@@ -789,8 +799,35 @@ export async function processWebhookPayload(payload) {
                 isNewConversation
               });
 
+              // Trigger Conversational Automation Engine & Auto Lead Capture if not opted-out
               // Trigger Lead Auto-Capture, Interactive Button Auto-Reply & Automation Engine
               if (!isOptOut) {
+                try {
+                  const { captureLeadFromInboundWebhook } = await import('../leads/leads.service.js');
+                  await captureLeadFromInboundWebhook(matchedBusinessId, {
+                    contactId: contact.id,
+                    phone: from,
+                    contactName: `${contact.first_name || ''} ${contact.last_name || ''}`.trim() || profileName || from,
+                    msgType,
+                    textBody,
+                    rawMsg: msg
+                  });
+                } catch (leadCapErr) {
+                  logger.warn('[Webhook:Fallback] Lead auto-capture notice:', leadCapErr.message);
+                }
+                try {
+                  const { handleInboundEvent } = await import('../automations/automationEngine.service.js');
+                  await handleInboundEvent({
+                    businessId: matchedBusinessId,
+                    accountId: matchedAccountId,
+                    contact,
+                    conversation,
+                    message: newMsg,
+                    rawMsg: msg
+                  });
+                } catch (autoErr) {
+                  logger.error('[Webhook:Fallback] Automation execution notice:', autoErr);
+                }
                 await runInboundPostMessageHooks({
                   businessId: matchedBusinessId,
                   accountId: matchedAccountId,
@@ -897,9 +934,9 @@ export async function processWebhookPayload(payload) {
                 const insertMsg = await executeQuery(
                   `INSERT INTO whatsapp_messages 
                    (business_id, conversation_id, contact_id, whatsapp_account_id, meta_message_id, 
-                    direction, message_type, message_body, media_id, message_status, delivered_at, created_at, updated_at)
-                   VALUES (?, ?, ?, ?, ?, 'INBOUND', ?, ?, ?, 'delivered', NOW(), NOW(), NOW())`,
-                  [matchedBusinessId, conversationId, contactId, matchedAccountId, metaMsgId, msgType, textBody, mediaId]
+                    direction, message_type, message_body, media_id, media_url, message_status, delivered_at, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, 'INBOUND', ?, ?, ?, ?, 'delivered', NOW(), NOW(), NOW())`,
+                  [matchedBusinessId, conversationId, contactId, matchedAccountId, metaMsgId, msgType, textBody, mediaId, inboundMediaUrl]
                 );
 
                 const newMsgId = insertMsg.insertId;
@@ -938,6 +975,7 @@ export async function processWebhookPayload(payload) {
                     message_type: msgType,
                     message_body: textBody,
                     media_id: mediaId,
+                    media_url: inboundMediaUrl,
                     message_status: 'delivered',
                     created_at: new Date()
                   }
@@ -956,8 +994,35 @@ export async function processWebhookPayload(payload) {
                   isNewConversation
                 });
 
+                // Trigger Conversational Automation Engine & Auto Lead Capture if not opted-out
                 // Trigger Lead Auto-Capture, Interactive Button Auto-Reply & Automation Engine
                 if (!isOptOut) {
+                  try {
+                    const { captureLeadFromInboundWebhook } = await import('../leads/leads.service.js');
+                    await captureLeadFromInboundWebhook(matchedBusinessId, {
+                      contactId,
+                      phone: from,
+                      contactName: `${contactObj.first_name || ''} ${contactObj.last_name || ''}`.trim() || profileName || from,
+                      msgType,
+                      textBody,
+                      rawMsg: msg
+                    });
+                  } catch (leadCapErr) {
+                    logger.warn('[Webhook:MySQL] Lead auto-capture notice:', leadCapErr.message);
+                  }
+                  try {
+                    const { handleInboundEvent } = await import('../automations/automationEngine.service.js');
+                    await handleInboundEvent({
+                      businessId: matchedBusinessId,
+                      accountId: matchedAccountId,
+                      contact: contactObj,
+                      conversation,
+                      message: socketPayload.message,
+                      rawMsg: msg
+                    });
+                  } catch (autoErr) {
+                    logger.error('[Webhook:MySQL] Automation execution notice:', autoErr);
+                  }
                   await runInboundPostMessageHooks({
                     businessId: matchedBusinessId,
                     accountId: matchedAccountId,
