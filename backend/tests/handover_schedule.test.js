@@ -42,7 +42,7 @@ describe('Automation Handover Working Hours & 24h Cooldown', () => {
     assert.equal(isWithinWorkingHours(cfg, new Date('2026-12-07T20:00:00Z')), false);
   });
 
-  it('sends handoverMessage only once per 24 hours during working hours', async () => {
+  it('sends handoverMessage only once per 4 hours during working hours', async () => {
     const store = getMemoryStore();
     const handoverMsg = 'I am connecting you with one of our team members right now. Please wait a moment.';
     const versionDef = {
@@ -60,7 +60,7 @@ describe('Automation Handover Working Hours & 24h Cooldown', () => {
         workingHoursEnabled: false,
         handoverMessage: handoverMsg,
         afterHoursMessage: 'We are offline right now.',
-        handoverCooldownHours: 24
+        handoverCooldownHours: 4
       }
     };
 
@@ -120,8 +120,9 @@ describe('Automation Handover Working Hours & 24h Cooldown', () => {
     assert.equal(second.suppressedByCooldown, true);
     assert.equal(store.whatsapp_messages.filter((m) => m.message_body === handoverMsg).length, 1);
 
-    // Simulate previous handover was 25 hours ago -> should send again
-    store.automation_sessions[0].updated_at = new Date(Date.now() - 25 * 3600 * 1000);
+    // Simulate previous handover was 5 hours ago -> should send again
+    store.automation_sessions[0].updated_at = new Date(Date.now() - 5 * 3600 * 1000);
+    store.whatsapp_messages[0].created_at = new Date(Date.now() - 5 * 3600 * 1000);
     store.automation_sessions.push({
       id: 1003,
       business_id: 50,
@@ -180,7 +181,7 @@ describe('Automation Handover Working Hours & 24h Cooldown', () => {
           workingHoursTimezone: 'UTC',
           handoverMessage: handoverMsg,
           afterHoursMessage: nightMsg,
-          handoverCooldownHours: 24
+          handoverCooldownHours: 4
         }
       }
     });

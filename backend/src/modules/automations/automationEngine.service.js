@@ -11,7 +11,7 @@ const DEFAULT_AFTER_HOURS_MESSAGE =
 const DEFAULT_WORKING_START = '09:00';
 const DEFAULT_WORKING_END = '19:00';
 const DEFAULT_WORKING_TIMEZONE = 'Asia/Kolkata';
-const DEFAULT_HANDOVER_COOLDOWN_HOURS = 24;
+const DEFAULT_HANDOVER_COOLDOWN_HOURS = 4;
 
 function parseTimeToMinutes(hhmm, fallbackMinutes) {
   const match = String(hhmm || '').trim().match(/^(\d{1,2}):(\d{2})$/);
@@ -60,20 +60,39 @@ export function isWithinWorkingHours(fallbackConfig = {}, now = new Date()) {
   return currentMinutes >= startMinutes || currentMinutes < endMinutes;
 }
 
-async function hasRecentHandover({ businessId, customerPhone, cooldownHours = DEFAULT_HANDOVER_COOLDOWN_HOURS }) {
+async function hasRecentHandover({
+  businessId,
+  customerPhone,
+  conversationId = null,
+  handoverMsg = DEFAULT_HANDOVER_MESSAGE,
+  afterHoursMsg = DEFAULT_AFTER_HOURS_MESSAGE,
+  cooldownHours = DEFAULT_HANDOVER_COOLDOWN_HOURS
+}) {
   const hours = Number(cooldownHours);
   if (!Number.isFinite(hours) || hours <= 0) return false;
   const cutoffMs = Date.now() - hours * 3600 * 1000;
 
   if (isUsingFallback()) {
     const store = getMemoryStore();
-    return (store.automation_sessions || []).some(
+    const hasSession = (store.automation_sessions || []).some(
       (s) =>
         Number(s.business_id) === Number(businessId) &&
         String(s.customer_phone || '') === String(customerPhone || '') &&
         s.status === 'handed_over' &&
         new Date(s.updated_at || s.created_at || 0).getTime() >= cutoffMs
     );
+    if (hasSession) return true;
+    if (conversationId) {
+      return (store.whatsapp_messages || []).some(
+        (m) =>
+          Number(m.business_id) === Number(businessId) &&
+          Number(m.conversation_id) === Number(conversationId) &&
+          String(m.direction || '').toUpperCase() === 'OUTBOUND' &&
+          (m.message_body === handoverMsg || m.message_body === afterHoursMsg) &&
+          new Date(m.created_at || 0).getTime() >= cutoffMs
+      );
+    }
+    return false;
   }
 
   const rows = await executeQuery(
@@ -83,7 +102,21 @@ async function hasRecentHandover({ businessId, customerPhone, cooldownHours = DE
      LIMIT 1`,
     [businessId, customerPhone, Math.ceil(hours)]
   );
-  return Array.isArray(rows) && rows.length > 0;
+  if (Array.isArray(rows) && rows.length > 0) return true;
+
+  if (conversationId) {
+    const msgRows = await executeQuery(
+      `SELECT id FROM whatsapp_messages
+       WHERE business_id = ? AND conversation_id = ? AND direction = 'OUTBOUND'
+         AND message_body IN (?, ?)
+         AND created_at >= DATE_SUB(NOW(), INTERVAL ? HOUR)
+       LIMIT 1`,
+      [businessId, conversationId, handoverMsg, afterHoursMsg, Math.ceil(hours)]
+    );
+    if (Array.isArray(msgRows) && msgRows.length > 0) return true;
+  }
+
+  return false;
 }
 
 async function executeHandoverWithSchedule({
@@ -100,9 +133,15 @@ async function executeHandoverWithSchedule({
       ? Number(fallbackConfig.handoverCooldownHours)
       : DEFAULT_HANDOVER_COOLDOWN_HOURS;
 
+  const handoverText = fallbackConfig.handoverMessage || DEFAULT_HANDOVER_MESSAGE;
+  const afterHoursText = fallbackConfig.afterHoursMessage || DEFAULT_AFTER_HOURS_MESSAGE;
+
   const recentlyHandedOver = await hasRecentHandover({
     businessId,
     customerPhone: contact.phone,
+    conversationId: conversation?.id,
+    handoverMsg: handoverText,
+    afterHoursMsg: afterHoursText,
     cooldownHours
   });
 
@@ -114,13 +153,13 @@ async function executeHandoverWithSchedule({
     return { handledByAutomation: true, action: actionLabel, suppressedByCooldown: true };
   }
 
-  const inWorkingHours = isWithinWorkingHours(fallbackConfig);
-  const replyMsg = inWorkingHours
-    ? (fallbackConfig.handoverMessage || DEFAULT_HANDOVER_MESSAGE)
-    : (fallbackConfig.afterHoursMessage || DEFAULT_AFTER_HOURS_MESSAGE);
-
-  await sendBotTextReply(businessId, accountId, contact.phone, conversation.id, replyMsg);
+  // Mark session handed_over immediately to prevent concurrent/duplicate handover sends
   await completeSession(session.id, 'handed_over', fallbackConfig.assignAgentId);
+
+  const inWorkingHours = isWithinWorkingHours(fallbackConfig);
+  const replyMsg = inWorkingHours ? handoverText : afterHoursText;
+
+  await sendBotTextReply(businessId, accountId, contact.phone, conversation.id, replyMsg, contact?.id || null);
   return {
     handledByAutomation: true,
     action: actionLabel,
@@ -591,7 +630,7 @@ async function processActiveSessionResponse({ businessId, accountId, session, co
         customerPhone: contact.phone
       });
       const confirmMsg = 'Thank you! Your callback request has been prioritized. Our team will contact you shortly.';
-      await sendBotTextReply(businessId, accountId, contact.phone, conversation.id, confirmMsg);
+      await sendBotTextReply(businessId, accountId, contact.phone, conversation.id, confirmMsg, contact?.id || null);
       await completeSession(session.id, 'completed');
       return { handledByAutomation: true, action: 'callback' };
     }
@@ -610,7 +649,7 @@ async function processActiveSessionResponse({ businessId, accountId, session, co
 
     if (action === 'end_conversation') {
       const byeMsg = 'Thank you for chatting with us! Have a wonderful day.';
-      await sendBotTextReply(businessId, accountId, contact.phone, conversation.id, byeMsg);
+      await sendBotTextReply(businessId, accountId, contact.phone, conversation.id, byeMsg, contact?.id || null);
       await completeSession(session.id, 'completed');
       return { handledByAutomation: true, action: 'ended' };
     }
@@ -717,14 +756,14 @@ async function dispatchStepMessage({ businessId, accountId, step, contact, conve
 /**
  * Send simple bot text reply
  */
-async function sendBotTextReply(businessId, accountId, recipientPhone, conversationId, textBody) {
+async function sendBotTextReply(businessId, accountId, recipientPhone, conversationId, textBody, contactId = null) {
   const client = await getAccountMetaClient(businessId, accountId);
   if (client) {
     const metaRes = await client.sendTextMessage({
       recipientPhone,
       textBody
     });
-    await recordBotMessage(businessId, accountId, conversationId, null, textBody, metaRes?.messages?.[0]?.id);
+    await recordBotMessage(businessId, accountId, conversationId, contactId, textBody, metaRes?.messages?.[0]?.id);
   }
 }
 
@@ -734,6 +773,17 @@ async function sendBotTextReply(businessId, accountId, recipientPhone, conversat
 async function recordBotMessage(businessId, accountId, conversationId, contactId, textBody, metaMsgId = null) {
   const providerMsgId = metaMsgId || `wamid.bot_${Date.now()}`;
 
+  let resolvedContactId = contactId ? Number(contactId) : null;
+  if (!resolvedContactId && conversationId && !isUsingFallback()) {
+    try {
+      const convRows = await executeQuery(
+        'SELECT contact_id FROM whatsapp_conversations WHERE id = ? LIMIT 1',
+        [conversationId]
+      );
+      resolvedContactId = convRows?.[0]?.contact_id || null;
+    } catch (_) {}
+  }
+
   if (isUsingFallback()) {
     const store = getMemoryStore();
     if (!store.whatsapp_messages) store.whatsapp_messages = [];
@@ -741,7 +791,7 @@ async function recordBotMessage(businessId, accountId, conversationId, contactId
       id: Date.now(),
       business_id: businessId,
       conversation_id: conversationId,
-      contact_id: contactId,
+      contact_id: resolvedContactId,
       whatsapp_account_id: accountId,
       meta_message_id: providerMsgId,
       direction: 'OUTBOUND',
@@ -761,7 +811,7 @@ async function recordBotMessage(businessId, accountId, conversationId, contactId
     `INSERT INTO whatsapp_messages 
       (business_id, conversation_id, contact_id, whatsapp_account_id, meta_message_id, direction, message_type, message_body, message_status, sent_at, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, 'OUTBOUND', 'text', ?, 'sent', NOW(), NOW(), NOW())`,
-    [businessId, conversationId, contactId, accountId, providerMsgId, textBody]
+    [businessId, conversationId, resolvedContactId, accountId, providerMsgId, textBody]
   );
 
   await executeQuery(

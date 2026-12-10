@@ -19,7 +19,7 @@ export default function FallbackCallbackTab({ definition, onChange }) {
     workingHoursStart: '09:00',
     workingHoursEnd: '19:00',
     workingHoursTimezone: 'Asia/Kolkata',
-    handoverCooldownHours: 24,
+    handoverCooldownHours: 4,
     assignAgentId: null
   };
 
@@ -329,14 +329,14 @@ export default function FallbackCallbackTab({ definition, onChange }) {
                       value={
                         fallback.handoverCooldownHours !== undefined
                           ? fallback.handoverCooldownHours
-                          : 24
+                          : 4
                       }
                       onChange={(e) =>
-                        handleUpdate('handoverCooldownHours', Math.max(1, parseInt(e.target.value, 10) || 24))
+                        handleUpdate('handoverCooldownHours', Math.max(1, parseInt(e.target.value, 10) || 4))
                       }
                     />
                     <div className="form-text small">
-                      Only sends handover / after-hours reply once every {fallback.handoverCooldownHours ?? 24} hours per customer.
+                      Only sends handover / after-hours reply once every {fallback.handoverCooldownHours ?? 4} hours per customer.
                     </div>
                   </div>
                 </div>
