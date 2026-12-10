@@ -345,7 +345,7 @@ export async function createContact(businessId, { phone, name, email, countryCod
           tagId = ins.insertId;
         }
         if (tagId) {
-          await executeQuery('INSERT IGNORE INTO contact_tags (contact_id, tag_id) VALUES (?, ?)', [contactId, tagId]);
+          await executeQuery('INSERT IGNORE INTO contact_tags (business_id, contact_id, tag_id) VALUES (?, ?, ?)', [businessId, contactId, tagId]);
         }
       } catch (tErr) {
         console.error('[Contacts] Error attaching tag on create:', tErr.message);
@@ -759,7 +759,7 @@ export async function updateContact(businessId, contactId, { name, email, phone,
 
   // Handle tags if provided
   if (Array.isArray(tags)) {
-    await executeQuery('DELETE FROM contact_tags WHERE contact_id = ?', [numericContactId]);
+    await executeQuery('DELETE FROM contact_tags WHERE business_id = ? AND contact_id = ?', [numBusinessId, numericContactId]);
     for (const rawTag of tags) {
       const tagName = String(typeof rawTag === 'object' ? rawTag.name : rawTag || '').trim();
       if (!tagName) continue;
@@ -771,7 +771,7 @@ export async function updateContact(businessId, contactId, { name, email, phone,
         const createTagRes = await executeQuery('INSERT INTO tags (business_id, name, color) VALUES (?, ?, ?)', [numBusinessId, tagName, '#10b981']);
         tagId = createTagRes.insertId;
       }
-      await executeQuery('INSERT IGNORE INTO contact_tags (contact_id, tag_id) VALUES (?, ?)', [numericContactId, tagId]);
+      await executeQuery('INSERT IGNORE INTO contact_tags (business_id, contact_id, tag_id) VALUES (?, ?, ?)', [numBusinessId, numericContactId, tagId]);
     }
   }
 
@@ -1201,7 +1201,7 @@ export async function bulkActionContacts(businessId, payload = {}, user = null) 
 
     for (const cid of validIds) {
       for (const tid of resolvedTagIds) {
-        await executeQuery('INSERT IGNORE INTO contact_tags (contact_id, tag_id) VALUES (?, ?)', [cid, tid]);
+        await executeQuery('INSERT IGNORE INTO contact_tags (business_id, contact_id, tag_id) VALUES (?, ?, ?)', [numBizId, cid, tid]);
       }
     }
     return { action, affectedCount: validIds.length, tagCount: resolvedTagIds.size };

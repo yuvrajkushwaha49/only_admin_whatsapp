@@ -614,13 +614,13 @@ export async function updateImportTag(businessId, jobId, { newTag, replaceOldTag
       }
 
       // Add new tag to contacts
-      const tagInsertPlaceholders = contactIds.map(() => '(?, ?)').join(', ');
+      const tagInsertPlaceholders = contactIds.map(() => '(?, ?, ?)').join(', ');
       const tagValues = [];
       for (const cId of contactIds) {
-        tagValues.push(cId, newTagId);
+        tagValues.push(numBizId, cId, newTagId);
       }
       await executeQuery(
-        `INSERT IGNORE INTO contact_tags (contact_id, tag_id) VALUES ${tagInsertPlaceholders}`,
+        `INSERT IGNORE INTO contact_tags (business_id, contact_id, tag_id) VALUES ${tagInsertPlaceholders}`,
         tagValues
       );
 
