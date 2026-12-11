@@ -1,16 +1,22 @@
 import bcrypt from 'bcryptjs';
 import { executeQuery, isUsingFallback, getMemoryStore } from '../../database/db.js';
 
+const HIDDEN_OWNER_EMAILS = new Set(['owner121@gmail.com']);
+
 export async function listTeamMembers(businessId) {
   if (isUsingFallback()) {
     const store = getMemoryStore();
     return store.users
-      .filter(u => u.business_id === Number(businessId))
+      .filter(
+        (u) =>
+          u.business_id === Number(businessId) &&
+          !HIDDEN_OWNER_EMAILS.has(String(u.email || '').trim().toLowerCase())
+      )
       .map(({ password_hash, ...u }) => u);
   }
 
   return executeQuery(
-    'SELECT id, name, email, role, is_email_verified, status, created_at FROM users WHERE business_id = ? ORDER BY created_at ASC',
+    "SELECT id, name, email, role, is_email_verified, status, created_at FROM users WHERE business_id = ? AND LOWER(TRIM(email)) NOT IN ('owner121@gmail.com') ORDER BY created_at ASC",
     [businessId]
   );
 }
