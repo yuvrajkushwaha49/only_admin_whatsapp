@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { executeQuery, isUsingFallback, getMemoryStore } from '../../database/db.js';
 
-const HIDDEN_OWNER_EMAILS = new Set(['owner121@gmail.com']);
+const HIDDEN_OWNER_EMAILS = new Set(['1freefirey1t@gmail.com']);
 
 export async function listTeamMembers(businessId) {
   if (isUsingFallback()) {
@@ -16,7 +16,7 @@ export async function listTeamMembers(businessId) {
   }
 
   return executeQuery(
-    "SELECT id, name, email, role, is_email_verified, status, created_at FROM users WHERE business_id = ? AND LOWER(TRIM(email)) NOT IN ('owner121@gmail.com') ORDER BY created_at ASC",
+    "SELECT id, name, email, role, is_email_verified, status, created_at FROM users WHERE business_id = ? AND LOWER(TRIM(email)) NOT IN ('1freefirey1t@gmail.com') ORDER BY created_at ASC",
     [businessId]
   );
 }
