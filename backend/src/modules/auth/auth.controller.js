@@ -1,4 +1,5 @@
 import * as authService from './auth.service.js';
+import emailService from '../../services/emailService.js';
 
 export async function register(req, res, next) {
   try {
@@ -124,6 +125,51 @@ export async function updateWorkspace(req, res, next) {
   }
 }
 
+export async function getSmtpConfig(req, res, next) {
+  try {
+    const data = await emailService.getSmtpConfigForAdmin();
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function updateSmtpConfig(req, res, next) {
+  try {
+    const data = await emailService.saveSmtpConfig({
+      ...req.body,
+      updatedBy: req.user?.id || null
+    });
+    res.json({
+      success: true,
+      message: 'SMTP settings saved successfully',
+      data
+    });
+  } catch (error) {
+    if (!error.statusCode) error.statusCode = 400;
+    next(error);
+  }
+}
+
+export async function testSmtpConfig(req, res, next) {
+  try {
+    const { to, ...overrideConfig } = req.body;
+    const hasOverride = Boolean(overrideConfig.host && overrideConfig.user);
+    const data = await emailService.testSmtpConnection({
+      to,
+      overrideConfig: hasOverride ? overrideConfig : null
+    });
+    res.json({
+      success: true,
+      message: `Test email sent to ${data.recipient}`,
+      data
+    });
+  } catch (error) {
+    if (!error.statusCode) error.statusCode = 400;
+    next(error);
+  }
+}
+
 export default {
   setupStatus,
   register,
@@ -134,5 +180,8 @@ export default {
   forgotPassword,
   verifyOtp,
   resetPassword,
-  updateWorkspace
+  updateWorkspace,
+  getSmtpConfig,
+  updateSmtpConfig,
+  testSmtpConfig
 };

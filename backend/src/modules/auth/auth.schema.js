@@ -38,10 +38,38 @@ export const resetPasswordWithOtpSchema = {
   })
 };
 
+export const smtpConfigSchema = {
+  body: z.object({
+    host: z.string().min(2, 'SMTP host is required'),
+    port: z.coerce.number().int().min(1).max(65535).default(587),
+    secure: z.boolean().optional().default(false),
+    user: z.string().min(2, 'SMTP username is required'),
+    pass: z.string().optional().default(''),
+    fromName: z.string().optional().default('DRT Life Sciences'),
+    fromEmail: z.string().email('Valid From email address required'),
+    isActive: z.boolean().optional().default(true)
+  })
+};
+
+export const testSmtpSchema = {
+  body: z.object({
+    to: z.string().email('Valid recipient email address required'),
+    host: z.string().optional(),
+    port: z.coerce.number().int().min(1).max(65535).optional(),
+    secure: z.boolean().optional(),
+    user: z.string().optional(),
+    pass: z.string().optional(),
+    fromName: z.string().optional(),
+    fromEmail: z.string().email().optional().or(z.literal(''))
+  })
+};
+
 export default {
   registerSchema,
   loginSchema,
   forgotPasswordSchema,
   verifyOtpSchema,
-  resetPasswordWithOtpSchema
+  resetPasswordWithOtpSchema,
+  smtpConfigSchema,
+  testSmtpSchema
 };

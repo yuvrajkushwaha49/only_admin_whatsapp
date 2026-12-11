@@ -270,8 +270,8 @@ export async function requestPasswordResetOtp({ email }) {
     });
   } else {
     await executeQuery(
-      'INSERT INTO password_resets (email, otp, attempts, is_verified, expires_at) VALUES (?, ?, 0, 0, ?)',
-      [cleanEmail, otp, expiresAt]
+      'INSERT INTO password_resets (email, otp, attempts, is_verified, expires_at) VALUES (?, ?, 0, 0, DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? MINUTE))',
+      [cleanEmail, otp, expiresInMinutes]
     );
   }
 
@@ -281,6 +281,21 @@ export async function requestPasswordResetOtp({ email }) {
     otp,
     expiresInMinutes
   });
+
+  if (!emailRes.isDelivered) {
+    if (!emailRes.simulated) {
+      const error = new Error(`Failed to send verification email: ${emailRes.error || 'SMTP delivery error'}`);
+      error.statusCode = 502;
+      error.code = 'SMTP_SEND_FAILED';
+      throw error;
+    }
+    if (process.env.NODE_ENV === 'production') {
+      const error = new Error('Email service (SMTP) is not configured. Please ask an administrator to configure SMTP in Settings.');
+      error.statusCode = 503;
+      error.code = 'SMTP_NOT_CONFIGURED';
+      throw error;
+    }
+  }
 
   return {
     email: user.email,
@@ -303,7 +318,7 @@ export async function verifyPasswordResetOtp({ email, otp }) {
     resetRecord = active[0] || null;
   } else {
     const rows = await executeQuery(
-      'SELECT * FROM password_resets WHERE LOWER(email) = ? AND is_verified = 0 AND expires_at > NOW() ORDER BY id DESC LIMIT 1',
+      'SELECT * FROM password_resets WHERE LOWER(email) = ? AND is_verified = 0 AND expires_at > UTC_TIMESTAMP() ORDER BY id DESC LIMIT 1',
       [cleanEmail]
     );
     resetRecord = rows[0] || null;
@@ -342,9 +357,10 @@ export async function verifyPasswordResetOtp({ email, otp }) {
   if (isUsingFallback()) {
     resetRecord.is_verified = 1;
     resetRecord.reset_token = resetToken;
+    resetRecord.expires_at = new Date(Date.now() + 10 * 60 * 1000);
   } else {
     await executeQuery(
-      'UPDATE password_resets SET is_verified = 1, reset_token = ? WHERE id = ?',
+      'UPDATE password_resets SET is_verified = 1, reset_token = ?, expires_at = DATE_ADD(UTC_TIMESTAMP(), INTERVAL 10 MINUTE) WHERE id = ?',
       [resetToken, resetRecord.id]
     );
   }
@@ -367,7 +383,7 @@ export async function resetPasswordWithToken({ email, resetToken, newPassword })
     );
   } else {
     const rows = await executeQuery(
-      'SELECT * FROM password_resets WHERE LOWER(email) = ? AND reset_token = ? AND is_verified = 1 AND expires_at > NOW() ORDER BY id DESC LIMIT 1',
+      'SELECT * FROM password_resets WHERE LOWER(email) = ? AND reset_token = ? AND is_verified = 1 AND expires_at > UTC_TIMESTAMP() ORDER BY id DESC LIMIT 1',
       [cleanEmail, resetToken]
     );
     resetRecord = rows[0] || null;
@@ -393,7 +409,7 @@ export async function resetPasswordWithToken({ email, resetToken, newPassword })
     resetRecord.expires_at = new Date();
   } else {
     await executeQuery('UPDATE users SET password_hash = ?, updated_at = NOW() WHERE LOWER(email) = ?', [passwordHash, cleanEmail]);
-    await executeQuery('UPDATE password_resets SET expires_at = NOW(), reset_token = NULL WHERE id = ?', [resetRecord.id]);
+    await executeQuery('UPDATE password_resets SET expires_at = UTC_TIMESTAMP(), reset_token = NULL WHERE id = ?', [resetRecord.id]);
   }
 
   return { success: true, message: 'Password has been reset successfully' };

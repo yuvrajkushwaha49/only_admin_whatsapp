@@ -6,7 +6,9 @@ import {
   loginSchema, 
   forgotPasswordSchema, 
   verifyOtpSchema, 
-  resetPasswordWithOtpSchema 
+  resetPasswordWithOtpSchema,
+  smtpConfigSchema,
+  testSmtpSchema
 } from './auth.schema.js';
 import { authenticate } from '../../middleware/auth.js';
 import { requireTenant, requireRole } from '../../middleware/tenant.js';
@@ -25,5 +27,10 @@ router.post('/verify-password', authenticate, authController.verifyPassword);
 router.post('/forgot-password', validate(forgotPasswordSchema), authController.forgotPassword);
 router.post('/verify-otp', validate(verifyOtpSchema), authController.verifyOtp);
 router.post('/reset-password', validate(resetPasswordWithOtpSchema), authController.resetPassword);
+
+// SMTP Email Settings (Owner / Admin / Superadmin)
+router.get('/smtp', authenticate, requireRole(['owner', 'admin', 'superadmin']), authController.getSmtpConfig);
+router.put('/smtp', authenticate, requireRole(['owner', 'admin', 'superadmin']), validate(smtpConfigSchema), authController.updateSmtpConfig);
+router.post('/smtp/test', authenticate, requireRole(['owner', 'admin', 'superadmin']), validate(testSmtpSchema), authController.testSmtpConfig);
 
 export default router;

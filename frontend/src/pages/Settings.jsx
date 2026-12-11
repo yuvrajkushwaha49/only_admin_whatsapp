@@ -9,6 +9,7 @@ import '../styles/settings.css';
 export default function Settings() {
   const { user, business, checkAuth } = useAuth();
   const isOwner = ['owner', 'superadmin'].includes((user?.role || '').toLowerCase());
+  const canManageSmtp = ['owner', 'admin', 'superadmin'].includes((user?.role || '').toLowerCase());
   const outletContext = useOutletContext();
   const onToggleSidebar = outletContext?.onToggleSidebar;
 
@@ -36,6 +37,23 @@ export default function Settings() {
   const [savingMeta, setSavingMeta] = useState(false);
   const [testingMeta, setTestingMeta] = useState(false);
   const [metaTestResult, setMetaTestResult] = useState(null);
+
+  // SMTP Email Configuration State
+  const [smtpForm, setSmtpForm] = useState({
+    host: '',
+    port: 587,
+    secure: false,
+    user: '',
+    pass: '',
+    fromName: 'DRT Life Sciences',
+    fromEmail: '',
+    isActive: true
+  });
+  const [smtpStatus, setSmtpStatus] = useState({ configured: false, source: 'none', hasPassword: false });
+  const [savingSmtp, setSavingSmtp] = useState(false);
+  const [testingSmtp, setTestingSmtp] = useState(false);
+  const [smtpTestTo, setSmtpTestTo] = useState('');
+  const [showSmtpPass, setShowSmtpPass] = useState(false);
 
   useEffect(() => {
     setWorkspaceForm({
@@ -65,6 +83,108 @@ export default function Settings() {
       })
       .catch(() => {});
   }, [isOwner]);
+
+  useEffect(() => {
+    if (user?.email && !smtpTestTo) {
+      setSmtpTestTo(user.email);
+    }
+  }, [user?.email]);
+
+  useEffect(() => {
+    if (!canManageSmtp) return;
+    api.get('/auth/smtp')
+      .then((res) => {
+        const d = res.data?.data;
+        if (d) {
+          setSmtpStatus({
+            configured: Boolean(d.configured),
+            source: d.source || 'none',
+            hasPassword: Boolean(d.hasPassword)
+          });
+          setSmtpForm({
+            host: d.host || '',
+            port: d.port || 587,
+            secure: Boolean(d.secure),
+            user: d.user || '',
+            pass: '',
+            fromName: d.fromName || 'DRT Life Sciences',
+            fromEmail: d.fromEmail || '',
+            isActive: d.isActive !== undefined ? Boolean(d.isActive) : true
+          });
+        }
+      })
+      .catch(() => {});
+  }, [canManageSmtp]);
+
+  const applySmtpPreset = (preset) => {
+    const presets = {
+      gmail: { host: 'smtp.gmail.com', port: 587, secure: false },
+      hostinger: { host: 'smtp.hostinger.com', port: 465, secure: true },
+      zoho: { host: 'smtp.zoho.in', port: 465, secure: true }
+    };
+    const p = presets[preset];
+    if (p) {
+      setSmtpForm((prev) => ({ ...prev, ...p }));
+    }
+  };
+
+  const handleSaveSmtp = async (e) => {
+    e.preventDefault();
+    setSavingSmtp(true);
+    setFeedback({ type: '', text: '' });
+    try {
+      const res = await api.put('/auth/smtp', {
+        ...smtpForm,
+        port: Number(smtpForm.port) || 587
+      });
+      if (res.data?.success) {
+        const d = res.data.data;
+        setSmtpStatus({
+          configured: Boolean(d?.configured),
+          source: d?.source || 'database',
+          hasPassword: Boolean(d?.hasPassword)
+        });
+        setSmtpForm((prev) => ({ ...prev, pass: '' }));
+        setFeedback({ type: 'success', text: 'SMTP settings saved & encrypted! Forgot Password OTP emails are ready.' });
+      }
+    } catch (err) {
+      setFeedback({ type: 'danger', text: err.response?.data?.error?.message || 'Failed to save SMTP settings.' });
+    } finally {
+      setSavingSmtp(false);
+    }
+  };
+
+  const handleTestSmtp = async () => {
+    const recipient = (smtpTestTo || user?.email || '').trim();
+    if (!recipient) {
+      setFeedback({ type: 'danger', text: 'Please enter a recipient email address to send a test email.' });
+      return;
+    }
+    setTestingSmtp(true);
+    setFeedback({ type: '', text: '' });
+    try {
+      const payload = {
+        to: recipient,
+        ...(smtpForm.host && smtpForm.user ? {
+          host: smtpForm.host,
+          port: Number(smtpForm.port) || 587,
+          secure: Boolean(smtpForm.secure),
+          user: smtpForm.user,
+          pass: smtpForm.pass || undefined,
+          fromName: smtpForm.fromName,
+          fromEmail: smtpForm.fromEmail || smtpForm.user
+        } : {})
+      };
+      const res = await api.post('/auth/smtp/test', payload);
+      if (res.data?.success) {
+        setFeedback({ type: 'success', text: `Test email successfully sent to ${recipient}! Check inbox/spam.` });
+      }
+    } catch (err) {
+      setFeedback({ type: 'danger', text: err.response?.data?.error?.message || 'SMTP test failed. Please check host, port, and password.' });
+    } finally {
+      setTestingSmtp(false);
+    }
+  };
 
   const handleSaveWorkspace = async (e) => {
     e.preventDefault();
@@ -522,6 +642,182 @@ export default function Settings() {
             </div>
           )}
           */}
+
+          {/* SMTP Email Configuration for Forgot Password OTP */}
+          {canManageSmtp && (
+            <div className="col-12">
+              <div className="settings-card">
+                <div className="settings-card-header">
+                  <h5 className="settings-card-title">
+                    <i className="bi bi-envelope-check-fill text-success"></i>
+                    <span>SMTP Email Setup (Forgot Password OTP)</span>
+                  </h5>
+                  <span className={`badge fw-bold px-2 py-1 ${smtpStatus.configured ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning'}`}>
+                    {smtpStatus.configured ? `Active (${smtpStatus.source === 'database' ? 'Saved' : 'ENV'})` : 'Not Configured'}
+                  </span>
+                </div>
+                <form onSubmit={handleSaveSmtp} className="settings-card-body">
+                  <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                    <p className="text-muted small mb-0">
+                      Configure SMTP credentials so users receive 6-digit OTP emails when resetting their password.
+                    </p>
+                    <div className="d-flex align-items-center gap-2">
+                      <span className="text-muted small fw-semibold">Quick Preset:</span>
+                      <button type="button" className="btn btn-outline-secondary btn-sm py-0 px-2" onClick={() => applySmtpPreset('gmail')}>Gmail</button>
+                      <button type="button" className="btn btn-outline-secondary btn-sm py-0 px-2" onClick={() => applySmtpPreset('hostinger')}>Hostinger</button>
+                      <button type="button" className="btn btn-outline-secondary btn-sm py-0 px-2" onClick={() => applySmtpPreset('zoho')}>Zoho</button>
+                    </div>
+                  </div>
+
+                  <div className="row g-3">
+                    <div className="col-12 col-md-5">
+                      <label className="settings-label">SMTP Host *</label>
+                      <input
+                        type="text"
+                        className="settings-input"
+                        placeholder="e.g. smtp.gmail.com"
+                        value={smtpForm.host}
+                        onChange={(e) => setSmtpForm((prev) => ({ ...prev, host: e.target.value }))}
+                        required
+                      />
+                    </div>
+                    <div className="col-6 col-md-3">
+                      <label className="settings-label">Port *</label>
+                      <input
+                        type="number"
+                        className="settings-input"
+                        placeholder="587"
+                        value={smtpForm.port}
+                        onChange={(e) => {
+                          const portVal = Number(e.target.value) || 587;
+                          setSmtpForm((prev) => ({ ...prev, port: e.target.value, secure: portVal === 465 }));
+                        }}
+                        required
+                      />
+                    </div>
+                    <div className="col-6 col-md-4 d-flex align-items-end pb-2">
+                      <div className="form-check form-switch">
+                        <input
+                          className="form-check-input"
+                          type="checkbox"
+                          id="smtpSecureSwitch"
+                          checked={smtpForm.secure}
+                          onChange={(e) => setSmtpForm((prev) => ({ ...prev, secure: e.target.checked }))}
+                        />
+                        <label className="form-check-label small fw-semibold" htmlFor="smtpSecureSwitch">
+                          Use SSL/TLS (Port 465)
+                        </label>
+                      </div>
+                    </div>
+
+                    <div className="col-12 col-md-6">
+                      <label className="settings-label">SMTP Username / Email *</label>
+                      <input
+                        type="text"
+                        className="settings-input"
+                        placeholder="e.g. no-reply@drtlifesciences.com"
+                        value={smtpForm.user}
+                        onChange={(e) => setSmtpForm((prev) => ({
+                          ...prev,
+                          user: e.target.value,
+                          fromEmail: prev.fromEmail || e.target.value
+                        }))}
+                        required
+                      />
+                    </div>
+                    <div className="col-12 col-md-6">
+                      <label className="settings-label">
+                        SMTP Password / App Password {smtpStatus.hasPassword ? '(Saved)' : '*'}
+                      </label>
+                      <div className="input-group">
+                        <input
+                          type={showSmtpPass ? 'text' : 'password'}
+                          className="settings-input form-control"
+                          placeholder={smtpStatus.hasPassword ? 'Leave blank to keep existing password' : 'Enter SMTP password or Gmail App Password'}
+                          value={smtpForm.pass}
+                          onChange={(e) => setSmtpForm((prev) => ({ ...prev, pass: e.target.value }))}
+                          required={!smtpStatus.hasPassword}
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-outline-secondary btn-sm"
+                          onClick={() => setShowSmtpPass((v) => !v)}
+                        >
+                          <i className={`bi ${showSmtpPass ? 'bi-eye-slash' : 'bi-eye'}`}></i>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="col-12 col-md-4">
+                      <label className="settings-label">Sender Name</label>
+                      <input
+                        type="text"
+                        className="settings-input"
+                        placeholder="DRT Life Sciences"
+                        value={smtpForm.fromName}
+                        onChange={(e) => setSmtpForm((prev) => ({ ...prev, fromName: e.target.value }))}
+                      />
+                    </div>
+                    <div className="col-12 col-md-5">
+                      <label className="settings-label">From Email Address *</label>
+                      <input
+                        type="email"
+                        className="settings-input"
+                        placeholder="no-reply@drtlifesciences.com"
+                        value={smtpForm.fromEmail}
+                        onChange={(e) => setSmtpForm((prev) => ({ ...prev, fromEmail: e.target.value }))}
+                        required
+                      />
+                    </div>
+                    <div className="col-12 col-md-3 d-flex align-items-end pb-2">
+                      <div className="form-check form-switch">
+                        <input
+                          className="form-check-input"
+                          type="checkbox"
+                          id="smtpActiveSwitch"
+                          checked={smtpForm.isActive}
+                          onChange={(e) => setSmtpForm((prev) => ({ ...prev, isActive: e.target.checked }))}
+                        />
+                        <label className="form-check-label small fw-semibold" htmlFor="smtpActiveSwitch">
+                          Enable SMTP
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+
+                  <hr className="my-3" />
+
+                  <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                    <div className="d-flex align-items-center gap-2 flex-grow-1" style={{ maxWidth: 420 }}>
+                      <input
+                        type="email"
+                        className="settings-input form-control-sm"
+                        placeholder="Test recipient email..."
+                        value={smtpTestTo}
+                        onChange={(e) => setSmtpTestTo(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        disabled={testingSmtp}
+                        onClick={handleTestSmtp}
+                        className="btn btn-outline-primary btn-sm px-3 fw-semibold text-nowrap"
+                      >
+                        {testingSmtp ? 'Sending...' : 'Send Test Email'}
+                      </button>
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={savingSmtp}
+                      className="btn btn-success btn-sm px-4 fw-semibold"
+                      style={{ backgroundColor: '#00a859', borderColor: '#00a859' }}
+                    >
+                      {savingSmtp ? 'Saving...' : 'Save SMTP Settings'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Live Webhook Status Card */}
